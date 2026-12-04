@@ -841,6 +841,10 @@ class Menus {
     return this.serviceNow?.isPinned() === true;
   }
 
+  showServiceNow() {
+    this.serviceNow?.show();
+  }
+
   toggleServiceNow() {
     this.serviceNow?.toggle();
   }

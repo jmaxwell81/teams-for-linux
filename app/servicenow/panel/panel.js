@@ -146,9 +146,11 @@
     banner.hidden = state.status === "ok";
     action.hidden = true;
     if (state.status === "signin") {
-      $("banner-text").textContent = state.error || "Sign in to ServiceNow.";
-      action.textContent = "Sign in";
-      action.onclick = () => api.signIn();
+      // basic: the fix is in settings (username, password); browser and oauth: sign in again.
+      const settingsFix = state.authMode === "basic";
+      $("banner-text").textContent = state.error || "Sign in needed.";
+      action.textContent = settingsFix ? "Open sign-in settings" : "Sign in";
+      action.onclick = () => (settingsFix ? api.openSettings() : api.signIn());
       action.hidden = false;
     } else if (state.status === "misconfigured") {
       $("banner-text").textContent = state.error;
@@ -172,7 +174,7 @@
     const focused = document.activeElement?.dataset?.head ?? null;
     tiles.replaceChildren(...state.filters.map(tile));
     if (focused) tiles.querySelector(`[data-head="${CSS.escape(focused)}"]`)?.focus();
-    $("footer").textContent = state.filters.length === 0 ? "No filters configured." : `${state.filters.length} filters`;
+    $("footer").textContent = (state.filters.length === 0 ? "No filters configured." : `${state.filters.length} filters`) + (state.authLabel ? ` · Sign-in: ${state.authLabel}` : "");
   }
 
   // ── Search across the configured filters ──────────────────────────────────

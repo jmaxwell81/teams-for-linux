@@ -39,6 +39,8 @@ const LIVE_PATHS = new Set([
   "reminders.enabled",
   "reminders.urgency",
   "reminders.sound",
+  "servicenow.panel.handle",
+  "servicenow.panel.openOnHover",
 ]);
 
 // Extra per-field facts: range, widget, label, a note shown under the help.
@@ -76,7 +78,13 @@ const LIMITS = {
   "servicenow.thresholds.warn": { min: 0, max: 100000, integer: true, label: "Yellow at (tickets)" },
   "servicenow.thresholds.critical": { min: 0, max: 100000, integer: true, label: "Red at (tickets)" },
   "servicenow.filters": { widget: "filters" },
-  "servicenow.panel.shortcut": { widget: "shortcut" },
+  "servicenow.panel.shortcut": { widget: "shortcut", allowEmpty: true, note: "Default Ctrl+Alt+S, restart to apply. Empty turns it off. Left alone when another Teams II shortcut or another application uses it." },
+  "servicenow.auth.mode": { widget: "select", label: "Sign-in method", choiceLabels: ["Browser sign-in (SSO, MFA)", "Basic (username and password)", "OAuth 2.0 (SSO, MFA)"] },
+  "servicenow.auth.username": { widget: "text", allowEmpty: true, noColon: true, label: "Username (basic)" },
+  "servicenow.auth.oauth.clientId": { widget: "text", allowEmpty: true, label: "Client ID (OAuth)" },
+  "servicenow.auth.oauth.scope": { widget: "text", allowEmpty: true, label: "Scope (OAuth)" },
+  "servicenow.panel.handle": { label: "Edge handle" },
+  "servicenow.panel.openOnHover": { label: "Open the panel on hover" },
   "media.microphone.preferredDevicePattern": { widget: "regex" },
   "platform.chromeUserAgent": { widget: "text", allowEmpty: false, label: "User agent" },
   "platform.emulateWindowsChromium": { label: "Report a Windows platform to the page" },
@@ -118,9 +126,10 @@ const SECTIONS = [
     toggle: "servicenow.enabled",
     groups: [
       { title: "Connection", fields: ["servicenow.instance", "servicenow.importFile", "servicenow.pollSec", "servicenow.maxTickets"] },
+      { title: "Sign-in", fields: ["servicenow.auth.mode", "servicenow.auth.username", "servicenow.auth.oauth.clientId", "servicenow.auth.oauth.scope"], extra: "auth" },
       { title: "Fields requested", fields: ["servicenow.additionalFields", "servicenow.tableFields"] },
       { title: "Tile colours", fields: ["servicenow.thresholds.warn", "servicenow.thresholds.critical", "servicenow.colors.green", "servicenow.colors.yellow", "servicenow.colors.red"] },
-      { title: "Panel", fields: ["servicenow.panel.shortcut", "servicenow.panel.reserveSpace", "servicenow.debug"] },
+      { title: "Panel", fields: ["servicenow.panel.shortcut", "servicenow.panel.handle", "servicenow.panel.openOnHover", "servicenow.panel.reserveSpace", "servicenow.debug"] },
       { title: "Filters", fields: ["servicenow.filters"] },
     ],
   },
@@ -182,6 +191,7 @@ function describeField(fullPath, optionDefs = options) {
     min: extra.min,
     max: extra.max,
     integer: extra.integer === true,
+    noColon: extra.noColon === true,
     allowEmpty: extra.allowEmpty ?? fieldDef.type === "string",
     apply: LIVE_PATHS.has(fullPath) ? "live" : "restart",
   };
@@ -197,6 +207,7 @@ function buildSchema(optionDefs = options) {
     toggle: section.toggle ? describeField(section.toggle, optionDefs) : null,
     groups: section.groups.map((group) => ({
       title: group.title,
+      extra: group.extra ?? null,
       fields: group.fields.map((p) => describeField(p, optionDefs)).filter(Boolean),
     })),
   }));

@@ -40,6 +40,7 @@ function applyLive({ config, clean, written, modules = {}, index = fieldIndex() 
   for (const root of ["recorder", "keepAlive", "reminders"]) {
     if (touched(root)) modules[root]?.reconfigure?.();
   }
+  if (touched("servicenow.panel")) modules.serviceNow?.reconfigure?.();
   return result;
 }
 

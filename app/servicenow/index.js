@@ -7,6 +7,7 @@ const { Poller } = require("./poller");
 const { ConfigError, instanceProblem } = require("./errors");
 const { authSettings, MODE_LABEL } = require("./auth");
 const { guardedFetch } = require("./guard");
+const { handleVisible, handleBounds, summarize, registerPanelShortcut } = require("./handle");
 const { ticketText, ticketMarkdown, ticketHtml, ticketsTable, searchTickets } = require("./format");
 
 const PARTITION = "persist:servicenow";
@@ -35,6 +36,8 @@ class ServiceNowPanel {
   #stateFile;
   #onChange;
   #openSettings;
+  #reservedShortcuts;
+  #handleView = null;
   #authService;
   #auth = authSettings(null);
   #cfg = null;
@@ -54,8 +57,9 @@ class ServiceNowPanel {
    * @param {() => void} [o.onChange] - menu refresh
    * @param {(section: string) => void} [o.openSettings] - opens the settings window on a section
    * @param {import("./authService").AuthService} [o.authService] - basic and OAuth credentials
+   * @param {() => string[]} [o.reservedShortcuts] - accelerators other app features use; the panel shortcut skips them
    */
-  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {}, openSettings = () => {}, authService = null }) {
+  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {}, openSettings = () => {}, authService = null, reservedShortcuts = () => [] }) {
     this.#raw = config ?? {};
     this.#getWindow = getWindow;
     this.#getTeams = getTeams;
@@ -63,6 +67,7 @@ class ServiceNowPanel {
     this.#onChange = onChange;
     this.#openSettings = openSettings;
     this.#authService = authService;
+    this.#reservedShortcuts = reservedShortcuts;
   }
 
   isEnabled() {
@@ -117,9 +122,11 @@ class ServiceNowPanel {
     });
     this.#registerIpc();
     const shortcut = this.#raw.panel?.shortcut;
-    if (shortcut && !globalShortcut.register(shortcut, () => this.toggle())) {
-      console.warn("[ServiceNow] Panel shortcut not available (may be in use by another application)");
+    const registered = registerPanelShortcut({ globalShortcut, accelerator: shortcut, reserved: this.#reservedShortcuts(), onTrigger: () => this.toggle() });
+    if (!registered.ok && registered.reason !== "disabled") {
+      console.warn(`[ServiceNow] Panel shortcut ${registered.reason === "reserved" ? "is used by another Teams II feature" : "not available (in use by another application, or not a valid shortcut)"}; use the tray menu or the edge handle`);
     }
+    this.#syncHandle();
     this.#poller.start();
     if (this.#prefs.pinned) this.show();
     console.info(`[ServiceNow] Ready (${this.#cfg.filters.length} filters)`);
@@ -135,6 +142,7 @@ class ServiceNowPanel {
     this.#view.setVisible(true);
     this.#layout();
     this.#view.webContents.focus();
+    this.#syncHandle();
     this.#onChange();
   }
 
@@ -143,6 +151,7 @@ class ServiceNowPanel {
     this.#visible = false;
     this.#view.setVisible(false);
     this.#reserve(0);
+    this.#syncHandle();
     this.#onChange();
   }
 
@@ -230,6 +239,44 @@ class ServiceNowPanel {
 
   #push() {
     if (this.#view && !this.#view.webContents.isDestroyed()) this.#view.webContents.send("servicenow:state", this.#snapshot());
+    this.#pushHandle();
+  }
+
+  /** Called after settings change live (panel.handle, panel.openOnHover). */
+  reconfigure() {
+    this.#syncHandle();
+  }
+
+  // ── Edge handle: a slim view on the right edge that opens the panel ────────
+
+  #syncHandle() {
+    const win = this.#getWindow();
+    if (!win || win.isDestroyed() || !this.#poller) return;
+    const visible = handleVisible({ enabled: this.isEnabled(), handle: this.#raw.panel?.handle, panelVisible: this.#visible, windowKind: "main", windowVisible: win.isVisible() });
+    if (!visible && !this.#handleView) return;
+    if (!this.#handleView) this.#createHandle(win);
+    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds()));
+    this.#handleView.setVisible(visible);
+    if (visible) this.#pushHandle();
+  }
+
+  #createHandle(win) {
+    this.#handleView = new WebContentsView({
+      webPreferences: { preload: path.join(PANEL_DIR, "handlePreload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    win.contentView.addChildView(this.#handleView);
+    this.#handleView.webContents.loadFile(path.join(PANEL_DIR, "handle.html"));
+    this.#handleView.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.#handleView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.on("resize", () => this.#syncHandle());
+    win.on("show", () => this.#syncHandle());
+    win.on("hide", () => this.#syncHandle());
+  }
+
+  #pushHandle() {
+    const wc = this.#handleView?.webContents;
+    if (!wc || wc.isDestroyed() || !this.#poller) return;
+    wc.send("servicenow:handle-state", { ...summarize({ ...this.#poller.state, colors: this.#cfg?.colors }), openOnHover: this.#raw.panel?.openOnHover === true });
   }
 
   // ── IPC (only the panel's own page may call these) ─────────────────────────
@@ -272,6 +319,9 @@ class ServiceNowPanel {
       }
       return hits.slice(0, 50);
     });
+    // The edge handle: it is ready for its first state, or asks to open the panel (unpinned).
+    ipcMain.handle("servicenow:handle-ready", (event) => event.sender === this.#handleView?.webContents && (this.#pushHandle(), true));
+    ipcMain.handle("servicenow:handle-open", (event) => event.sender === this.#handleView?.webContents && (this.show(), true));
     // Open the settings window on the ServiceNow section (the unreachable-instance banner's button).
     ipcMain.handle("servicenow:open-settings", (event) => mine(event) && (this.#openSettings("servicenow"), true));
     // Open a ticket in the browser.

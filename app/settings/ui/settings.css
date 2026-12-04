@@ -111,3 +111,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0 4px;
 .instance .help, .instance .help.ok, .instance .help.bad { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-width: 100%; }
 .filter .query { display: flex; gap: 6px; }
 .filter .query input { flex: 1; }
+.secret-row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.secret-row label { min-width: 150px; font-weight: 600; }
+.secret-row input { flex: 1; min-width: 160px; }
+.auth .help { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

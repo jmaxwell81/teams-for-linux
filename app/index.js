@@ -7,6 +7,9 @@ const {
   nativeImage,
   session,
   webContents,
+  BrowserWindow,
+  net,
+  safeStorage,
 } = require("electron");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -36,6 +39,8 @@ const KeepAlive = require("./keepAlive");
 const Reminders = require("./reminders");
 const ServiceNowPanel = require("./servicenow");
 const TeamsIISettings = require("./settings");
+const { SecretStore } = require("./servicenow/secrets");
+const { AuthService } = require("./servicenow/authService");
 const { migrateImportFile } = require("./settings/migrate");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
@@ -728,6 +733,18 @@ function initializeRecorder() {
   mainAppWindow.setCliCommandHandler(handleCliCommands);
 }
 
+let serviceNowAuth = null;
+// Encrypted ServiceNow credentials (basic password, OAuth secret and tokens), shared by the panel and the settings window.
+function getServiceNowAuth() {
+  serviceNowAuth ??= new AuthService({
+    secrets: new SecretStore({ dir: app.getPath("userData"), safeStorage }),
+    netFetch: (url, init) => net.fetch(url, init),
+    BrowserWindow,
+    partition: "persist:servicenow",
+  });
+  return serviceNowAuth;
+}
+
 function initializeServiceNow() {
   // One-time: queues from a Ticket Monitor importFile move into servicenow.filters in config.json.
   if (config.servicenow?.enabled) migrateImportFile(appConfig.configFilePath, config.servicenow);
@@ -738,6 +755,9 @@ function initializeServiceNow() {
     stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
     onChange: () => mainAppWindow.refreshMenu(),
     openSettings: (section) => teamsIISettings?.show(section),
+    authService: getServiceNowAuth(),
+    // Accelerators other Teams II features hold; the panel shortcut must not take them.
+    reservedShortcuts: () => [config.quickChat?.shortcut, config.recorder?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []).filter((v) => typeof v === "string")],
   });
   serviceNowPanel.initialize();
   mainAppWindow.setServiceNow(serviceNowPanel);
@@ -760,8 +780,9 @@ function initializeSettings() {
     config,
     configFile: appConfig.configFilePath,
     isWatching: () => appConfig.isWatchingConfigFile,
-    getModules: () => ({ recorder: recorderManager, keepAlive, reminders }),
+    getModules: () => ({ recorder: recorderManager, keepAlive, reminders, serviceNow: serviceNowPanel }),
     restart: restartApp,
+    authService: getServiceNowAuth(),
     onChange: () => {
       if (recorderManager?.isEnabled()) recorderViewer?.registerIpc();
       mainAppWindow.refreshMenu();

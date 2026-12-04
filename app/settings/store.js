@@ -103,6 +103,7 @@ function validateValue(field, value) {
       if (typeof value !== "string") return "must be text";
       if (value.length > 1024 || CONTROL_CHARS.test(value)) return "is too long or has control characters";
       if (value === "") return field.allowEmpty ? null : "must not be empty";
+      if (field.noColon && value.includes(":")) return "must not contain a colon";
       if (field.widget === "url" && !checkUrl(value, ["http:", "https:"])) return "must be an http:// or https:// URL";
       if (field.widget === "regex") {
         try {

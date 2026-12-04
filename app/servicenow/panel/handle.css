@@ -1,0 +1,9 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+#tab {
+  all: unset; box-sizing: border-box; width: 100%; height: 100%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font: 700 11px system-ui, sans-serif; color: #fff; background: var(--c, #6b7280);
+  border-radius: 6px 0 0 6px; box-shadow: -1px 0 4px rgba(0, 0, 0, .35);
+  writing-mode: vertical-rl; letter-spacing: .5px; opacity: .9;
+}
+#tab:hover, #tab:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: -2px; }

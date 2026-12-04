@@ -23,6 +23,7 @@ class TeamsIISettings {
   #configFile;
   #isWatching;
   #getModules;
+  #authService;
   #restart;
   #onChange;
   #window = null;
@@ -38,8 +39,10 @@ class TeamsIISettings {
    * @param {() => {recorder?: object, keepAlive?: object, reminders?: object}} o.getModules
    * @param {() => void} o.restart
    * @param {() => void} [o.onChange] - menu refresh
+   * @param {import("../servicenow/authService").AuthService} [o.authService] - ServiceNow credentials (secrets never pass through here)
    */
-  constructor({ config, configFile, isWatching = () => false, getModules, restart, onChange = () => {} }) {
+  constructor({ config, configFile, isWatching = () => false, getModules, restart, onChange = () => {}, authService = null }) {
+    this.#authService = authService;
     this.#config = config;
     this.#configFile = configFile;
     this.#isWatching = isWatching;
@@ -207,6 +210,22 @@ class TeamsIISettings {
     });
     // Test connection: one unauthenticated GET to the instance (a 401 means it is reachable).
     ipcMain.handle("teams2-settings:test-instance", (event, input) => (fromWindow(event) ? probeInstance(String(input ?? ""), (url, init) => net.fetch(url, init)) : { ok: false, message: "refused" }));
+    // ServiceNow credentials. Replies carry yes/no and messages only, never a password, secret or token, and
+    // the saved values (not the unsaved form) are what sign-in and test use.
+    const saved = () => readConfigFile(this.#configFile).servicenow ?? {};
+    const guard = (event, fn) => (fromWindow(event) && this.#authService ? fn() : { ok: false, message: "refused" });
+    // What is stored (booleans), whether the keyring works, and the redirect URI to register.
+    ipcMain.handle("teams2-settings:auth-status", (event) => guard(event, () => ({ ok: true, ...this.#authService.status(saved()) })));
+    // Store the basic password or the OAuth client secret, encrypted. The value is never echoed back.
+    ipcMain.handle("teams2-settings:secret-set", (event, req) => guard(event, () => ({ ...this.#authService.setSecret(req?.name, req?.value), status: this.#authService.status(saved()) })));
+    // Delete a stored secret.
+    ipcMain.handle("teams2-settings:secret-clear", (event, name) => guard(event, () => ({ ...this.#authService.clearSecret(name), status: this.#authService.status(saved()) })));
+    // OAuth sign-in in a dedicated window.
+    ipcMain.handle("teams2-settings:oauth-signin", async (event) => (guard(event, () => true) === true ? { ...(await this.#authService.signIn(saved())), status: this.#authService.status(saved()) } : { ok: false, message: "refused" }));
+    // Forget the OAuth tokens.
+    ipcMain.handle("teams2-settings:oauth-signout", (event) => guard(event, () => ({ ...this.#authService.signOut(), status: this.#authService.status(saved()) })));
+    // One authenticated GET with the saved sign-in settings.
+    ipcMain.handle("teams2-settings:test-auth", async (event) => (guard(event, () => true) === true ? this.#authService.test(saved()) : { ok: false, message: "refused" }));
     // The settings page asks for a relaunch to apply the restart-only changes.
     ipcMain.on("teams2-settings:restart", (event) => {
       if (fromWindow(event)) this.#restart();

@@ -59,6 +59,8 @@ exports = module.exports = (Menus) => ({
         ]
       : []),
     buildTeamsIIMenu(Menus),
+    // At the top level (and so on the tray icon's menu): the panel hides when it loses focus.
+    ...(Menus.isServiceNowReady() ? [{ label: "Show ServiceNow panel", click: () => Menus.showServiceNow() }] : []),
     ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
       ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
       : []),
