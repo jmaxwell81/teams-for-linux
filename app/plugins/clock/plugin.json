@@ -1,0 +1,16 @@
+{
+  "id": "clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "A docked clock panel. The smallest example of a plugin: a panel page, a tray entry and two settings.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "ui": "panel.html",
+  "permissions": ["ui.panel", "ui.tray"],
+  "options": {
+    "format24h": { "type": "boolean", "default": true, "describe": "Show 24-hour time.", "applyMode": "live" },
+    "showSeconds": { "type": "boolean", "default": false, "describe": "Show seconds on the clock.", "applyMode": "live" }
+  }
+}

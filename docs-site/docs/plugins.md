@@ -69,7 +69,7 @@ Unknown top-level keys are ignored with a warning, so newer manifests degrade.
 | `network` | `ctx.http.get` to the hosts in `network` | `ctx.http` (one function checks scheme, host, method) |
 | `network` + `networkPost` | `ctx.http.post` to the hosts listed there only | same |
 | `secrets` | `ctx.secrets.get/set/delete`, namespaced per plugin | `ctx.secrets` |
-| `storage` | `ctx.storage.dir` and `read/write` helpers in the plugin's own folder | `ctx.storage` |
+| `storage` | `ctx.storage.dir`: a folder of its own, `<userData>/plugin-data/<id>/` (use `node:fs` inside it) | `ctx.storage` |
 | `notifications` | `ctx.ui.notify` | `ctx.ui` |
 | `ui.panel` | `ctx.ui.panel(...)`: the docked side panel and its edge handle and badge | `ctx.ui` |
 | `ui.tray` | `ctx.ui.menuItem(...)` in the tray and app menu | `ctx.ui` |
@@ -116,7 +116,7 @@ exports.activate = async (ctx) => {
 };
 ```
 
-- **`ctx.secrets`** is a thin wrapper over the same safeStorage logic as `app/plugins/servicenow/secrets.js`: it refuses to store anything when `getSelectedStorageBackend()` is `basic_text` or encryption is unavailable. Files are named `plugin-<id>-<name>.enc` in userData, so one plugin cannot name another plugin's file. Names match `^[A-Za-z0-9_-]{1,40}$`.
+- **`ctx.secrets`** is a thin wrapper over the same safeStorage logic as `app/plugins/servicenow/secrets.js`: it refuses to store anything when `getSelectedStorageBackend()` is `basic_text` or encryption is unavailable. Files live in `<userData>/plugin-secrets/<id>/<name>.enc` (a folder per plugin, so ids and names cannot collide into one file). Names match `^[A-Za-z0-9_-]{1,40}$`.
 - **`ctx.http`** has one choke point, `checkRequest(manifest, granted, url, method)` in `app/plugins/http.js`, called before every request. It requires: the `network` grant, an `https:` URL, no credentials in the URL, port 443 or none, a host that is exactly one of the granted hosts, method `GET`, or `POST` only for a granted `networkPost` host. Redirects are followed manually and each hop is checked again. Response bodies are capped at 5 MB. The transport is `net.fetch` (the app's network stack, so proxy settings apply).
 - **`ctx.ui.panel(opts)`** returns `{show, hide, toggle, setPinned, isVisible, send(event, data), setBadge(text)}`. It reuses `app/plugins/panelHost.js`, the pin, width, edge handle, shortcut and space-reservation behaviour that the ServiceNow panel used to carry itself. The shortcut is a default; the user can change it (`plugins.<id>.shortcut`, generated). A shortcut that another Teams II feature holds is skipped with a warning, same as ServiceNow.
 - **`ctx.teams`** acts only on the Teams page's `webContents`. `paste` puts text on the clipboard, pastes, and restores the clipboard; it does not press Enter. `search` opens Teams search with the text pasted, not submitted.
@@ -256,7 +256,25 @@ window.plugin.on("state", show);
 window.plugin.invoke("get-state").then(show);
 ```
 
-Rules of thumb: keep `main` small, put work behind `ctx` calls so a denied permission fails loudly, never put a secret in `options`, give every `network` host a reason you could defend to a reviewer, and test with `node --test` by calling `activate` with a fake ctx (see `tests/unit/pluginClock.test.js`).
+Rules of thumb: keep `main` small, put work behind `ctx` calls so a denied permission fails loudly, never put a secret in `options`, give every `network` host a reason you could defend to a reviewer, and test with `node --test` by calling `activate` with a fake ctx (see the clock test in `tests/unit/pluginManager.test.js`).
+
+## The ServiceNow plugin
+
+`app/plugins/servicenow/` is the reference plugin: its `plugin.json` sets `"configNamespace": "servicenow"`, so `servicenow.enabled` is its switch and every `servicenow.*` key, the settings section, the migration (`servicenow.importFile` to `servicenow.filters`), the auth modes, the default shortcut, the edge handle and the tray entries keep their names and defaults. No config edit is needed.
+
+What moved onto the framework:
+
+- the docked panel, pin, width, edge handle, shortcut and space reservation: now `app/plugins/panelHost.js`, shared with every plugin;
+- paste into the compose box and Teams search: now `app/plugins/teamsBridge.js` (the same code behind `ctx.teams`);
+- activation, deactivation (it unregisters its IPC channels and stops polling), the menu entries and the `servicenow.panel.*` live reconfigure.
+
+What stayed ServiceNow's own, on purpose:
+
+- `guard.js` and the request path. The panel signs in with the instance's session cookies or OAuth, which `ctx.http` (cookie-less, hosts fixed in the manifest) cannot do, and the instance host is user data, not a manifest constant. Its guard is the same kind of choke point (https, the configured origin only, GET plus the one OAuth token POST) and has its own tests.
+- `secrets.js` and `authService.js`: existing encrypted files (`servicenow-*.enc`) that users already have; moving them to `plugin-secrets/` would lose stored passwords.
+- Its fixed `servicenow:*` IPC channels, which are in the static allow-list, and its own page and preload (`window.snPanel`). It does not use `window.plugin` or the `plugin://` protocol. It is a shipped file, loaded by `loadFile`, and a test pins its CSP.
+- The bespoke settings widgets (filters editor, sign-in panel) in `app/settings/`, and the option definitions in `app/config/options.js`.
+- The built-in plugin receives `ctx.core` (config file path, the auth service, the window getters). User plugins never do.
 
 ## Where the code is
 
@@ -264,10 +282,17 @@ Rules of thumb: keep `main` small, put work behind `ctx` calls so a denied permi
 |---|---|
 | Manifest validation, permission tokens | `app/plugins/manifest.js`, `app/plugins/permissions.js` |
 | Loader and lifecycle | `app/plugins/manager.js` |
-| `ctx` and its enforcement | `app/plugins/context.js`, `http.js`, `secrets.js` |
-| Panel host (pin, handle, shortcut) | `app/plugins/panelHost.js` |
-| UI preload, protocol, CSP | `app/plugins/ui/preload.js`, `app/plugins/ui/protocol.js` |
-| Install, zip, checksum | `app/plugins/installer.js`, `app/plugins/zip.js` |
-| Settings tab and IPC | `app/settings/` (Plugins tab), `app/settings/pluginsIpc.js` |
-| CLI | `app/cliCommands.js` |
+| `ctx` and its enforcement | `app/plugins/context.js`, `http.js`, `secrets.js`, `errors.js` |
+| Panel host (pin, handle, shortcut) | `app/plugins/panelHost.js`, `app/plugins/handle.js` |
+| Plugin page: preload, `plugin://` protocol and CSP, generic handle | `app/plugins/ui/` |
+| Install, zip, checksum, remove | `app/plugins/service.js`, `installer.js`, `zip.js`, `scripts/plugin-pack.js` |
+| Wiring to Electron | `app/plugins/index.js` |
+| Plugins tab and its IPC | `app/settings/ui/plugins.js`, `app/settings/pluginsIpc.js`, `pluginSections` in `app/settings/schema.js` |
+| IPC allow-list | `registerPluginChannel` in `app/security/ipcValidator.js` |
+| CLI | `app/cliCommands.js`, `app/index.js` |
 | Reference plugins | `app/plugins/servicenow/`, `app/plugins/clock/` |
+| Tests | `tests/unit/plugin*.test.js` |
+
+## Not verified in a running app
+
+Unit tests cover validation, permissions, install, lifecycle, config and the pure parts of the protocol handler. These need a real Electron session and have not been exercised: the `plugin://` protocol and its request filter, the panel docking and edge handle of a third-party plugin, the Plugins tab rendering, renderer injection into Teams, and `--plugin list` through a second launch.
