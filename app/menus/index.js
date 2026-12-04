@@ -809,6 +809,26 @@ class Menus {
     this.recorderViewer = recorderViewer;
   }
 
+  setSettings(settings) {
+    this.settings = settings;
+  }
+
+  getSetting(dotted) {
+    return this.settings?.getValue(dotted);
+  }
+
+  toggleSetting(dotted) {
+    this.settings?.toggle(dotted);
+  }
+
+  showTeamsIISettings() {
+    this.settings?.show();
+  }
+
+  isServiceNowVisible() {
+    return this.serviceNow?.isVisible() === true;
+  }
+
   setServiceNow(panel) {
     this.serviceNow = panel;
   }

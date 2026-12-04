@@ -1027,6 +1027,10 @@ exports.setReminders = function (reminders) {
   menus?.setReminders(reminders);
 };
 
+exports.setSettings = function (settings) {
+  menus?.setSettings(settings);
+};
+
 exports.setKeepAlive = function (keepAlive) {
   menus?.setKeepAlive(keepAlive);
 };

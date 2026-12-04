@@ -49,6 +49,8 @@ function fakeMenus(calls) {
 
 function settingsSubmenu(calls) {
   const menu = appMenu(fakeMenus(calls));
+  // Building the menu reads state (checkmarks); only clicks count as wiring.
+  calls.length = 0;
   const settings = menu.submenu.find((item) => item.label === "Settings");
   assert.ok(settings, "Settings menu went missing");
   return settings.submenu;

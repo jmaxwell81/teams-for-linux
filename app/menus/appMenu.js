@@ -3,6 +3,35 @@ const buildProfilesMenu = require("./profilesMenu");
 const buildThemesMenu = require("./themesMenu");
 const themeIcon = require("./themeIcon");
 
+// "Teams II": the settings window and quick toggles that reflect the running
+// state. A toggle goes through the same validate, write and live-apply path as
+// the window, so tray and window cannot disagree.
+function buildTeamsIIMenu(Menus) {
+  const toggle = (label, dotted) => ({
+    label,
+    type: "checkbox",
+    checked: Menus.getSetting(dotted) === true,
+    click: () => Menus.toggleSetting(dotted),
+  });
+  const serviceNow = Menus.isServiceNowReady()
+    ? [
+        { label: "ServiceNow panel: show", type: "checkbox", checked: Menus.isServiceNowVisible(), click: () => Menus.toggleServiceNow() },
+        { label: "ServiceNow panel: pin", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
+      ]
+    : [{ label: "ServiceNow panel: off (enable in Settings)", enabled: false }];
+  return {
+    label: "Teams II",
+    submenu: [
+      { label: "Teams II settings...", click: () => Menus.showTeamsIISettings() },
+      { type: "separator" },
+      toggle("Meeting recorder", "recorder.enabled"),
+      toggle("Keep-alive", "keepAlive.enabled"),
+      toggle("Reminders", "reminders.enabled"),
+      ...serviceNow,
+    ],
+  };
+}
+
 exports = module.exports = (Menus) => ({
   label: "Teams for Linux",
   submenu: [
@@ -29,12 +58,7 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
-    ...(Menus.configGroup.startupConfig.servicenow?.enabled && Menus.isServiceNowReady()
-      ? [
-          { label: "ServiceNow panel", click: () => Menus.toggleServiceNow() },
-          { label: "Pin ServiceNow panel", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
-        ]
-      : []),
+    buildTeamsIIMenu(Menus),
     ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
       ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
       : []),
