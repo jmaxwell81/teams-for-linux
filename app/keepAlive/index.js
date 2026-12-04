@@ -52,7 +52,7 @@ class KeepAlive {
   }
 
   initialize() {
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled() || this.#timer) return;
     this.#writeStatus();
     this.#timer = setInterval(() => this.#tick(), TICK_MS);
     this.#timer.unref?.();
@@ -62,6 +62,16 @@ class KeepAlive {
   dispose() {
     clearInterval(this.#timer);
     this.#timer = null;
+  }
+
+  /** The settings window changed keepAlive.enabled: start or stop the timer. nudgeIntervalSec is read per tick. */
+  reconfigure() {
+    if (this.isEnabled()) {
+      if (!this.#timer) this.initialize();
+    } else {
+      this.dispose();
+    }
+    this.#onChange();
   }
 
   /** @param {{action: "on"|"off"|"toggle"|"status"|"for", ms?: number}} command */

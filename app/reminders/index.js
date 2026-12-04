@@ -24,6 +24,7 @@ class Reminders {
   #timer = null;
   #shown = new Map(); // key -> Notification
   #events;
+  #initialized = false;
 
   /**
    * @param {object} o
@@ -53,7 +54,11 @@ class Reminders {
   }
 
   initialize() {
-    if (!this.isEnabled()) return;
+    // Listeners are registered whenever any event is configured, even with
+    // enabled=false, so the settings window can switch reminders on at runtime;
+    // #raise checks isEnabled() on every toast.
+    if (this.#initialized || this.#events.size === 0) return;
+    this.#initialized = true;
     // The renderer saw a "meeting started" banner.
     ipcMain.on("meeting-started", () => this.#raise("meetingStarted", "meetingStarted"));
     app.on("teams-incoming-call-started", (details) => {
@@ -78,6 +83,19 @@ class Reminders {
     this.#timer = setInterval(() => this.#tick(), TICK_MS);
     this.#timer.unref?.();
     console.info("[Reminders] Ready");
+  }
+
+  /** The settings window changed reminders.enabled/urgency/sound: arm on first enable, drop live reminders on disable. */
+  reconfigure() {
+    if (this.#config.enabled === false) {
+      for (const event of EVENTS) {
+        this.#scheduler.cancelEvent(event);
+        this.#closeAll(event);
+      }
+    } else {
+      this.initialize();
+    }
+    this.#onChange();
   }
 
   /** Tray item "Silence reminders". */

@@ -40,6 +40,7 @@ class ViewerWindow {
   #window = null;
   #folder = null;
   #focusIndex = null;
+  #ipcRegistered = false;
 
   /**
    * @param {object} o
@@ -52,6 +53,8 @@ class ViewerWindow {
   }
 
   registerIpc() {
+    if (this.#ipcRegistered) return;
+    this.#ipcRegistered = true;
     const fromViewer = (event) => this.#window && !this.#window.isDestroyed() && event.sender === this.#window.webContents;
 
     // The viewer page asks for the folder it was opened on.

@@ -45,6 +45,7 @@ class RecorderManager {
   #chatIndex = new Map(); // chat message id -> index in the session transcript
   #tracker = null;
   #callTimer = null;
+  #initialized = false;
   #targetStatus = "";
   #callEvents = [];
   #archive = null;
@@ -126,11 +127,27 @@ class RecorderManager {
     return dir === "~" || dir.startsWith("~/") ? path.join(os.homedir(), dir.slice(1)) : path.resolve(dir);
   }
 
+  /**
+   * The settings window changed recorder.*. Everything but enabled is read per
+   * use; enabling registers the IPC handlers once, disabling stops a running
+   * recording.
+   */
+  reconfigure() {
+    if (this.isEnabled()) {
+      this.initialize();
+    } else if (this.isRecording()) {
+      this.stop();
+    }
+    this.#hooks.onStateChange?.(this.#state);
+  }
+
   initialize() {
     if (!this.isEnabled()) {
       console.info("[Recorder] Meeting recorder is disabled");
       return;
     }
+    if (this.#initialized) return;
+    this.#initialized = true;
     this.#registerIpc();
     this.#archive.registerIpc();
     // The grace period runs on this clock; signals alone would never tick it over.
