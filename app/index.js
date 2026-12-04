@@ -33,6 +33,7 @@ const RecorderManager = require("./recorder");
 const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
 const KeepAlive = require("./keepAlive");
+const Reminders = require("./reminders");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
@@ -159,6 +160,7 @@ let quickChatManager = null;
 let recorderManager = null;
 let recorderViewer = null;
 let keepAlive = null;
+let reminders = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -721,6 +723,16 @@ function initializeRecorder() {
   mainAppWindow.setCliCommandHandler(handleCliCommands);
 }
 
+function initializeReminders() {
+  reminders = new Reminders({
+    config: config.reminders,
+    getWindow: () => mainAppWindow.getWindow(),
+    onChange: () => mainAppWindow.refreshMenu(),
+  });
+  reminders.initialize();
+  mainAppWindow.setReminders(reminders);
+}
+
 function keepAliveStatusFile() {
   return path.join(app.getPath("userData"), "keep-alive-status.json");
 }
@@ -929,6 +941,7 @@ async function handleAppReady() {
     initializeQuickChat();
     initializeRecorder();
     initializeKeepAlive();
+    initializeReminders();
     registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();

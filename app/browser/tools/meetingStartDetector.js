@@ -98,12 +98,18 @@ class MeetingStartDetector {
 
 		const detectionConfig = config.mqtt?.meetingStartDetection;
 		const dbusEnabled = process.platform === 'linux' && config.dbusControl?.enabled === true;
-		if ((!config.mqtt?.enabled && !dbusEnabled) || !detectionConfig?.enabled) {
+		// Meeting-started reminders (reminders.*) need the same detection, with or without MQTT.
+		const remindersWant =
+			config.reminders?.enabled !== false &&
+			Array.isArray(config.reminders?.events) &&
+			config.reminders.events.includes('meetingStarted');
+		const mqttOrDbusWant = (config.mqtt?.enabled || dbusEnabled) && detectionConfig?.enabled;
+		if (!mqttOrDbusWant && !remindersWant) {
 			console.debug('[MeetingStartDetector] Disabled');
 			return;
 		}
 
-		this.#patterns = this.compilePatterns(detectionConfig.patterns);
+		this.#patterns = this.compilePatterns(detectionConfig?.patterns);
 		if (this.#patterns.length === 0) {
 			console.warn('[MeetingStartDetector] No valid patterns configured, detection disabled');
 			return;

@@ -1,4 +1,4 @@
-const { Notification, nativeImage, ipcMain } = require("electron");
+const { app, Notification, nativeImage, ipcMain } = require("electron");
 const crypto = require("node:crypto");
 const path = require("node:path");
 
@@ -74,6 +74,9 @@ class NotificationService {
 
   async #showNotification(options, sender) {
     const startTime = Date.now();
+    // Lets the reminders feature recognise meeting reminders and mentions by their wording.
+    // Listeners must not log the text.
+    app?.emit?.("teams-notification", { title: String(options.title ?? ""), body: String(options.body ?? "") });
     console.debug("[NOTIFICATIONS] Native notification request received", {
       titleLength: options.title?.length || 0,
       bodyLength: options.body?.length || 0,

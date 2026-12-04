@@ -1019,6 +1019,10 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+exports.setReminders = function (reminders) {
+  menus?.setReminders(reminders);
+};
+
 exports.setKeepAlive = function (keepAlive) {
   menus?.setKeepAlive(keepAlive);
 };

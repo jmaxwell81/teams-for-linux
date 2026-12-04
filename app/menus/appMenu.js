@@ -29,6 +29,9 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
+    ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
+      ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
+      : []),
     ...(Menus.configGroup.startupConfig.keepAlive?.enabled && Menus.isKeepAliveEnabled()
       ? [
           {

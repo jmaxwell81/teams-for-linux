@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 87,
+  "optionCount": 88,
   "options": [
     {
       "name": "dbusControl",
@@ -1336,6 +1336,116 @@
           "path": "shortcut",
           "type": "string",
           "description": "Keyboard shortcut to toggle the Quick Chat modal (e.g. CommandOrControl+Alt+Q); unset by default."
+        }
+      ]
+    },
+    {
+      "name": "reminders",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "events": [
+          "meetingStarted",
+          "meetingReminder"
+        ],
+        "repeatEverySec": 60,
+        "maxRepeats": 5,
+        "urgency": "critical",
+        "sound": true,
+        "stopWhen": [
+          "focus",
+          "join",
+          "end",
+          "click"
+        ],
+        "patterns": {
+          "meetingReminder": [
+            "starts in",
+            "starting in",
+            "is starting",
+            "meeting reminder"
+          ],
+          "mention": [
+            "mentioned you"
+          ]
+        }
+      },
+      "description": "Repeat reminders for Teams toasts that are easy to miss (meeting started, meeting reminder, incoming call, mention). Each repeat replaces the previous one. Silence them for the current meeting from the tray menu.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Enable repeat reminders. Only the listed events produce any."
+        },
+        {
+          "path": "events",
+          "type": "array",
+          "default": [
+            "meetingStarted",
+            "meetingReminder"
+          ],
+          "description": "Which events repeat: meetingStarted, meetingReminder, incomingCall, mention. Default meetingStarted and meetingReminder."
+        },
+        {
+          "path": "repeatEverySec",
+          "type": "number",
+          "default": 60,
+          "description": "Seconds between repeats. Default 60."
+        },
+        {
+          "path": "maxRepeats",
+          "type": "number",
+          "default": 5,
+          "description": "Most repeats per event. Default 5; 0 turns repeating off."
+        },
+        {
+          "path": "urgency",
+          "type": "string",
+          "default": "critical",
+          "description": "Notification urgency. critical (default) can get through Do Not Disturb where the desktop allows it.",
+          "choices": [
+            "low",
+            "normal",
+            "critical"
+          ]
+        },
+        {
+          "path": "sound",
+          "type": "boolean",
+          "default": true,
+          "description": "Play the system notification sound on each repeat. Default true."
+        },
+        {
+          "path": "stopWhen",
+          "type": "array",
+          "default": [
+            "focus",
+            "join",
+            "end",
+            "click"
+          ],
+          "description": "What ends the repeats: focus (the Teams window gets focus), join (you join a call), end (a call ends), click (the reminder is clicked or dismissed). Default all four."
+        },
+        {
+          "path": "patterns.meetingReminder",
+          "type": "array",
+          "default": [
+            "starts in",
+            "starting in",
+            "is starting",
+            "meeting reminder"
+          ],
+          "description": "Case-insensitive regular expressions that mark a Teams notification as a meeting reminder (English by default; add your language)."
+        },
+        {
+          "path": "patterns.mention",
+          "type": "array",
+          "default": [
+            "mentioned you"
+          ],
+          "description": "Case-insensitive regular expressions that mark a Teams notification as a mention."
         }
       ]
     },

@@ -40,6 +40,7 @@ const sidebars: SidebarsConfig = {
         'mqtt-integration',
         'meeting-recorder',
         'keep-alive',
+        'reminders',
         'certificate',
         'troubleshooting',
       ],

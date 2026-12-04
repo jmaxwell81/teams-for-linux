@@ -809,6 +809,18 @@ class Menus {
     this.recorderViewer = recorderViewer;
   }
 
+  setReminders(reminders) {
+    this.reminders = reminders;
+  }
+
+  hasActiveReminders() {
+    return this.reminders?.hasActive() === true;
+  }
+
+  silenceReminders() {
+    this.reminders?.silence();
+  }
+
   setKeepAlive(keepAlive) {
     this.keepAlive = keepAlive;
   }
