@@ -268,6 +268,7 @@ class CaptionRecorder {
 	#activeSince = 0;
 	#watchdogTimer = null;
 	#chatTimer = null;
+	#meetingTimer = null;
 	// Meeting watcher state (debounced so a transient DOM swap is not a meeting edge).
 	#meetingActive = false;
 	#presentChecks = 0;
@@ -284,8 +285,15 @@ class CaptionRecorder {
 		// Tell main this renderer exists; if a recording is already running (page
 		// reload) main answers with a resume command carrying the transcript so far.
 		ipcRenderer.send("recorder:register");
-		setInterval(() => this.#meetingWatchTick(), MEETING_WATCH_MS);
+		this.#meetingTimer = setInterval(() => this.#meetingWatchTick(), MEETING_WATCH_MS);
 		console.info("[CaptionRecorder] Ready");
+	}
+
+	/** Stop all timers and observers (used by tests). */
+	dispose() {
+		this.#teardown();
+		clearInterval(this.#meetingTimer);
+		this.#meetingTimer = null;
 	}
 
 	#onCommand(command) {

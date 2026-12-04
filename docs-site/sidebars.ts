@@ -38,6 +38,7 @@ const sidebars: SidebarsConfig = {
         'screen-sharing',
         'custom-backgrounds',
         'mqtt-integration',
+        'meeting-recorder',
         'certificate',
         'troubleshooting',
       ],
