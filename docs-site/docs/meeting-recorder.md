@@ -38,6 +38,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
 | `recorder.endGraceSec` | `number` | `20` | Seconds with no live call anywhere before the recording stops by itself |
+| `recorder.weekStart` | `number` | `1` | First day of the week for chat archives: 0 = Sunday ... 6 = Saturday |
 | `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
 | `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
 | `recorder.transcribe.model` | `string` | `"whisper-1"` | Model name sent to that server |
@@ -100,6 +101,18 @@ Closing, resizing, hiding or navigating a window, or the caption panel disappear
 With `recorder.captureMeetingChat` (on by default), messages typed in the meeting's own chat appear in the transcript in time order, marked `[chat]`, with links and attachment names. A message that is edited or deleted is updated in place and marked `(edited)` or `(deleted)`, never added twice. Messages sent more than 60 seconds before the recording began are older history and are skipped.
 
 The chat is read only from the chat pane inside the call screen, and (once known) only from the call's conversation. Opening another chat while on a call does not change what is recorded; the recorder shows "waiting for the call's chat pane" in the tray tooltip if it cannot find it. Each chat line keeps its conversation id (`threadId`) in `meta.json`.
+
+## Archive this chat
+
+You can also save an ordinary chat, no meeting needed. Open the chat in Teams, then choose **Archive this chat** from the app or tray menu, then **Today**, **This week** or **All**, or run `teams-for-linux --archive-chat today|week|all` (it talks to the running instance).
+
+The app scrolls the message list back in steps, waiting for Teams to load older messages, and stops when it passes the start of the range or reaches the top of the history. Today starts at local midnight and This week at Monday 00:00 in your time zone (`recorder.weekStart` changes the day). The tray tooltip shows the message count while it works, and **Cancel chat archive** appears in the menu. A cancel or a failure still saves what was captured, marked `partial`.
+
+Each message keeps its author, time, text, links, attachment names, edit or deletion marker, reactions, and the message it replies to as a quote. Output has the same shape as a meeting: `<saveDir>/<date> chat <title>/transcript.md` (grouped by day) and `meta.json` with `"kind": "chat"`, the range, the message count and `reachedTopOfHistory`.
+
+If the same chat was archived before and that archive covers the range, only newer messages are added to the same folder, and `meta.json` says so under `incremental`.
+
+The archive is bound to the conversation that was open when you started it, by its thread id, and reads only that conversation's pane. It runs separately from a meeting recording: you can archive a chat during a call and both write their own folders.
 
 ## Audio
 

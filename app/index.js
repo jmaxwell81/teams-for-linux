@@ -31,6 +31,7 @@ const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
 const RecorderManager = require("./recorder");
 const { registerMicFilterStatus } = require("./micFilter");
+const { parseCliCommands } = require("./cliCommands");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
@@ -705,6 +706,16 @@ function initializeRecorder() {
   recorderManager.initialize();
   if (recorderManager.isEnabled()) recorderViewer.registerIpc();
   mainAppWindow.setRecorderManager(recorderManager, recorderViewer);
+  mainAppWindow.setCliCommandHandler(handleCliCommands);
+}
+
+// Commands for this running instance, from its own argv or a second launch's.
+function handleCliCommands(argv) {
+  for (const command of parseCliCommands(argv)) {
+    if (command.type === "archive-chat") {
+      if (!recorderManager?.archiveChat(command.range)) console.warn("[CLI] --archive-chat needs recorder.enabled and an open chat");
+    }
+  }
 }
 
 function initializeCacheManagement() {

@@ -193,6 +193,8 @@ function chatAuthorOf(scope) {
 const THREAD_ID_RE = /19:[\w.-]+@(?:thread\.(?:v2|tacv2|skype)|unq\.gbl\.spaces)/;
 const EDITED_SEL = '[data-tid="message-edited"], [data-tid*="edited" i], [aria-label="Edited"]';
 const DELETED_SEL = '[data-tid*="deleted" i], [data-tid="message-deleted"]';
+const REPLY_SEL = '[data-tid*="quoted-reply" i], [data-tid*="reply-preview" i], [data-tid*="reply-card" i], blockquote';
+const REACTION_SEL = '[data-tid*="reaction" i][aria-label]';
 const ATTACHMENT_SEL = '[data-tid*="attachment" i], [data-tid*="file-card" i], [data-tid*="file-name" i]';
 // The call surface holds the stage; a mini call bar over another chat does not.
 const STAGE_MARKERS = [...STAGE_SELECTORS, '[data-tid="modern-stage-wrapper"]'];
@@ -300,6 +302,10 @@ function parseChatMessage(bodyEl, doc) {
 		.filter(Boolean)
 		.slice(0, 20);
 	const images = chatImages(contentEl || bodyEl);
+	// A reply shows the message it answers as a quoted card; keep it as context, not as text of its own.
+	const replyEl = queryOne(bodyEl, REPLY_SEL);
+	const replyTo = replyEl && !replyEl.closest?.('[id^="content-"]') ? (replyEl.textContent || "").trim().slice(0, 300) : "";
+	const reactions = queryAll(bodyEl, REACTION_SEL).map((r) => r.getAttribute("aria-label")).filter(Boolean).slice(0, 10);
 
 	const msg =
 		bodyEl.closest('[data-tid="chat-pane-item"]') || bodyEl.closest(".fui-ChatMessage") || bodyEl.parentElement;
@@ -321,7 +327,7 @@ function parseChatMessage(bodyEl, doc) {
 	if (ts == null && /^\d{13}$/.test(id)) ts = Number.parseInt(id, 10);
 	if (!id || (!text && images.length === 0 && attachments.length === 0 && !deleted)) return null;
 	return {
-		id, author, text, ts, images, attachments, deleted,
+		id, author, text, ts, images, attachments, deleted, replyTo, reactions,
 		edited: Boolean(queryOne(bodyEl, EDITED_SEL)),
 		threadId: findThreadId(bodyEl, doc),
 	};
@@ -598,6 +604,10 @@ module.exports = instance;
 module.exports.helpers = {
 	readCaptionRows,
 	parseChatMessage,
+	queryAll,
+	queryOne,
+	isElementVisible,
+	CHAT_MSG_SEL,
 	findThreadId,
 	inCallSurface,
 	meetingChatBodies,

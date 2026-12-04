@@ -1031,8 +1031,19 @@ exports.refreshMenu = function () {
   menus?.updateMenu();
 };
 
+// Commands from the command line (`--archive-chat`, `--keep-alive`) sent by a second launch.
+let cliCommandHandler = null;
+exports.setCliCommandHandler = function (handler) {
+  cliCommandHandler = handler;
+};
+
 exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
+  try {
+    cliCommandHandler?.(args);
+  } catch (error) {
+    console.error("[CLI] Command failed:", error.message);
+  }
   if (window && !window.isDestroyed()) {
     event.preventDefault();
     const url = processArgs(args);

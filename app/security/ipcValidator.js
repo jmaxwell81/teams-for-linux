@@ -125,6 +125,12 @@ const allowedChannels = new Set([
   'recorder:chat',
   'recorder:target-status',
   'recorder:call-signal',
+  // Chat archive ("Archive this chat"): the renderer scrolls the open chat back and reports it.
+  'recorder:archive-command',
+  'recorder:archive-start',
+  'recorder:archive-batch',
+  'recorder:archive-progress',
+  'recorder:archive-done',
   'recorder:meta',
   'recorder:audio-chunk',
   'recorder:asr-chunk',

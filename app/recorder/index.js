@@ -7,6 +7,7 @@ const { summarizeFolder } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
+const ChatArchiveManager = require("./chatArchiveManager");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
@@ -46,6 +47,7 @@ class RecorderManager {
   #callTimer = null;
   #targetStatus = "";
   #callEvents = [];
+  #archive = null;
   #lastFolder = null;
 
   /**
@@ -59,6 +61,17 @@ class RecorderManager {
   constructor(config, hooks = {}) {
     this.#config = config?.recorder ?? {};
     this.#hooks = hooks;
+    this.#archive = new ChatArchiveManager({
+      config: this.#config,
+      getSaveDir: () => this.getSaveDir(),
+      getTarget: () => this.#hooks.getMainWebContents?.() ?? null,
+      hooks: {
+        setStatus: (text) => this.#hooks.setTrayStatus?.(text, "archive"),
+        notify: (title, body) => this.#notify(title, body),
+        onFinished: (dir) => this.#hooks.onFinished?.(dir),
+        onChange: () => this.#hooks.onStateChange?.(this.#state),
+      },
+    });
     const graceSec = Number(this.#config.endGraceSec);
     this.#tracker = new CallTracker({
       graceMs: Number.isFinite(graceSec) && graceSec >= 0 ? graceSec * 1000 : DEFAULT_GRACE_MS,
@@ -84,6 +97,20 @@ class RecorderManager {
     return summarizeFolder(folder, this.#config.summary);
   }
 
+  /** Archive the open chat over a range ("today" | "week" | "all"). */
+  archiveChat(range) {
+    if (!this.isEnabled()) return false;
+    return this.#archive.start(range);
+  }
+
+  cancelChatArchive() {
+    return this.#archive.cancel();
+  }
+
+  isArchiving() {
+    return this.#archive.isRunning();
+  }
+
   getLastFolder() {
     return this.#lastFolder;
   }
@@ -100,6 +127,7 @@ class RecorderManager {
       return;
     }
     this.#registerIpc();
+    this.#archive.registerIpc();
     // The grace period runs on this clock; signals alone would never tick it over.
     this.#callTimer = setInterval(() => {
       this.#tracker.tick();

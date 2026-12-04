@@ -35,6 +35,16 @@ exports = module.exports = (Menus) => ({
             label: Menus.getRecorderMenuLabel(),
             click: () => Menus.toggleRecorder(),
           },
+          Menus.recorderManager?.isArchiving()
+            ? { label: "Cancel chat archive", click: () => Menus.cancelChatArchive() }
+            : {
+                label: "Archive this chat",
+                submenu: [
+                  { label: "Today", click: () => Menus.archiveChat("today") },
+                  { label: "This week", click: () => Menus.archiveChat("week") },
+                  { label: "All", click: () => Menus.archiveChat("all") },
+                ],
+              },
           {
             label: "Meeting Recordings",
             click: () => Menus.showRecordings(),

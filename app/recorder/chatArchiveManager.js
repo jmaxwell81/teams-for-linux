@@ -1,0 +1,152 @@
+const { ipcMain } = require("electron");
+const { computeSince, findPreviousArchive, ChatArchiveSession } = require("./chatArchive");
+
+const CHECKPOINT_MS = 2000;
+
+/**
+ * "Archive this chat": asks the renderer to scroll the open chat back over a
+ * range (today / this week / all) and writes what comes back. Independent of
+ * the meeting recorder, so both can run at once into separate folders.
+ */
+class ChatArchiveManager {
+  #getSaveDir;
+  #getTarget;
+  #config;
+  #hooks;
+  #session = null;
+  #sender = null;
+  #timer = null;
+  #registered = false;
+  #params = null;
+
+  /**
+   * @param {object} o
+   * @param {object} o.config - config.recorder
+   * @param {() => string} o.getSaveDir
+   * @param {() => Electron.WebContents | null} o.getTarget - the Teams page whose open chat is archived
+   * @param {{ setStatus?: (text: string) => void, notify?: (title: string, body: string) => void, onFinished?: (dir: string) => void, onChange?: () => void }} [o.hooks]
+   */
+  constructor({ config, getSaveDir, getTarget, hooks = {} }) {
+    this.#config = config ?? {};
+    this.#getSaveDir = getSaveDir;
+    this.#getTarget = getTarget;
+    this.#hooks = hooks;
+  }
+
+  isRunning() {
+    return this.#session !== null;
+  }
+
+  registerIpc() {
+    if (this.#registered) return;
+    this.#registered = true;
+    const mine = (event) => this.#sender && event.sender === this.#sender;
+
+    // The renderer found the open chat: its thread id and title.
+    ipcMain.on("recorder:archive-start", (event, info) => {
+      if (!mine(event) || !this.#session) return;
+      this.#bindThread(String(info?.threadId ?? "").slice(0, 200), info?.title);
+    });
+    // New messages from the scroll-back, already limited to the bound thread.
+    ipcMain.on("recorder:archive-batch", (event, payload) => {
+      if (!mine(event) || !this.#session || !Array.isArray(payload?.messages)) return;
+      this.#session.add(payload.messages.slice(0, 500));
+      this.#schedule();
+    });
+    // Progress: how many messages so far.
+    ipcMain.on("recorder:archive-progress", (event, p) => {
+      if (!mine(event) || !this.#session) return;
+      this.#hooks.setStatus?.(`Archiving chat: ${Number(p?.captured) || 0} messages, scrolling...`);
+    });
+    // The run ended (finished, cancelled, failed, nothing open). Always saves what was captured.
+    ipcMain.on("recorder:archive-done", (event, result) => {
+      if (!mine(event) || !this.#session) return;
+      this.#finish(result);
+    });
+  }
+
+  /**
+   * @param {"today"|"week"|"all"} range
+   * @returns {boolean} false when it could not start
+   */
+  start(range) {
+    if (this.isRunning()) return false;
+    const target = this.#getTarget();
+    if (!target || target.isDestroyed()) return false;
+    let since;
+    try {
+      since = computeSince(range, Date.now(), this.#config.weekStart ?? 1);
+    } catch {
+      return false;
+    }
+    this.#params = { range, since };
+    this.#session = new ChatArchiveSession({ baseDir: this.#getSaveDir(), range, since, threadId: "" });
+    this.#sender = target;
+    this.#hooks.setStatus?.("Archiving chat: scrolling...");
+    this.#hooks.onChange?.();
+    target.send("recorder:archive-command", { action: "start", sinceMs: since });
+    return true;
+  }
+
+  cancel() {
+    if (!this.isRunning() || !this.#sender || this.#sender.isDestroyed()) return false;
+    this.#sender.send("recorder:archive-command", { action: "cancel" });
+    return true;
+  }
+
+  // Incremental mode: once the renderer reports which conversation is open, an
+  // earlier archive of it that already covers the requested range is extended
+  // with newer messages only (the scroll-back then stops at its newest message).
+  #bindThread(threadId, title) {
+    const { range, since } = this.#params;
+    const prev = findPreviousArchive(this.#getSaveDir(), threadId);
+    const appendable =
+      prev && (prev.meta.reachedTopOfHistory === true || (prev.meta.since != null && since != null && prev.meta.since <= since));
+    this.#session = new ChatArchiveSession({ baseDir: this.#getSaveDir(), range, since, threadId, previous: appendable ? prev : null });
+    this.#session.setTitle(title);
+    if (appendable) {
+      const newest = prev.meta.transcript.reduce((a, e) => Math.max(a, e.timestamp), 0);
+      this.#sender?.send("recorder:archive-command", { action: "since", sinceMs: Math.max(since ?? 0, newest) });
+    }
+  }
+
+  #schedule() {
+    if (this.#timer) return;
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      try {
+        this.#session?.checkpoint();
+      } catch (error) {
+        console.warn("[ChatArchive] Checkpoint failed:", error.message);
+      }
+    }, CHECKPOINT_MS);
+  }
+
+  #finish(result) {
+    clearTimeout(this.#timer);
+    this.#timer = null;
+    const session = this.#session;
+    let dir = null;
+    try {
+      dir = session.finish({ reason: String(result?.reason ?? "error"), reachedTop: result?.reachedTop === true });
+    } catch (error) {
+      console.error("[ChatArchive] Could not write the archive:", error.message);
+    }
+    this.#session = null;
+    this.#sender = null;
+    this.#hooks.setStatus?.("");
+    this.#hooks.onChange?.();
+    if (dir) {
+      const partial = result?.reason === "cancelled" || result?.reason === "error";
+      this.#hooks.notify?.(
+        partial ? "Chat archive saved (partial)" : "Chat archive saved",
+        `${session.count} messages${session.added !== session.count ? `, ${session.added} new` : ""}`,
+      );
+      this.#hooks.onFinished?.(dir);
+    } else {
+      this.#hooks.notify?.("Chat archive", result?.reason === "no-chat-open" ? "Open a chat first." : "No messages were captured.");
+    }
+  }
+}
+
+module.exports = ChatArchiveManager;

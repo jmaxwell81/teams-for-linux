@@ -809,6 +809,14 @@ class Menus {
     this.recorderViewer = recorderViewer;
   }
 
+  archiveChat(range) {
+    this.recorderManager?.archiveChat(range);
+  }
+
+  cancelChatArchive() {
+    this.recorderManager?.cancelChatArchive();
+  }
+
   showRecordings() {
     this.recorderViewer?.open(null);
   }

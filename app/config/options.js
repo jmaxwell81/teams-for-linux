@@ -1169,6 +1169,7 @@ module.exports = {
           autoStartOnMeeting: false,
           audio: false,
           captureMeetingChat: true,
+          weekStart: 1,
           endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
@@ -1205,6 +1206,11 @@ module.exports = {
             type: "boolean",
             describe:
               "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped.",
+          },
+          "weekStart": {
+            type: "number",
+            describe:
+              "First day of the week for Archive this chat > This week, 0 = Sunday ... 6 = Saturday. Default 1 (Monday, 00:00 in your local time zone).",
           },
           "endGraceSec": {
             type: "number",
