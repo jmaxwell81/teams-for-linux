@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { migrateImportFile, pendingSkipped } = require('../../app/settings/migrate');
 const { saveChanges, readConfigFile } = require('../../app/settings/store');
-const { mergeFilters, resolveConfig } = require('../../app/servicenow/config');
+const { mergeFilters, resolveConfig } = require('../../app/plugins/servicenow/config');
 
 const HOST = 'https://example.service-now.com';
 const monitor = {

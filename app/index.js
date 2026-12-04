@@ -37,11 +37,10 @@ const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
 const KeepAlive = require("./keepAlive");
 const Reminders = require("./reminders");
-const ServiceNowPanel = require("./servicenow");
+const { createPluginSystem } = require("./plugins");
 const TeamsIISettings = require("./settings");
-const { SecretStore } = require("./servicenow/secrets");
-const { AuthService } = require("./servicenow/authService");
-const { migrateImportFile } = require("./settings/migrate");
+const { SecretStore } = require("./plugins/servicenow/secrets");
+const { AuthService } = require("./plugins/servicenow/authService");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
@@ -169,7 +168,7 @@ let recorderManager = null;
 let recorderViewer = null;
 let keepAlive = null;
 let reminders = null;
-let serviceNowPanel = null;
+let pluginSystem = null;
 let teamsIISettings = null;
 
 const { createPlayer } = require("./audio/player");
@@ -260,6 +259,8 @@ for (const protocolClient of PROTOCOL_SCHEMES) {
 }
 
 if (gotTheLock) {
+  // The private scheme plugin pages are served over; it has to be registered before the app is ready.
+  require("electron").protocol.registerSchemesAsPrivileged([{ scheme: "plugin", privileges: { standard: true, secure: true } }]);
   app.on("second-instance", mainAppWindow.onAppSecondInstance);
   app.on("ready", handleAppReady);
   app.on("quit", () => console.debug("quit"));
@@ -423,6 +424,14 @@ if (gotTheLock) {
       process.stdout.write(`${describeSavedStatus(JSON.parse(require("node:fs").readFileSync(keepAliveStatusFile(), "utf8")))}\n`);
     } catch {
       process.stdout.write("unknown (keep-alive is not enabled in the running instance)\n");
+    }
+  }
+  // `--plugin list` is answered here from the file the running instance mirrors its plugin list into.
+  if (parseCliCommands(process.argv).some((c) => c.type === "plugin" && c.action === "list")) {
+    try {
+      process.stdout.write(require("node:fs").readFileSync(path.join(app.getPath("userData"), "plugins-status.txt"), "utf8"));
+    } catch {
+      process.stdout.write("unknown (the running instance has not listed its plugins yet)\n");
     }
   }
   app.quit();
@@ -747,22 +756,34 @@ function getServiceNowAuth() {
   return serviceNowAuth;
 }
 
-function initializeServiceNow() {
-  // One-time: queues from a Ticket Monitor importFile move into servicenow.filters in config.json.
-  if (config.servicenow?.enabled) migrateImportFile(appConfig.configFilePath, config.servicenow);
-  serviceNowPanel = new ServiceNowPanel({
-    config: config.servicenow,
+// The plugin system. The built-in ServiceNow panel is a plugin (app/plugins/servicenow): the pieces it needs
+// beyond the public ctx API are handed to it here, and only to built-in plugins.
+async function initializePlugins() {
+  pluginSystem = createPluginSystem({
+    config,
+    configFile: appConfig.configFilePath,
     getWindow: () => mainAppWindow.getWindow(),
-    getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
-    stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
     onChange: () => mainAppWindow.refreshMenu(),
-    openSettings: (section) => teamsIISettings?.show(section),
-    authService: getServiceNowAuth(),
-    // Accelerators other Teams II features hold; the panel shortcut must not take them.
-    reservedShortcuts: () => [config.quickChat?.shortcut, config.recorder?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []).filter((v) => typeof v === "string")],
+    core: (id, { teams }) => (id === "servicenow" ? {
+      config: () => config.servicenow,
+      configFile: appConfig.configFilePath,
+      getWindow: () => mainAppWindow.getWindow(),
+      getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
+      teamsBridge: teams,
+      stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
+      onChange: () => mainAppWindow.refreshMenu(),
+      openSettings: (section) => teamsIISettings?.show(section),
+      authService: getServiceNowAuth(),
+      // Accelerators other Teams II features hold; the panel shortcut must not take them.
+      reservedShortcuts: () => [config.quickChat?.shortcut, config.recorder?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []).filter((v) => typeof v === "string")],
+      setServiceNow: (panel) => mainAppWindow.setServiceNow(panel),
+    } : null),
   });
-  serviceNowPanel.initialize();
-  mainAppWindow.setServiceNow(serviceNowPanel);
+  mainAppWindow.setPlugins(pluginSystem.manager);
+  app.on("before-quit", () => {
+    pluginSystem.shutdown();
+  });
+  await pluginSystem.start();
 }
 
 function initializeReminders() {
@@ -782,7 +803,8 @@ function initializeSettings() {
     config,
     configFile: appConfig.configFilePath,
     isWatching: () => appConfig.isWatchingConfigFile,
-    getModules: () => ({ recorder: recorderManager, keepAlive, reminders, serviceNow: serviceNowPanel }),
+    getModules: () => ({ recorder: recorderManager, keepAlive, reminders, serviceNow: pluginSystem?.manager.api("servicenow"), plugins: pluginSystem?.manager }),
+    plugins: pluginSystem,
     restart: restartApp,
     authService: getServiceNowAuth(),
     onChange: () => {
@@ -816,6 +838,10 @@ function handleCliCommands(argv) {
     if (command.type === "keep-alive") {
       const result = keepAlive?.handle(command) ?? "disabled";
       console.info(`[CLI] keep-alive: ${result}`);
+      continue;
+    }
+    if (command.type === "plugin") {
+      pluginSystem?.cli(command).catch((error) => console.error("[CLI] plugin command failed:", error.message));
       continue;
     }
     if (command.type === "archive-chat") {
@@ -1003,7 +1029,7 @@ async function handleAppReady() {
     initializeRecorder();
     initializeKeepAlive();
     initializeReminders();
-    initializeServiceNow();
+    await initializePlugins();
     initializeSettings();
     registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);

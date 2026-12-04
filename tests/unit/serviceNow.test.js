@@ -6,10 +6,10 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { normalizeInstance, parseListUrl, importMonitorConfig, resolveConfig } = require('../../app/servicenow/config');
-const { createClient, UnauthenticatedError } = require('../../app/servicenow/api');
-const fmt = require('../../app/servicenow/format');
-const { Poller } = require('../../app/servicenow/poller');
+const { normalizeInstance, parseListUrl, importMonitorConfig, resolveConfig } = require('../../app/plugins/servicenow/config');
+const { createClient, UnauthenticatedError } = require('../../app/plugins/servicenow/api');
+const fmt = require('../../app/plugins/servicenow/format');
+const { Poller } = require('../../app/plugins/servicenow/poller');
 
 const INSTANCE = 'https://example.service-now.com';
 
@@ -146,7 +146,7 @@ describe('read-only guard: nothing but GET is ever sent', () => {
 	});
 
 	it('the whole servicenow module has no write-capable HTTP call, except the one named token POST', () => {
-		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
+		const dir = path.join(__dirname, '..', '..', 'app', 'plugins', 'servicenow');
 		const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f));
 		for (const f of files) {
 			const src = fs.readFileSync(f, 'utf8');
@@ -159,7 +159,7 @@ describe('read-only guard: nothing but GET is ever sent', () => {
 	});
 
 	it('no module logs a password, token, secret or cookie; secrets and headers have one home each', () => {
-		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
+		const dir = path.join(__dirname, '..', '..', 'app', 'plugins', 'servicenow');
 		for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
 			const src = fs.readFileSync(path.join(dir, f), 'utf8');
 			assert.doesNotMatch(src, /console\.[a-z]+\([^)]*(password|token|cookie|secret|authorization)/i, f);
@@ -331,10 +331,11 @@ describe('Poller', () => {
 });
 
 describe('panel page and wiring (source-level)', () => {
-	const root = path.join(__dirname, '..', '..', 'app', 'servicenow');
+	const root = path.join(__dirname, '..', '..', 'app', 'plugins', 'servicenow');
 	const html = fs.readFileSync(path.join(root, 'panel', 'panel.html'), 'utf8');
 	const js = fs.readFileSync(path.join(root, 'panel', 'panel.js'), 'utf8');
-	const main = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
+	const main = fs.readFileSync(path.join(root, 'controller.js'), 'utf8');
+	const bridge = fs.readFileSync(path.join(root, '..', 'teamsBridge.js'), 'utf8');
 
 	it('the panel page is CSP-locked with no inline script and builds DOM without HTML parsing', () => {
 		const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
@@ -351,8 +352,10 @@ describe('panel page and wiring (source-level)', () => {
 	});
 
 	it('insert pastes into the Teams page and never presses Enter; search only pastes too', () => {
-		assert.match(main, /teams\.paste\(\)/);
-		assert.doesNotMatch(main, /keyCode: "(Enter|Return)"/);
+		assert.match(main, /this\.#teams\.paste\(/);
+		assert.match(main, /this\.#teams\.search\(/);
+		assert.match(bridge, /teams\.paste\(\)/);
+		assert.doesNotMatch(main + bridge, /keyCode: "(Enter|Return)"/);
 	});
 
 	it('sign-in is a normal window on its own session partition, not a stored credential', () => {

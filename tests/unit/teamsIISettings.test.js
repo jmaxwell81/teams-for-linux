@@ -291,10 +291,10 @@ describe('platform presets', () => {
 });
 
 describe('ServiceNow instance, import/export and failure mapping', () => {
-	const { parseInstanceInput, monitorToChanges, exportMonitorConfig, importMonitorConfig, resolveConfig } = require('../../app/servicenow/config');
-	const { classifyFailure, ConfigError, instanceProblem } = require('../../app/servicenow/errors');
-	const { probeInstance } = require('../../app/servicenow/probe');
-	const { Poller } = require('../../app/servicenow/poller');
+	const { parseInstanceInput, monitorToChanges, exportMonitorConfig, importMonitorConfig, resolveConfig } = require('../../app/plugins/servicenow/config');
+	const { classifyFailure, ConfigError, instanceProblem } = require('../../app/plugins/servicenow/errors');
+	const { probeInstance } = require('../../app/plugins/servicenow/probe');
+	const { Poller } = require('../../app/plugins/servicenow/poller');
 
 	it('normalises the instance to https://host', () => {
 		assert.deepStrictEqual(parseInstanceInput('Acme.service-now.com'), { instance: 'https://acme.service-now.com' });

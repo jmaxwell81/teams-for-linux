@@ -6,11 +6,11 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { SecretStore, SecretStoreError } = require('../../app/servicenow/secrets');
-const { createAuth, authSettings, oauthSignIn } = require('../../app/servicenow/auth');
-const { createClient, UnauthenticatedError } = require('../../app/servicenow/api');
-const { guardedFetch } = require('../../app/servicenow/guard');
-const { AuthService } = require('../../app/servicenow/authService');
+const { SecretStore, SecretStoreError } = require('../../app/plugins/servicenow/secrets');
+const { createAuth, authSettings, oauthSignIn } = require('../../app/plugins/servicenow/auth');
+const { createClient, UnauthenticatedError } = require('../../app/plugins/servicenow/api');
+const { guardedFetch } = require('../../app/plugins/servicenow/guard');
+const { AuthService } = require('../../app/plugins/servicenow/authService');
 const { buildSchema, fieldIndex } = require('../../app/settings/schema');
 const { validateChanges, saveChanges } = require('../../app/settings/store');
 

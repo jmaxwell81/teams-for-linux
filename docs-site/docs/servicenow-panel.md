@@ -4,6 +4,8 @@
 Disabled by default. Turn it on with `servicenow.enabled`.
 :::
 
+The ServiceNow panel is the built-in reference [plugin](plugins.md#the-servicenow-plugin); its `servicenow.*` settings are unchanged.
+
 A side panel docked on the right edge of the Teams window. Each of your ServiceNow filters is a tile with a live count, a colour that follows your thresholds, the change since the last poll with a small sparkline, and, when you expand it, the ticket list: number, short description, state, assignee, priority and age.
 
 It is **read-only**: the panel only makes GET requests, and a test asserts nothing else can be sent. It never creates, changes or closes a ticket.
@@ -20,7 +22,7 @@ It is **read-only**: the panel only makes GET requests, and a test asserts nothi
 
 **Where secrets live.** The basic password, the OAuth client secret and the OAuth tokens are encrypted with Electron's `safeStorage` (the system keyring: KWallet or libsecret / GNOME Keyring) and written to `servicenow-*.enc` files in the app's user data folder with mode 600. They are never written to `config.json`, never sent through the settings window's load reply, and never logged. The form shows only "saved" and a **Clear** button after you save a secret. If no real keyring is available (Electron reports the `basic_text` backend, or encryption is unavailable) the app refuses to store anything and tells you to unlock or install a keyring, then restart. Nothing is stored in plain text as a fallback.
 
-**Requests.** Every request is HTTPS to your instance's own host and a GET. The one exception is the OAuth token endpoint (`/oauth_token.do`), which is a POST to the same host. This is enforced in one place (`app/servicenow/guard.js`) and covered by tests. With basic or OAuth the app sends no cookies and does not follow redirects, so a credential cannot be carried to another host.
+**Requests.** Every request is HTTPS to your instance's own host and a GET. The one exception is the OAuth token endpoint (`/oauth_token.do`), which is a POST to the same host. This is enforced in one place (`app/plugins/servicenow/guard.js`) and covered by tests. With basic or OAuth the app sends no cookies and does not follow redirects, so a credential cannot be carried to another host.
 
 ### Basic
 

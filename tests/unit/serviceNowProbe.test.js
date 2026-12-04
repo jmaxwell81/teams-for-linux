@@ -2,8 +2,8 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const { probeInstance } = require('../../app/servicenow/probe');
-const { describeError, isNetworkFailure } = require('../../app/servicenow/errors');
+const { probeInstance } = require('../../app/plugins/servicenow/probe');
+const { describeError, isNetworkFailure } = require('../../app/plugins/servicenow/errors');
 
 const INSTANCE = 'https://example.service-now.com';
 const answer = (res) => async () => res;

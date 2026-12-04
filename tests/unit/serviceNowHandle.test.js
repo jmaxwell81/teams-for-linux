@@ -2,7 +2,8 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const { handleVisible, handleBounds, summarize, registerPanelShortcut, DEFAULT_COLORS } = require('../../app/servicenow/handle');
+const { handleVisible, handleBounds, registerPanelShortcut } = require('../../app/plugins/handle');
+const { summarize, DEFAULT_COLORS } = require('../../app/plugins/servicenow/summary');
 
 const base = { enabled: true, handle: true, panelVisible: false, windowKind: 'main', windowVisible: true };
 

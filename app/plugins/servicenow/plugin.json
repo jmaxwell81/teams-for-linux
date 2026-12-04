@@ -1,0 +1,13 @@
+{
+  "id": "servicenow",
+  "name": "ServiceNow panel",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "A read-only side panel with live ticket counts for your ServiceNow filters. Talks only to the instance you configure, through its own GET-only guard.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "ui": "panel/panel.html",
+  "permissions": ["ui.panel", "ui.tray", "teams.paste", "teams.search", "secrets"],
+  "configNamespace": "servicenow"
+}
