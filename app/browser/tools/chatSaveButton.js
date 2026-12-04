@@ -14,7 +14,7 @@
  * chat belongs to the meeting recorder) and never in a meeting pop-out window.
  * Re-injected after Teams re-renders (debounced MutationObserver), never twice.
  *
- * UNVERIFIED against live Teams: the header anchor selectors below. When none
+ * Anchor verified against live Teams 2026-12-04: entity-header-toolbar. When none
  * matches, the floating fallback is used.
  */
 
@@ -26,6 +26,7 @@ const MARK_SEL = `[${MARK}]`;
 const DEBOUNCE_MS = 400;
 
 const ANCHOR_SELECTORS = [
+	'[data-tid="entity-header-toolbar"]',
 	'[data-tid="chat-header-actions"]',
 	'[data-tid="thread-header-actions"]',
 	'[data-tid="channel-header-actions"]',

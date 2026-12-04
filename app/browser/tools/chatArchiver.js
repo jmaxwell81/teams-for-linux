@@ -31,6 +31,7 @@ const PANE_SELECTORS = [
 	'[role="log"]',
 ];
 const TITLE_SELECTORS = [
+	'[data-tid="chat-title"]',
 	'[data-tid="chat-header-title"]',
 	'[data-tid="chatHeaderTitle"]',
 	'[data-tid="thread-header-title"]',
@@ -54,7 +55,20 @@ function currentThreadId(doc, pane) {
 		// exotic href
 	}
 	const body = pane ? queryOne(pane, CHAT_MSG_SEL) : null;
-	return body ? findThreadId(body, doc) : "";
+	return (body ? findThreadId(body, doc) : "") || threadIdFromChatList(doc);
+}
+
+// Live Teams keeps neither the URL nor the message DOM tied to the thread; only the chat list does. The open chat
+// is the list entry whose title is the header's title (the list marks no selection).
+function threadIdFromChatList(doc) {
+	const title = chatTitle(doc);
+	if (!title) return "";
+	for (const el of queryAll(doc, '[id^="title-chat-list-item_"]')) {
+		if (el.textContent.replaceAll(/\s+/g, " ").trim() !== title) continue;
+		const id = el.id.slice("title-chat-list-item_".length); // 19:...@thread.v2, or 48:notes for the self chat
+		if (id) return id;
+	}
+	return "";
 }
 
 function chatTitle(doc) {
