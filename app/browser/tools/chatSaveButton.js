@@ -151,7 +151,10 @@ class ChatSaveButton {
 		const status = doc.createElement("span");
 		status.setAttribute("data-role", "status");
 		status.setAttribute("role", "status");
-		status.addEventListener("click", () => { if (this.#state.recorderEnabled !== true) this.#ipc.send("recorder:chat-save-open", { action: "settings" }); });
+		status.addEventListener("click", () => {
+			if (this.#state.recorderEnabled !== true) this.#ipc.send("recorder:chat-save-open", { action: "settings" });
+			else if (this.#run.phase === "done") this.#ipc.send("recorder:chat-save-open", { action: "transcript" });
+		});
 		root.append(button, status, menu);
 		button.addEventListener("click", () => this.#onMain(menu));
 		doc.addEventListener("click", (e) => { if (!root.contains(e.target)) menu.hidden = true; });
@@ -192,7 +195,10 @@ class ChatSaveButton {
 		button.title = on ? "Save this chat as a transcript" : OFF_TIP;
 		button.setAttribute("aria-disabled", String(!on));
 		button.style.opacity = on ? "1" : "0.55";
-		status.textContent = phase === "running" ? `${captured} messages, scrolling...` : phase === "done" ? `Saved ${count} messages` : phase === "failed" ? message : !on ? "Open settings" : "";
+		status.textContent = phase === "running" ? `${captured} messages, scrolling...` : phase === "done" ? `Saved ${count} messages. Open` : phase === "failed" ? message : !on ? "Open settings" : "";
+		status.style.cursor = phase === "done" || !on ? "pointer" : "";
+		status.style.textDecoration = phase === "done" ? "underline" : "";
+		status.title = phase === "done" ? "Open the saved transcript" : "";
 		menu.replaceChildren();
 		if (phase === "done") {
 			menu.append(this.#item(doc, "Open transcript", () => this.#ipc.send("recorder:chat-save-open", { action: "transcript" })), this.#item(doc, "Show folder", () => this.#ipc.send("recorder:chat-save-open", { action: "folder" })));

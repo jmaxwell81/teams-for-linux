@@ -66,7 +66,8 @@ function createClient({ instance, fetchFn, auth = null }) {
         sysparm_exclude_reference_link: "true",
       });
       if (query) params.set("sysparm_query", query);
-      if (fields?.length) params.set("sysparm_fields", fields.join(","));
+      // sys_id always rides along: the Open link and the copied link are built from it.
+      if (fields?.length) params.set("sysparm_fields", [...new Set([...fields, "sys_id"])].join(","));
       return `${instance}/api/now/table/${encodeURIComponent(table)}?${params}`;
     },
 

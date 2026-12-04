@@ -176,7 +176,7 @@ describe('api client', () => {
 		const url = new URL(client.buildUrl({ table: 'incident', query: 'active=true^priority=1', fields: ['number', 'caller.name'], limit: 25 }));
 		assert.strictEqual(url.origin + url.pathname, `${INSTANCE}/api/now/table/incident`);
 		assert.strictEqual(url.searchParams.get('sysparm_query'), 'active=true^priority=1');
-		assert.strictEqual(url.searchParams.get('sysparm_fields'), 'number,caller.name');
+		assert.strictEqual(url.searchParams.get('sysparm_fields'), 'number,caller.name,sys_id');
 		assert.strictEqual(url.searchParams.get('sysparm_limit'), '25');
 		assert.strictEqual(url.searchParams.get('sysparm_display_value'), 'all');
 	});
