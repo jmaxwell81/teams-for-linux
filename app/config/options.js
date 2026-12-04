@@ -1280,10 +1280,10 @@ module.exports = {
       },
       keepAlive: {
         default: {
-          enabled: false,
-          startOnLaunch: false,
+          enabled: true,
+          startOnLaunch: true,
           nudgeIntervalSec: 60,
-          schedule: { enabled: false, days: [1, 2, 3, 4, 5], startHour: 8, endHour: 17 },
+          schedule: { enabled: true, days: [1, 2, 3, 4, 5], startHour: 8, endHour: 17, skipHolidays: true },
         },
         describe:
           "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
@@ -1303,7 +1303,7 @@ module.exports = {
           },
           "schedule.enabled": {
             type: "boolean",
-            describe: "Limit a launch-time keep-alive to the working hours below. Turning it on by hand always nudges.",
+            describe: "Limit a launch-time keep-alive to the working hours below (the toggle still shows on outside them). Turning it on by hand always nudges.",
           },
           "schedule.days": {
             type: "array",
@@ -1316,6 +1316,14 @@ module.exports = {
           "schedule.endHour": {
             type: "number",
             describe: "Hour the working day ends (exclusive), 0-24 local time. Default 17.",
+          },
+          "schedule.skipHolidays": {
+            type: "boolean",
+            describe: "Do not nudge on US federal holidays (a Saturday holiday is observed on the Friday, a Sunday one on the Monday). Default on.",
+          },
+          "schedule.holidays": {
+            type: "array",
+            describe: "Extra days off as YYYY-MM-DD strings, e.g. [\"2026-12-24\"]. Edit config.json.",
           },
         },
         applyMode: "restart",

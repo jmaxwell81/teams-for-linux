@@ -110,7 +110,7 @@ const SECTIONS = [
     toggle: "keepAlive.enabled",
     groups: [
       { title: "Behaviour", fields: ["keepAlive.startOnLaunch", "keepAlive.nudgeIntervalSec"] },
-      { title: "Working hours", fields: ["keepAlive.schedule.enabled", "keepAlive.schedule.days", "keepAlive.schedule.startHour", "keepAlive.schedule.endHour"] },
+      { title: "Working hours", fields: ["keepAlive.schedule.enabled", "keepAlive.schedule.days", "keepAlive.schedule.startHour", "keepAlive.schedule.endHour", "keepAlive.schedule.skipHolidays"] },
     ],
   },
   {

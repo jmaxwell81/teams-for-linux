@@ -14,12 +14,38 @@
  * Off nudges never.
  */
 
-/** days use 1 = Monday ... 7 = Sunday, like `date +%u`. */
-function inSchedule(date, { days = [1, 2, 3, 4, 5], startHour = 8, endHour = 17 } = {}) {
+/** The nth (1-based) weekday `dow` (0 = Sunday) of a month, or the last one when n is -1. */
+function nthWeekday(year, month, dow, n) {
+  if (n > 0) return 1 + ((dow - new Date(year, month, 1).getDay() + 7) % 7) + (n - 1) * 7;
+  const last = new Date(year, month + 1, 0);
+  return last.getDate() - ((last.getDay() - dow + 7) % 7);
+}
+
+/** US federal holidays of a year as "YYYY-MM-DD", a Saturday one observed on the Friday and a Sunday one on the Monday. */
+function usHolidays(year) {
+  const fixed = [[0, 1], [5, 19], [6, 4], [10, 11], [11, 25]].map(([m, d]) => {
+    const date = new Date(year, m, d);
+    if (date.getDay() === 6) date.setDate(d - 1);
+    else if (date.getDay() === 0) date.setDate(d + 1);
+    return date;
+  });
+  const floating = [[0, 1, 3], [1, 1, 3], [4, 1, -1], [8, 1, 1], [9, 1, 2], [10, 4, 4]].map(([m, dow, n]) => new Date(year, m, nthWeekday(year, m, dow, n)));
+  return [...fixed, ...floating].map(ymd);
+}
+
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** days use 1 = Monday ... 7 = Sunday, like `date +%u`. skipHolidays drops US federal holidays; holidays adds your own "YYYY-MM-DD" dates. */
+function inSchedule(date, { days = [1, 2, 3, 4, 5], startHour = 8, endHour = 17, skipHolidays = true, holidays = [] } = {}) {
   const dow = date.getDay() === 0 ? 7 : date.getDay();
   const hour = date.getHours() + date.getMinutes() / 60;
   const allowed = Array.isArray(days) ? days : [1, 2, 3, 4, 5];
-  return allowed.includes(dow) && hour >= startHour && hour < endHour;
+  if (!allowed.includes(dow) || hour < startHour || hour >= endHour) return false;
+  const today = ymd(date);
+  if (Array.isArray(holidays) && holidays.includes(today)) return false;
+  return !(skipHolidays !== false && usHolidays(date.getFullYear()).includes(today));
 }
 
 /** 5400000 -> "1h30m", 90000 -> "1m30s", 45000 -> "45s". */
@@ -133,4 +159,4 @@ function describeSavedStatus(saved, now = Date.now()) {
   return describeStatus({ ...saved, remainingMs: left });
 }
 
-module.exports = { describeSavedStatus, KeepAliveController, inSchedule, formatRemaining, describeStatus };
+module.exports = { usHolidays, describeSavedStatus, KeepAliveController, inSchedule, formatRemaining, describeStatus };
