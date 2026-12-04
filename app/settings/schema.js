@@ -1,0 +1,208 @@
+// Settings schema for the Teams II window, derived from app/config/options.js
+// so the form's types, choices, defaults and help text cannot drift from the
+// real option definitions. Pure data module (no Electron), unit tested.
+//
+// options.js does not carry numeric ranges, the grouping or the widget a field
+// wants, so those live in SECTIONS and LIMITS below. Everything else (type,
+// choices, describe, default) is read from options.js.
+const options = require("../config/options");
+
+const DAYS = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 7, label: "Sun" },
+];
+const REMINDER_EVENTS = ["meetingStarted", "meetingReminder", "incomingCall", "mention"];
+
+// Options whose change is picked up by the running app without a relaunch: the
+// module reads its config object on every use, or settings/live.js re-arms it.
+// Everything else is "restart", like the applyMode in options.js.
+const LIVE_PATHS = new Set([
+  "recorder.enabled",
+  "recorder.saveDir",
+  "recorder.screenshots",
+  "recorder.screenshotIntervalSec",
+  "recorder.audio",
+  "recorder.autoStartOnMeeting",
+  "recorder.weekStart",
+  "recorder.transcribe.endpoint",
+  "recorder.transcribe.model",
+  "recorder.summary.provider",
+  "recorder.summary.endpoint",
+  "recorder.summary.model",
+  "keepAlive.enabled",
+  "keepAlive.nudgeIntervalSec",
+  "reminders.enabled",
+  "reminders.urgency",
+  "reminders.sound",
+]);
+
+// Extra per-field facts: range, widget, label, a note shown under the help.
+const LIMITS = {
+  "recorder.screenshotIntervalSec": { min: 1, max: 3600, integer: true },
+  "recorder.weekStart": {
+    widget: "select",
+    choices: [0, 1, 2, 3, 4, 5, 6],
+    choiceLabels: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  },
+  "recorder.endGraceSec": { min: 0, max: 3600, integer: true },
+  "recorder.enabled": {
+    note: "Turning it on applies at once, but captions are only captured once the Teams page has reloaded (Ctrl+R).",
+  },
+  "recorder.saveDir": { widget: "path" },
+  "recorder.transcribe.endpoint": { widget: "url", allowEmpty: true },
+  "recorder.summary.endpoint": { widget: "url", allowEmpty: true },
+  "keepAlive.nudgeIntervalSec": { min: 5, max: 3600, integer: true },
+  "keepAlive.schedule.days": { widget: "days", choices: DAYS },
+  "keepAlive.schedule.startHour": { min: 0, max: 23, integer: true },
+  "keepAlive.schedule.endHour": { min: 0, max: 24, integer: true },
+  "reminders.events": { widget: "multi", choices: REMINDER_EVENTS },
+  "reminders.repeatEverySec": { min: 1, max: 3600, integer: true },
+  "reminders.maxRepeats": { min: 0, max: 100, integer: true },
+  "servicenow.instance": { widget: "https", allowEmpty: true },
+  "servicenow.importFile": { widget: "path" },
+  "servicenow.pollSec": { min: 30, max: 86400, integer: true },
+  "servicenow.maxTickets": { min: 1, max: 100, integer: true },
+  "servicenow.thresholds.warn": { min: 0, max: 100000, integer: true },
+  "servicenow.thresholds.critical": { min: 0, max: 100000, integer: true },
+  "servicenow.filters": { widget: "filters" },
+  "servicenow.panel.shortcut": { widget: "shortcut" },
+  "media.microphone.preferredDevicePattern": { widget: "regex" },
+  "platform.chromeUserAgent": { widget: "text", allowEmpty: false, label: "User agent" },
+  "platform.emulateWindowsChromium": { label: "Report a Windows platform to the page" },
+};
+
+const SECTIONS = [
+  {
+    id: "recorder",
+    title: "Meeting recorder",
+    toggle: "recorder.enabled",
+    groups: [
+      { title: "Recording", fields: ["recorder.saveDir", "recorder.autoStartOnMeeting", "recorder.captureMeetingChat", "recorder.endGraceSec", "recorder.weekStart"] },
+      { title: "Screenshots and audio", fields: ["recorder.screenshots", "recorder.screenshotIntervalSec", "recorder.audio"] },
+      { title: "Speech-to-text fallback", fields: ["recorder.transcribe.endpoint", "recorder.transcribe.model"] },
+      { title: "Summary", fields: ["recorder.summary.enabled", "recorder.summary.provider", "recorder.summary.endpoint", "recorder.summary.model"] },
+    ],
+  },
+  {
+    id: "keepAlive",
+    title: "Keep-alive",
+    toggle: "keepAlive.enabled",
+    groups: [
+      { title: "Behaviour", fields: ["keepAlive.startOnLaunch", "keepAlive.nudgeIntervalSec"] },
+      { title: "Working hours", fields: ["keepAlive.schedule.enabled", "keepAlive.schedule.days", "keepAlive.schedule.startHour", "keepAlive.schedule.endHour"] },
+    ],
+  },
+  {
+    id: "reminders",
+    title: "Reminders",
+    toggle: "reminders.enabled",
+    groups: [
+      { title: "What and how often", fields: ["reminders.events", "reminders.repeatEverySec", "reminders.maxRepeats"] },
+      { title: "How they look", fields: ["reminders.urgency", "reminders.sound"] },
+    ],
+  },
+  {
+    id: "servicenow",
+    title: "ServiceNow panel",
+    toggle: "servicenow.enabled",
+    groups: [
+      { title: "Connection", fields: ["servicenow.instance", "servicenow.importFile", "servicenow.pollSec", "servicenow.maxTickets"] },
+      { title: "Tile colours", fields: ["servicenow.thresholds.warn", "servicenow.thresholds.critical"] },
+      { title: "Panel", fields: ["servicenow.panel.shortcut", "servicenow.panel.reserveSpace"] },
+      { title: "Filters", fields: ["servicenow.filters"] },
+    ],
+  },
+  {
+    id: "platform",
+    title: "Platform / user agent",
+    preset: true,
+    note: "Changes what Teams' web app is told about the client, so features can differ. It does not enable Windows-only native features.",
+    groups: [{ title: "Custom values", fields: ["platform.chromeUserAgent", "platform.emulateWindowsChromium"] }],
+  },
+  {
+    id: "microphone",
+    title: "Microphone noise suppression",
+    groups: [{ title: "Noise suppression", fields: ["media.microphone.noiseSuppression", "media.microphone.preferredDevicePattern"] }],
+  },
+];
+
+function readPath(object, dotted) {
+  let node = object;
+  for (const part of dotted.split(".")) {
+    if (node === null || typeof node !== "object" || !Object.hasOwn(node, part)) return undefined;
+    node = node[part];
+  }
+  return node;
+}
+
+// "recorder.screenshotIntervalSec" -> "Screenshot interval sec"
+function labelFor(key) {
+  const words = key.replace(/([A-Z])/g, " $1").toLowerCase().trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Describes one setting by its full dot path. The first segment is the
+ * top-level option; the rest is the key inside options[root].fields.
+ * Returns null when options.js does not know the path.
+ */
+function describeField(fullPath, optionDefs = options) {
+  const [root, ...rest] = fullPath.split(".");
+  const def = optionDefs[root];
+  const leaf = rest.join(".");
+  const fieldDef = def?.fields?.[leaf];
+  if (!fieldDef) return null;
+  const extra = LIMITS[fullPath] ?? {};
+  const choices = extra.choices ?? fieldDef.choices;
+  const widget =
+    extra.widget ??
+    (choices ? "select" : { boolean: "toggle", number: "number", array: "list" }[fieldDef.type] ?? "text");
+  return {
+    path: fullPath,
+    label: extra.label ?? labelFor(rest.at(-1)),
+    type: fieldDef.type,
+    widget,
+    choices,
+    choiceLabels: extra.choiceLabels,
+    describe: fieldDef.describe ?? "",
+    note: extra.note,
+    default: readPath(def.default, leaf),
+    min: extra.min,
+    max: extra.max,
+    integer: extra.integer === true,
+    allowEmpty: extra.allowEmpty ?? fieldDef.type === "string",
+    apply: LIVE_PATHS.has(fullPath) ? "live" : "restart",
+  };
+}
+
+/** The whole form model: sections, groups, fields. */
+function buildSchema(optionDefs = options) {
+  return SECTIONS.map((section) => ({
+    id: section.id,
+    title: section.title,
+    preset: section.preset === true,
+    note: section.note ?? null,
+    toggle: section.toggle ? describeField(section.toggle, optionDefs) : null,
+    groups: section.groups.map((group) => ({
+      title: group.title,
+      fields: group.fields.map((p) => describeField(p, optionDefs)).filter(Boolean),
+    })),
+  }));
+}
+
+/** Flat map path -> field, for validation and for the allow-list of writable keys. */
+function fieldIndex(optionDefs = options) {
+  const index = new Map();
+  for (const section of buildSchema(optionDefs)) {
+    if (section.toggle) index.set(section.toggle.path, section.toggle);
+    for (const group of section.groups) for (const field of group.fields) index.set(field.path, field);
+  }
+  return index;
+}
+
+module.exports = { SECTIONS, LIVE_PATHS, LIMITS, DAYS, REMINDER_EVENTS, buildSchema, describeField, fieldIndex, readPath };

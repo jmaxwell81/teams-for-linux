@@ -157,6 +157,12 @@ const allowedChannels = new Set([
   'recorder:viewer-open',
   'recorder:viewer-reveal',
   'recorder:viewer-summarize',
+  // Teams II settings window (app/settings): reads the option schema and saved
+  // values, saves validated changes to config.json, asks for a relaunch. App
+  // pages only: a Teams page must never be able to rewrite the config.
+  'teams2-settings:load',
+  'teams2-settings:save',
+  'teams2-settings:restart',
 
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
@@ -298,6 +304,9 @@ const appPageOnlyChannels = new Set([
   'recorder:viewer-open',
   'recorder:viewer-reveal',
   'recorder:viewer-summarize',
+  'teams2-settings:load',
+  'teams2-settings:save',
+  'teams2-settings:restart',
   'servicenow:get-state',
   'servicenow:refresh',
   'servicenow:signin',

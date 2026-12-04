@@ -35,6 +35,7 @@ const { parseCliCommands } = require("./cliCommands");
 const KeepAlive = require("./keepAlive");
 const Reminders = require("./reminders");
 const ServiceNowPanel = require("./servicenow");
+const TeamsIISettings = require("./settings");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
@@ -747,6 +748,24 @@ function initializeReminders() {
   mainAppWindow.setReminders(reminders);
 }
 
+// The Teams II settings window and the tray quick toggles. Created after the
+// modules it re-arms live (recorder, keep-alive, reminders).
+function initializeSettings() {
+  const settings = new TeamsIISettings({
+    config,
+    configFile: appConfig.configFilePath,
+    isWatching: () => appConfig.isWatchingConfigFile,
+    getModules: () => ({ recorder: recorderManager, keepAlive, reminders }),
+    restart: restartApp,
+    onChange: () => {
+      if (recorderManager?.isEnabled()) recorderViewer?.registerIpc();
+      mainAppWindow.refreshMenu();
+    },
+  });
+  mainAppWindow.setSettings(settings);
+  mainAppWindow.refreshMenu();
+}
+
 function keepAliveStatusFile() {
   return path.join(app.getPath("userData"), "keep-alive-status.json");
 }
@@ -957,6 +976,7 @@ async function handleAppReady() {
     initializeKeepAlive();
     initializeReminders();
     initializeServiceNow();
+    initializeSettings();
     registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Locked down: this folder's own script and stylesheet, no network of any kind. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>Teams II Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Teams II settings</h1>
+    <p id="file-note" class="muted"></p>
+  </header>
+  <div id="banner" class="banner hidden" role="status"></div>
+  <nav id="nav" class="nav" aria-label="Sections"></nav>
+  <main id="main"></main>
+  <footer class="bar">
+    <span id="dirty" class="muted"></span>
+    <button id="discard" class="secondary" disabled>Discard</button>
+    <button id="save" class="primary" disabled>Save</button>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>
