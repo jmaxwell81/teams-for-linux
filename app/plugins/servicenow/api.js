@@ -48,6 +48,9 @@ function createClient({ instance, fetchFn, auth = null }) {
     // A redirect that was not followed (3xx, or status 0 / "opaqueredirect" from a manual redirect) is the same
     // thing: ServiceNow sending an unauthenticated request to its sign-in page.
     const redirected = res.type === "opaqueredirect" || res.status === 0 || (res.status >= 300 && res.status < 400);
+    // With a browser session ServiceNow answers an unauthenticated REST call 401; 403 is an ACL on the table
+    // (a signed-in user who may not read it), which signing in again cannot fix.
+    if (res.status === 403 && !auth?.strict) throw Object.assign(new Error("HTTP 403: signed in, but this account may not read that table"), { status: 403 });
     if (res.status === 401 || res.status === 403) throw new UnauthenticatedError({ reason: auth?.strict ? "rejected" : "needed", status: res.status });
     if (redirected || (res.ok && !type.includes("json"))) throw new UnauthenticatedError({ reason: auth?.strict ? "redirect" : "needed", status: res.status });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -69,7 +72,11 @@ function createClient({ instance, fetchFn, auth = null }) {
 
     /** Cheap sign-in probe. */
     async checkSession() {
-      await request(`${instance}/api/now/table/sys_user?sysparm_limit=1&sysparm_fields=sys_id`);
+      try {
+        await request(`${instance}/api/now/table/sys_user?sysparm_limit=1&sysparm_fields=sys_id`);
+      } catch (error) {
+        if (error.status !== 403) throw error; // no read on sys_user is common; the filters' own tables decide
+      }
       return true;
     },
 

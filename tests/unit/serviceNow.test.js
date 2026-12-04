@@ -189,13 +189,20 @@ describe('api client', () => {
 		assert.strictEqual((await createClient({ instance: INSTANCE, fetchFn: noHeader }).fetchFilter({ table: 't', query: '', fields: [] }, 10)).count, 3);
 	});
 
-	it('treats 401, 403 and an HTML login page as "not signed in"', async () => {
-		for (const r of [{ status: 401, ok: false }, { status: 403, ok: false }, { type: 'text/html; charset=utf-8', json: null }]) {
+	it('treats 401 and an HTML login page as "not signed in"', async () => {
+		for (const r of [{ status: 401, ok: false }, { type: 'text/html; charset=utf-8', json: null }]) {
 			const { fetchFn } = recordingFetch(() => r);
 			await assert.rejects(createClient({ instance: INSTANCE, fetchFn }).checkSession(), UnauthenticatedError);
 		}
 		const { fetchFn } = recordingFetch(() => ({ ok: false, status: 503 }));
 		await assert.rejects(createClient({ instance: INSTANCE, fetchFn }).checkSession(), /HTTP 503/);
+	});
+
+	it('treats a 403 on a table as an access error, not "not signed in"', async () => {
+		const { fetchFn } = recordingFetch(() => ({ status: 403, ok: false }));
+		const client = createClient({ instance: INSTANCE, fetchFn });
+		assert.equal(await client.checkSession(), true); // no read on sys_user is tolerated
+		await assert.rejects(client.fetchFilter({ table: 'incident', query: '' }, 5), /HTTP 403/);
 	});
 
 	it('treats an unfollowed redirect (302, status 0, opaqueredirect) as "not signed in", not as an outage', async () => {
