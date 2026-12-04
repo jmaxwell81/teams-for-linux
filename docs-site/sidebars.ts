@@ -42,6 +42,7 @@ const sidebars: SidebarsConfig = {
         'keep-alive',
         'reminders',
         'servicenow-panel',
+        'plugins',
         'certificate',
         'troubleshooting',
       ],
