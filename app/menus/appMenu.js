@@ -28,6 +28,7 @@ function buildTeamsIIMenu(Menus) {
       toggle("Keep-alive", "keepAlive.enabled"),
       toggle("Reminders", "reminders.enabled"),
       ...serviceNow,
+      ...Menus.pluginMenuItems(),
     ],
   };
 }

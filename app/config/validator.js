@@ -73,7 +73,7 @@ function validateOption(name, value, def, warnings) {
     warnings.push(typeMismatchWarning(name, def.type, typeName(value)));
   } else if (violatesChoices(def, value)) {
     warnings.push(choicesWarning(name, def.choices));
-  } else if (def.type === "object" && isPlainObject(def.fields) && isPlainObject(value)) {
+  } else if (def.type === "object" && !def.freeform && isPlainObject(def.fields) && isPlainObject(value)) {
     validateNestedFields(name, value, def.fields, warnings);
   }
 }

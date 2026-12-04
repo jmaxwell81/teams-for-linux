@@ -37,7 +37,7 @@ after(() => {
 // this does not need updating when an unrelated entry is added.
 function fakeMenus(calls) {
   return new Proxy(
-    { configGroup: { startupConfig: {} } },
+    { configGroup: { startupConfig: {} }, pluginMenuItems: () => [] },
     {
       get(target, prop) {
         if (prop in target) return target[prop];

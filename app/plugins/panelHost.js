@@ -1,0 +1,281 @@
+"use strict";
+
+const { WebContentsView, globalShortcut, nativeTheme } = require("electron");
+const fs = require("node:fs");
+const { handleVisible, handleBounds, registerPanelShortcut } = require("./handle");
+
+const MIN_WIDTH = 280;
+const MAX_WIDTH = 720;
+const DEFAULT_WIDTH = 380;
+
+/**
+ * A side panel docked on the right edge of the Teams window, with a pin, a remembered width, an edge
+ * handle that opens it, and a global shortcut. Extracted from the ServiceNow panel so every plugin
+ * gets the same behaviour. The page itself and its IPC are the caller's: this class only owns the
+ * views, layout, persistence and shortcut.
+ *
+ * Unpinned: the panel hides when it loses focus. Pinned: it also makes room by shrinking the Teams page.
+ */
+class PanelHost {
+  #o;
+  #view = null;
+  #handleView = null;
+  #visible = false;
+  #prefs = { pinned: false, width: DEFAULT_WIDTH };
+  #cssKey = null;
+  #badge = "";
+  #disposed = false;
+  #listeners = [];
+
+  /**
+   * @param {object} o
+   * @param {string} o.title
+   * @param {() => Electron.BrowserWindow | null} o.getWindow
+   * @param {() => Electron.WebContents | null} o.getTeams
+   * @param {string} o.stateFile - remembers pin and width
+   * @param {() => void} [o.onChange] - menu refresh
+   * @param {object} o.webPreferences - preload, partition
+   * @param {(wc: Electron.WebContents) => void} o.loadPage
+   * @param {(wc: Electron.WebContents) => void} [o.setupPage] - extra hardening for a page (CSP session)
+   * @param {{webPreferences: object, load: (wc: Electron.WebContents) => void}|false} [o.handle]
+   * @param {() => object} [o.getHandleState] - what the handle shows; sent on o.handleEvent
+   * @param {string} [o.stateEvent] - event the page gets with getPageState()
+   * @param {() => object} [o.getPageState]
+   * @param {string} [o.shortcut]
+   * @param {() => string[]} [o.reservedShortcuts]
+   * @param {() => {handle?: boolean, reserveSpace?: boolean, openOnHover?: boolean}} [o.getPanelConfig]
+   * @param {() => boolean} [o.isEnabled]
+   * @param {(accelerator: string) => void} [o.onShortcutProblem]
+   */
+  constructor(o) {
+    this.#o = { onChange: () => {}, reservedShortcuts: () => [], getPanelConfig: () => ({}), isEnabled: () => true, getHandleState: () => ({ label: this.#badge }), stateEvent: "state", handleEvent: "handle-state", ...o };
+  }
+
+  isVisible() {
+    return this.#visible;
+  }
+  isPinned() {
+    return this.#prefs.pinned;
+  }
+  isEnabled() {
+    return this.#o.isEnabled();
+  }
+  /** True when `wc` is the panel page (the sender check for the plugin's IPC). */
+  owns(wc) {
+    return Boolean(this.#view) && wc === this.#view.webContents;
+  }
+  ownsHandle(wc) {
+    return Boolean(this.#handleView) && wc === this.#handleView.webContents;
+  }
+  webContents() {
+    return this.#view?.webContents ?? null;
+  }
+
+  /** Load remembered prefs, register the shortcut, show the handle, and reopen when pinned. */
+  start() {
+    this.#loadPrefs();
+    const { shortcut } = this.#o;
+    const registered = registerPanelShortcut({ globalShortcut, accelerator: shortcut, reserved: this.#o.reservedShortcuts(), onTrigger: () => this.toggle() });
+    if (!registered.ok && registered.reason !== "disabled") this.#o.onShortcutProblem?.(registered.reason);
+    this.#registeredShortcut = registered.ok ? shortcut : null;
+    this.syncHandle();
+    if (this.#prefs.pinned) this.show();
+  }
+  #registeredShortcut = null;
+
+  show() {
+    const win = this.#o.getWindow();
+    if (this.#disposed || !win || win.isDestroyed()) return;
+    if (!this.#view) this.#createView(win);
+    this.#visible = true;
+    this.#view.setVisible(true);
+    this.#layout();
+    this.#view.webContents.focus();
+    this.syncHandle();
+    this.#o.onChange();
+  }
+
+  hide() {
+    if (!this.#view) return;
+    this.#visible = false;
+    this.#view.setVisible(false);
+    this.#reserve(0);
+    this.syncHandle();
+    this.#o.onChange();
+  }
+
+  toggle() {
+    if (this.#visible) this.hide();
+    else this.show();
+  }
+
+  setPinned(pinned) {
+    this.#prefs.pinned = pinned === true;
+    this.#savePrefs();
+    this.#layout();
+    this.#o.onChange();
+  }
+
+  setWidth(width) {
+    if (!Number.isFinite(width)) return false;
+    this.#prefs.width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
+    this.#savePrefs();
+    this.#layout();
+    return true;
+  }
+
+  get width() {
+    return this.#prefs.width;
+  }
+
+  /** Text on the edge handle (a short count or time). */
+  setBadge(text) {
+    this.#badge = String(text ?? "").slice(0, 4);
+    this.pushHandle();
+  }
+
+  /** Send an event to the panel page (received by window.plugin.on). */
+  send(event, data) {
+    const wc = this.#view?.webContents;
+    if (wc && !wc.isDestroyed()) wc.send("plugin-event", String(event), data);
+  }
+
+  /** Push the page's own state on its configured event (used by the ServiceNow panel's legacy channel). */
+  pushState() {
+    const wc = this.#view?.webContents;
+    if (wc && !wc.isDestroyed() && this.#o.getPageState) wc.send(this.#o.stateEvent, this.#o.getPageState());
+    this.pushHandle();
+  }
+
+  #createView(win) {
+    this.#view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, ...this.#o.webPreferences } });
+    win.contentView.addChildView(this.#view);
+    const wc = this.#view.webContents;
+    this.#o.setupPage?.(wc);
+    this.#o.loadPage(wc);
+    wc.on("will-navigate", (e) => e.preventDefault());
+    wc.setWindowOpenHandler(({ url }) => {
+      this.#o.onOpenWindow?.(url);
+      return { action: "deny" };
+    });
+    wc.on("blur", () => {
+      if (!this.#prefs.pinned) setTimeout(() => !this.#prefs.pinned && this.#visible && !this.#view?.webContents.isFocused() && this.hide(), 150);
+    });
+    this.#on(win, "resize", () => this.#layout());
+    this.#onTheme = () => {
+      this.send("theme", this.theme());
+      if (this.#o.getPageState) this.pushState();
+    };
+    nativeTheme.on("updated", this.#onTheme);
+  }
+  #onTheme = null;
+
+  #on(emitter, event, fn) {
+    emitter.on(event, fn);
+    this.#listeners.push([emitter, event, fn]);
+  }
+
+  /** Colours a plugin page can match. */
+  theme() {
+    const dark = nativeTheme.shouldUseDarkColors;
+    return { dark, fg: dark ? "#e6e6e6" : "#1a1a1a", bg: dark ? "#1f1f1f" : "#ffffff", accent: "#6264a7" };
+  }
+
+  #layout() {
+    const win = this.#o.getWindow();
+    if (!this.#view || !win || win.isDestroyed()) return;
+    const { width, height } = win.getContentBounds();
+    const w = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, this.#prefs.width), Math.max(MIN_WIDTH, width - 200));
+    this.#view.setBounds({ x: width - w, y: 0, width: w, height });
+    this.#reserve(this.#visible && this.#prefs.pinned && this.#o.getPanelConfig().reserveSpace !== false ? w : 0);
+    this.pushState();
+  }
+
+  // Unverified against live Teams: shrink the page by the panel's width so it docks instead of overlaying.
+  async #reserve(px) {
+    const teams = this.#o.getTeams();
+    if (!teams || teams.isDestroyed()) return;
+    try {
+      if (this.#cssKey) await teams.removeInsertedCSS(this.#cssKey);
+      this.#cssKey = px > 0 ? await teams.insertCSS(`html { width: calc(100vw - ${px}px) !important; overflow-x: hidden !important; }`) : null;
+    } catch (error) {
+      console.debug(`[${this.#o.title}] Could not reserve space:`, error.message);
+    }
+  }
+
+  // ── Edge handle ───────────────────────────────────────────────────────────
+
+  syncHandle() {
+    const win = this.#o.getWindow();
+    if (this.#disposed || !win || win.isDestroyed() || this.#o.handle === false) return;
+    const visible = handleVisible({ enabled: this.isEnabled(), handle: this.#o.getPanelConfig().handle, panelVisible: this.#visible, windowKind: "main", windowVisible: win.isVisible() });
+    if (!visible && !this.#handleView) return;
+    if (!this.#handleView) this.#createHandle(win);
+    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds()));
+    this.#handleView.setVisible(visible);
+    if (visible) this.pushHandle();
+  }
+
+  #createHandle(win) {
+    const { handle } = this.#o;
+    this.#handleView = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, ...handle.webPreferences } });
+    win.contentView.addChildView(this.#handleView);
+    const wc = this.#handleView.webContents;
+    handle.load(wc);
+    wc.on("will-navigate", (e) => e.preventDefault());
+    wc.setWindowOpenHandler(() => ({ action: "deny" }));
+    for (const event of ["resize", "show", "hide"]) this.#on(win, event, () => this.syncHandle());
+  }
+
+  pushHandle() {
+    const wc = this.#handleView?.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    wc.send(this.#o.handleEvent, { ...this.#o.getHandleState(), openOnHover: this.#o.getPanelConfig().openOnHover === true });
+  }
+
+  /** Remove the views, listeners and shortcut. */
+  dispose() {
+    this.#disposed = true;
+    if (this.#registeredShortcut) {
+      try {
+        globalShortcut.unregister(this.#registeredShortcut);
+      } catch {
+        // already gone
+      }
+    }
+    for (const [emitter, event, fn] of this.#listeners) emitter.removeListener?.(event, fn);
+    if (this.#onTheme) nativeTheme.removeListener("updated", this.#onTheme);
+    const win = this.#o.getWindow();
+    for (const v of [this.#view, this.#handleView]) {
+      if (!v) continue;
+      try {
+        win?.contentView.removeChildView(v);
+        v.webContents.close?.();
+      } catch {
+        // window already closed
+      }
+    }
+    this.#view = this.#handleView = null;
+    this.#visible = false;
+    this.#reserve(0);
+  }
+
+  #loadPrefs() {
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.#o.stateFile, "utf8"));
+      this.#prefs = { pinned: saved.pinned === true, width: Number.isFinite(saved.width) ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, saved.width)) : DEFAULT_WIDTH };
+    } catch {
+      // first run
+    }
+  }
+
+  #savePrefs() {
+    try {
+      fs.writeFileSync(this.#o.stateFile, JSON.stringify(this.#prefs));
+    } catch (error) {
+      console.debug(`[${this.#o.title}] Could not save panel state:`, error.message);
+    }
+  }
+}
+
+module.exports = { PanelHost, MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH };

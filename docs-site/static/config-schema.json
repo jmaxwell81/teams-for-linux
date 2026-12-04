@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 89,
+  "optionCount": 90,
   "options": [
     {
       "name": "dbusControl",
@@ -1653,6 +1653,23 @@
             "mentioned you"
           ],
           "description": "Case-insensitive regular expressions that mark a Teams notification as a mention."
+        }
+      ]
+    },
+    {
+      "name": "plugins",
+      "type": "object",
+      "default": {
+        "safeMode": false
+      },
+      "description": "Plugins (see the Plugins page in the docs). Per-plugin settings live under plugins.<id>.* and are managed in Teams II settings > Plugins; do not edit plugins.<id>.granted by hand.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "safeMode",
+          "type": "boolean",
+          "default": false,
+          "description": "Start without any user-installed plugin (a recovery switch). Built-in plugins still follow their own settings."
         }
       ]
     },

@@ -825,6 +825,15 @@ class Menus {
     this.settings?.show();
   }
 
+  setPlugins(manager) {
+    this.pluginManager = manager;
+  }
+
+  /** Tray and app menu entries that active plugins added with ctx.ui.menuItem. */
+  pluginMenuItems() {
+    return (this.pluginManager?.menuItems() ?? []).map(({ label, click }) => ({ label, click }));
+  }
+
   isServiceNowVisible() {
     return this.serviceNow?.isVisible() === true;
   }

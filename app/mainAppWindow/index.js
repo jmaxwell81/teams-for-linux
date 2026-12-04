@@ -1019,6 +1019,10 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+exports.setPlugins = function (manager) {
+  menus?.setPlugins(manager);
+};
+
 exports.setServiceNow = function (panel) {
   menus?.setServiceNow(panel);
 };

@@ -1264,6 +1264,20 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      plugins: {
+        default: { safeMode: false },
+        describe:
+          "Plugins (see the Plugins page in the docs). Per-plugin settings live under plugins.<id>.* and are managed in Teams II settings > Plugins; do not edit plugins.<id>.granted by hand.",
+        type: "object",
+        freeform: true,
+        fields: {
+          "safeMode": {
+            type: "boolean",
+            describe: "Start without any user-installed plugin (a recovery switch). Built-in plugins still follow their own settings.",
+          },
+        },
+        applyMode: "restart",
+      },
       keepAlive: {
         default: {
           enabled: false,

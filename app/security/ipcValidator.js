@@ -116,6 +116,18 @@ const allowedChannels = new Set([
   // Microphone filter tool: which noise-suppressed input it chose (tray tooltip).
   'mic-filter-status',
 
+  // Plugin panels (app/plugins): the panel page calls its own plugin's channels, named plugin:<id>:<name> and
+  // added at run time by registerPluginChannel below; these fixed ones are the page's panel controls and the
+  // edge handle. Each handler checks that the sender is that plugin's own panel or handle.
+  'plugin-panel:hide',
+  'plugin-panel:set-pinned',
+  'plugin-panel:set-width',
+  'plugin-handle:ready',
+  'plugin-handle:open',
+  // main -> plugin page only (webContents.send); not gated, listed so the allowlist stays authoritative.
+  'plugin-event',
+  'plugin-handle-state',
+
   // ServiceNow panel (servicenow.enabled): the panel page, a local file, reads state and asks the
   // main process to copy, insert or search; `servicenow:state` is main -> panel (not gated).
   'servicenow:get-state',
@@ -185,6 +197,13 @@ const allowedChannels = new Set([
   'teams2-settings:oauth-signin',
   'teams2-settings:oauth-signout',
   'teams2-settings:test-auth',
+  'teams2-settings:plugins-list',
+  'teams2-settings:plugins-set-enabled',
+  'teams2-settings:plugins-stage',
+  'teams2-settings:plugins-commit',
+  'teams2-settings:plugins-cancel',
+  'teams2-settings:plugins-remove',
+  'teams2-settings:plugins-reveal',
 
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
@@ -301,8 +320,8 @@ function sanitizePayload(obj, depth = 0) {
  * @returns {boolean} - True if request is valid, false if blocked
  */
 function validateIpcChannel(channel, payload = null) {
-  // Check channel allowlist
-  if (!allowedChannels.has(channel)) {
+  // Check channel allowlist (plugin channels are added while their plugin is active)
+  if (!allowedChannels.has(channel) && !pluginChannels.has(channel)) {
     console.warn(`[IPC Security] Blocked unauthorized channel: ${channel}`);
     return false;
   }
@@ -311,6 +330,20 @@ function validateIpcChannel(channel, payload = null) {
   sanitizePayload(payload);
 
   return true;
+}
+
+// Channels of active plugins, plugin:<id>:<name>. A plugin adds one with ctx.handle() and the plugin
+// manager removes it again on deactivate, so a disabled plugin has no callable channel at all.
+const PLUGIN_CHANNEL = /^plugin:[a-z][a-z0-9-]{1,31}:[a-z][a-z0-9-]{0,40}$/;
+const pluginChannels = new Set();
+
+function registerPluginChannel(channel) {
+  if (!PLUGIN_CHANNEL.test(channel)) throw new Error('bad plugin channel name');
+  pluginChannels.add(channel);
+}
+
+function unregisterPluginChannel(channel) {
+  pluginChannels.delete(channel);
 }
 
 // Channels only local app pages may use, never a web page in the Teams window.
@@ -338,6 +371,13 @@ const appPageOnlyChannels = new Set([
   'teams2-settings:oauth-signin',
   'teams2-settings:oauth-signout',
   'teams2-settings:test-auth',
+  'teams2-settings:plugins-list',
+  'teams2-settings:plugins-set-enabled',
+  'teams2-settings:plugins-stage',
+  'teams2-settings:plugins-commit',
+  'teams2-settings:plugins-cancel',
+  'teams2-settings:plugins-remove',
+  'teams2-settings:plugins-reveal',
   'servicenow:get-state',
   'servicenow:refresh',
   'servicenow:signin',
@@ -403,4 +443,4 @@ function isSenderAllowed(channel, event) {
   }
 }
 
-module.exports = { validateIpcChannel, isSenderAllowed, allowedChannels, appPageOnlyChannels };
+module.exports = { validateIpcChannel, isSenderAllowed, allowedChannels, appPageOnlyChannels, registerPluginChannel, unregisterPluginChannel };

@@ -8,6 +8,7 @@
  *
  *   --archive-chat today|week|all
  *   --keep-alive on|off|toggle|status|<duration>     (45m, 2h, 90s)
+ *   --plugin list | enable <id> | disable <id> | install <path-or-url> | remove <id>
  */
 
 const ARCHIVE_RANGES = new Set(["today", "week", "all"]);
@@ -50,7 +51,25 @@ function parseCliCommands(argv) {
       if (ms !== null) commands.push({ type: "keep-alive", action: "for", ms });
     }
   }
+
+  const plugin = pluginCommand(args);
+  if (plugin) commands.push(plugin);
   return commands;
 }
 
-module.exports = { parseCliCommands, parseDuration, flagValue };
+const PLUGIN_ACTIONS = new Set(["list", "enable", "disable", "install", "remove"]);
+
+/** `--plugin <action> [arg]`: the action and its one argument, or null. */
+function pluginCommand(args) {
+  const i = args.findIndex((a) => String(a) === "--plugin" || String(a).startsWith("--plugin="));
+  if (i < 0) return null;
+  const inline = String(args[i]).startsWith("--plugin=") ? String(args[i]).slice(9) : null;
+  const action = inline ?? String(args[i + 1] ?? "");
+  const arg = inline === null ? args[i + 2] : args[i + 1];
+  if (!PLUGIN_ACTIONS.has(action)) return null;
+  if (action === "list") return { type: "plugin", action };
+  if (typeof arg !== "string" || arg === "" || arg.startsWith("--") || arg.length > 2048) return null;
+  return { type: "plugin", action, arg };
+}
+
+module.exports = { pluginCommand, parseCliCommands, parseDuration, flagValue };
