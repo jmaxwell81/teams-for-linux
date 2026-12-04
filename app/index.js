@@ -30,6 +30,7 @@ const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
 const RecorderManager = require("./recorder");
+const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
@@ -152,6 +153,7 @@ let teamsStateService = null;
 let teamsControlService = null;
 let quickChatManager = null;
 let recorderManager = null;
+let recorderViewer = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -692,9 +694,12 @@ function initializeRecorder() {
     onStateChange: () => mainAppWindow.refreshMenu(),
     getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
     setTrayStatus: (text) => mainAppWindow.getTray()?.setStatusLine("recorder", text),
+    onFinished: (folder) => recorderViewer?.open(folder),
   });
+  recorderViewer = new RecorderViewerWindow({ getSaveDir: () => recorderManager.getSaveDir() });
   recorderManager.initialize();
-  mainAppWindow.setRecorderManager(recorderManager);
+  if (recorderManager.isEnabled()) recorderViewer.registerIpc();
+  mainAppWindow.setRecorderManager(recorderManager, recorderViewer);
 }
 
 function initializeCacheManagement() {

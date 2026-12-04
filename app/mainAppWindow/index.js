@@ -1019,9 +1019,9 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
-exports.setRecorderManager = function (recorderManager) {
+exports.setRecorderManager = function (recorderManager, recorderViewer) {
   if (menus) {
-    menus.setRecorderManager(recorderManager);
+    menus.setRecorderManager(recorderManager, recorderViewer);
   }
 };
 

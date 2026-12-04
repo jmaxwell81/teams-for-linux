@@ -122,6 +122,13 @@ const allowedChannels = new Set([
   'recorder:meta',
   'recorder:meeting-state',
   'recorder:command',
+  // Recording viewer window (app/recorder/viewer). Reads a saved recording and
+  // searches the others; only that local page may use them (appPageOnlyChannels).
+  'recorder:viewer-load',
+  'recorder:viewer-search',
+  'recorder:viewer-open',
+  'recorder:viewer-reveal',
+  'recorder:viewer-summarize',
 
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
@@ -258,6 +265,11 @@ function validateIpcChannel(channel, payload = null) {
 // with the preload on every start and is trusted for device permissions, and
 // the Graph channels send messages as the user (GHSA-58j7-22f8-6xqp).
 const appPageOnlyChannels = new Set([
+  'recorder:viewer-load',
+  'recorder:viewer-search',
+  'recorder:viewer-open',
+  'recorder:viewer-reveal',
+  'recorder:viewer-summarize',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',

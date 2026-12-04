@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Locked down: only this folder's own scripts and styles, images and audio
+       from local files, no network of any kind. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src file: data:; media-src file:; base-uri 'none'; form-action 'none'">
+  <title>Meeting Recording</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">
+      <h1 id="title">Meeting recordings</h1>
+      <div class="meta" id="meta-line"></div>
+    </div>
+    <div class="search-all">
+      <input type="search" id="global-search" placeholder="Search all recordings…" aria-label="Search all recordings">
+      <div class="results" id="global-results" hidden></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
+      <button type="button" class="btn" id="btn-reveal" hidden>Open folder</button>
+    </div>
+  </div>
+
+  <details class="summary" id="summary-block" hidden>
+    <summary>Summary and action items</summary>
+    <div id="summary-body"></div>
+  </details>
+
+  <div class="main" id="main">
+    <div class="screen-panel" id="screen-panel" hidden>
+      <div class="screenshot-area">
+        <img id="shot-img" alt="Screenshot of the meeting" hidden>
+        <div class="shot-ts" id="shot-ts" hidden></div>
+      </div>
+      <div class="timeline-bar">
+        <input type="range" id="scrubber" min="0" max="0" value="0" step="1" aria-label="Screenshot timeline">
+        <div class="timeline-controls">
+          <button type="button" class="tl-btn" id="tl-prev" title="Previous screenshot">&#9198;</button>
+          <button type="button" class="tl-btn" id="tl-play" title="Play">&#9654;</button>
+          <button type="button" class="tl-btn" id="tl-next" title="Next screenshot">&#9197;</button>
+          <span class="tl-time" id="tl-time"></span>
+        </div>
+        <audio id="audio" controls preload="metadata" hidden></audio>
+      </div>
+    </div>
+
+    <div class="transcript-panel" id="transcript-panel" hidden>
+      <div class="panel-header">
+        <span>Transcript</span>
+        <span class="count" id="caption-count"></span>
+      </div>
+      <div class="transcript-search">
+        <input type="search" id="search-input" placeholder="Search this transcript…" aria-label="Search this transcript">
+      </div>
+      <div class="transcript-list" id="transcript-list"></div>
+    </div>
+
+    <div class="empty" id="empty">Search your recordings above, or finish a recording to open it here.</div>
+  </div>
+
+  <script src="timeline.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

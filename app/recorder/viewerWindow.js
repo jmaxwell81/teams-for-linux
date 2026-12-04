@@ -1,0 +1,128 @@
+const { BrowserWindow, ipcMain, shell } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { searchRecordings, isInsideSaveDir } = require("./search");
+
+const VIEWER_DIR = path.join(__dirname, "viewer");
+
+/** Everything the viewer page needs, with file:// URLs for the media. */
+function loadFolderData(folder) {
+  const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
+  if (!Array.isArray(meta.transcript)) throw new Error("meta.json has no transcript");
+  meta.shots = Array.isArray(meta.shots) ? meta.shots : [];
+  meta.participants = Array.isArray(meta.participants) ? meta.participants : [];
+  const url = (rel) => pathToFileURL(path.join(folder, rel)).href;
+  let summary = "";
+  try {
+    summary = fs.readFileSync(path.join(folder, "summary.md"), "utf8");
+  } catch {
+    // no summary yet
+  }
+  return {
+    folder,
+    meta,
+    shotUrls: meta.shots.map((s) => url(s.file)),
+    audioUrl: meta.hasAudio && fs.existsSync(path.join(folder, "audio.webm")) ? url("audio.webm") : null,
+    summary,
+  };
+}
+
+/**
+ * The recording viewer window: a local file page (no network, CSP-locked,
+ * context-isolated and sandboxed) that shows one recording folder, and searches
+ * all of them. One window, reused. Sender checks: only this window's own
+ * webContents may use the recorder:viewer-* channels.
+ */
+class ViewerWindow {
+  #getSaveDir;
+  #summarize;
+  #window = null;
+  #folder = null;
+  #focusIndex = null;
+
+  /**
+   * @param {object} o
+   * @param {() => string} o.getSaveDir
+   * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
+   */
+  constructor({ getSaveDir, summarize = null }) {
+    this.#getSaveDir = getSaveDir;
+    this.#summarize = summarize;
+  }
+
+  registerIpc() {
+    const fromViewer = (event) => this.#window && !this.#window.isDestroyed() && event.sender === this.#window.webContents;
+
+    // The viewer page asks for the folder it was opened on.
+    ipcMain.handle("recorder:viewer-load", (event) => {
+      if (!fromViewer(event) || !this.#folder) return null;
+      try {
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null };
+      } catch (error) {
+        console.warn("[Recorder] Viewer could not read the recording:", error.message);
+        return null;
+      }
+    });
+
+    // Search transcript.md in every recording folder under the save directory.
+    ipcMain.handle("recorder:viewer-search", (event, query) => {
+      if (!fromViewer(event)) return [];
+      return searchRecordings(this.#getSaveDir(), String(query).slice(0, 200));
+    });
+
+    // Open another recording (a search hit) at a transcript row.
+    ipcMain.handle("recorder:viewer-open", (event, folder, index) => {
+      if (!fromViewer(event) || !isInsideSaveDir(this.#getSaveDir(), folder)) return false;
+      this.open(folder, Number.isInteger(index) ? index : null);
+      return true;
+    });
+
+    // Show the recording folder in the file manager.
+    ipcMain.handle("recorder:viewer-reveal", (event) => {
+      if (!fromViewer(event) || !this.#folder) return false;
+      shell.showItemInFolder(path.join(this.#folder, "meta.json"));
+      return true;
+    });
+
+    // Generate summary.md for the open recording (LLM endpoint from config).
+    ipcMain.handle("recorder:viewer-summarize", async (event) => {
+      if (!fromViewer(event) || !this.#folder || !this.#summarize) return { ok: false, error: "unavailable" };
+      return this.#summarize(this.#folder);
+    });
+  }
+
+  /** Open (or re-point) the viewer. `folder` null opens search-only. */
+  open(folder = null, focusIndex = null) {
+    this.#folder = folder;
+    this.#focusIndex = focusIndex;
+    if (this.#window && !this.#window.isDestroyed()) {
+      this.#window.webContents.reload();
+      this.#window.show();
+      this.#window.focus();
+      return;
+    }
+    this.#window = new BrowserWindow({
+      width: 1280,
+      height: 800,
+      title: "Meeting Recording",
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(VIEWER_DIR, "viewerPreload.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    // The viewer is a single local page: no navigation, no new windows.
+    this.#window.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.#window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    this.#window.on("closed", () => {
+      this.#window = null;
+    });
+    this.#window.loadFile(path.join(VIEWER_DIR, "viewer.html"));
+  }
+}
+
+module.exports = ViewerWindow;
+module.exports.loadFolderData = loadFolderData;

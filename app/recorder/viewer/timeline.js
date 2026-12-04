@@ -1,0 +1,55 @@
+"use strict";
+
+// Pure helpers for the viewer's synchronised transcript / screenshot / audio
+// timeline. Plain script (no modules) so the CSP-locked page can load it with a
+// <script src>; also exported for node --test.
+(function (root) {
+  /** Index of the last entry whose timestamp is <= ms, or -1. O(log n). */
+  function entryIndexAt(transcript, ms) {
+    let lo = 0;
+    let hi = transcript.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((transcript[mid].timestamp || 0) <= ms) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found;
+  }
+
+  /** Index of the screenshot closest in time to ms, or -1 when there are none. */
+  function closestShotIndex(shots, ms) {
+    let best = -1;
+    let bestDist = Infinity;
+    shots.forEach((s, i) => {
+      const d = Math.abs((s.timestamp || 0) - ms);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** Index of the last screenshot taken at or before ms (the frame on screen at that moment), or -1. */
+  function shotIndexAt(shots, ms) {
+    let found = -1;
+    shots.forEach((s, i) => {
+      if ((s.timestamp || 0) <= ms) found = i;
+    });
+    return found;
+  }
+
+  /** Seconds into audio.webm for a transcript timestamp; audioOffsetMs is when the audio started after the recording did. */
+  function audioSeconds(timestampMs, audioOffsetMs) {
+    return Math.max(0, ((timestampMs || 0) - (audioOffsetMs || 0)) / 1000);
+  }
+
+  const api = { entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds };
+  root.RecorderTimeline = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window === "undefined" ? globalThis : window);

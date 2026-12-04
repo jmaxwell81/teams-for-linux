@@ -35,6 +35,10 @@ exports = module.exports = (Menus) => ({
             label: Menus.getRecorderMenuLabel(),
             click: () => Menus.toggleRecorder(),
           },
+          {
+            label: "Meeting Recordings",
+            click: () => Menus.showRecordings(),
+          },
         ]
       : []),
     {

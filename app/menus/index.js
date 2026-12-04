@@ -804,8 +804,13 @@ class Menus {
     }
   }
 
-  setRecorderManager(recorderManager) {
+  setRecorderManager(recorderManager, recorderViewer) {
     this.recorderManager = recorderManager;
+    this.recorderViewer = recorderViewer;
+  }
+
+  showRecordings() {
+    this.recorderViewer?.open(null);
   }
 
   getRecorderMenuLabel() {
