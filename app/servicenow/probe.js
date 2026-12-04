@@ -35,7 +35,7 @@ async function probeInstance(input, fetchFn) {
     return { ok: true, host, message: describeAnswer(host, res) };
   } catch (error) {
     const detail = describeError(error);
-    if (DNS_PATTERN.test(detail)) return { ok: false, host, message: `Could not find ${host} (${detail}). Check the instance name.` };
+    if (DNS_PATTERN.test(detail)) return { ok: false, host, message: `Could not find ${host} (${detail}). Check the instance name in settings.` };
     return { ok: false, host, message: `Could not reach ${host}: ${detail}` };
   }
 }

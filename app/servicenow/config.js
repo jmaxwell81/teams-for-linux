@@ -74,42 +74,95 @@ function parseListUrl(raw) {
   return { table: m[1], query };
 }
 
+const LINK_TYPES = ["count", "bookmark"];
+const hostOfUrl = (value) => {
+  try {
+    return new URL(value).host.toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
 /**
  * Convert the ticket monitor's config file
  * ({settings: {domain, additionalFields, tableSpecificFields, refreshInterval}, queues: [...]})
- * into servicenow.* options. Bookmark queues and queues without a usable list
- * URL are skipped; nothing in the file is kept except what maps to an option.
- * Colours are not imported (the panel follows the theme).
+ * into servicenow.* options. A queue is {id, name, url, jsonUri, link_type}: a ServiceNow list
+ * address, the JSON address the monitor reads counts from, and "count" or "bookmark". Those five
+ * keys are kept as they are on the filter; table and query are derived from jsonUri (or url) when
+ * the filter runs, so editing the address changes what is polled. Bookmarks stay as filters of
+ * link_type "bookmark" (links, never polled). A queue that cannot work is returned in skippedQueues
+ * with the reason instead of being dropped silently.
  *
  * @param {object} monitor - parsed JSON
- * @returns {{instance: string|null, filters: object[], pollSec: number|null, skipped: number}}
+ * @param {{instance?: string}} [known] - the instance already configured; a queue pointing at another host is skipped
+ * @returns {{instance: string|null, filters: object[], pollSec: number|null, skipped: number, skippedQueues: {name: string, reason: string}[]}}
  */
-function importMonitorConfig(monitor) {
+function importMonitorConfig(monitor, { instance: known } = {}) {
   const settings = monitor?.settings ?? {};
   const queues = Array.isArray(monitor?.queues) ? monitor.queues : [];
-  const extra = Array.isArray(settings.additionalFields) ? settings.additionalFields.filter((f) => typeof f === "string") : [];
-  const perTable = settings.tableSpecificFields && typeof settings.tableSpecificFields === "object" ? settings.tableSpecificFields : {};
-
   let instance = normalizeInstance(settings.domain);
+  const expectHost = hostOfUrl(normalizeInstance(known) ?? "");
   const filters = [];
-  let skipped = 0;
+  const skippedQueues = [];
+  const skip = (q, reason) => skippedQueues.push({ name: String(q?.name ?? q?.id ?? "(unnamed)").slice(0, 80), reason });
+  const str = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
   for (const q of queues.slice(0, MAX_FILTERS)) {
-    const parsed = parseListUrl(q?.jsonUri) ?? parseListUrl(q?.url);
-    if (!parsed || q?.link_type === "bookmark") {
-      skipped++;
+    if (!q || typeof q !== "object") {
+      skip(q, "it is not a queue entry");
       continue;
     }
-    instance ??= normalizeInstance(new URL(q.jsonUri || q.url).origin);
-    const tableFields = Array.isArray(perTable[parsed.table]) ? perTable[parsed.table].filter((f) => typeof f === "string") : [];
-    filters.push({
-      name: String(q.name ?? q.id ?? parsed.table).slice(0, 80),
-      table: parsed.table,
-      query: parsed.query,
-      fields: [...new Set([...DEFAULT_FIELDS, ...extra, ...tableFields])],
-    });
+    const url = str(q.url);
+    const jsonUri = str(q.jsonUri);
+    const bookmark = q.link_type === "bookmark";
+    if (!url && !jsonUri) {
+      skip(q, "it has neither a url nor a jsonUri");
+      continue;
+    }
+    const address = jsonUri ?? url;
+    if (!/^https:\/\//i.test(address)) {
+      skip(q, "its address is not an https:// address");
+      continue;
+    }
+    if (expectHost && [url, jsonUri].some((u) => u && hostOfUrl(u) !== expectHost)) {
+      skip(q, "its address points at another host than your instance");
+      continue;
+    }
+    if (!bookmark && !parseListUrl(jsonUri) && !parseListUrl(url)) {
+      skip(q, "neither its jsonUri nor its url is a ServiceNow list (*_list.do) with a table; set the table and query by hand");
+      continue;
+    }
+    instance ??= normalizeInstance(new URL(address).origin);
+    const filter = { name: String(q.name ?? q.id ?? parseListUrl(address)?.table ?? "queue").slice(0, 80) };
+    for (const [key, value] of [["id", str(q.id)], ["url", url], ["jsonUri", jsonUri]]) if (value) filter[key] = value;
+    filter.link_type = LINK_TYPES.includes(q.link_type) ? q.link_type : "count";
+    if (q.enabled === false) filter.enabled = false;
+    filters.push(filter);
   }
+  for (const q of queues.slice(MAX_FILTERS)) skip(q, `over the limit of ${MAX_FILTERS} queues`);
   const minutes = Number(settings.refreshInterval);
-  return { instance, filters, pollSec: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes * 60) : null, skipped };
+  return { instance, filters, pollSec: Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes * 60) : null, skipped: skippedQueues.length, skippedQueues };
+}
+
+/**
+ * Merge imported queues into the filters already in config.json, by name (case-insensitive): new ones are
+ * added, existing ones are left alone unless `overwrite`, which replaces the imported keys only.
+ * @returns {{filters: object[], added: number, replaced: number, kept: number}}
+ */
+function mergeFilters(existing, incoming, overwrite = false) {
+  const merged = structuredClone(Array.isArray(existing) ? existing : []);
+  let added = 0, replaced = 0, kept = 0;
+  for (const f of incoming) {
+    const at = merged.findIndex((m) => String(m.name).toLowerCase() === String(f.name).toLowerCase());
+    if (at < 0) { merged.push(f); added++; } else if (overwrite) { merged[at] = { ...merged[at], ...f }; replaced++; } else kept++;
+  }
+  return { filters: merged, added, replaced, kept };
+}
+
+/** The table and encoded query a filter runs: its own table/query when set, else read from jsonUri, else url. null for a bookmark or an unusable filter. */
+function filterTarget(f) {
+  if (!f || f.link_type === "bookmark") return null;
+  if (typeof f.table === "string" && /^[a-z0-9_]+$/i.test(f.table)) return { table: f.table, query: String(f.query ?? "") };
+  return parseListUrl(f.jsonUri) ?? parseListUrl(f.url);
 }
 
 /**
@@ -123,9 +176,9 @@ function resolveConfig(raw, imported = null) {
   const thresholds = { ...DEFAULT_THRESHOLDS, ...(cfg.thresholds ?? {}) };
   const extraFields = strings(cfg.additionalFields);
   const tableFields = cfg.tableFields && typeof cfg.tableFields === "object" ? cfg.tableFields : {};
-  const own = (Array.isArray(cfg.filters) ? cfg.filters : []).filter((f) => f && f.enabled !== false && typeof f.table === "string" && /^[a-z0-9_]+$/i.test(f.table));
+  const usable = (list) => list.filter((f) => f && f.enabled !== false && filterTarget(f)).map((f) => ({ ...f, ...filterTarget(f) }));
   const byName = new Map();
-  for (const f of [...(imported?.filters ?? []), ...own]) byName.set(f.name ?? f.table, f);
+  for (const f of [...usable(imported?.filters ?? []), ...usable(Array.isArray(cfg.filters) ? cfg.filters : [])]) byName.set(f.name ?? f.table, f);
   const filters = [...byName.values()].slice(0, MAX_FILTERS).map((f, i) => ({
     id: `f${i}`,
     name: String(f.name ?? f.table).slice(0, 80),
@@ -143,13 +196,16 @@ function resolveConfig(raw, imported = null) {
  * settings window's Import button. Only the keys the monitor defines are read
  * (settings.domain, colors, additionalFields, tableSpecificFields,
  * refreshInterval, debug and the queues), so nothing else in the file, and no
- * credential, can reach the config. Filters carry name, table and query only;
- * their fields come from additionalFields and tableFields.
- * @returns {{changes: Record<string, unknown>, filters: object[], skipped: number}}
+ * credential, can reach the config. Filters carry id, name, url, jsonUri and link_type;
+ * their fields come from additionalFields and tableFields. `knownInstance` is the
+ * configured instance: the file's domain never replaces it (callers keep a non-empty
+ * servicenow.instance). Queues that cannot
+ * become filters come back in skippedQueues with the reason.
+ * @returns {{changes: Record<string, unknown>, filters: object[], skipped: number, skippedQueues: {name: string, reason: string}[]}}
  */
-function monitorToChanges(monitor) {
+function monitorToChanges(monitor, knownInstance) {
   const settings = monitor?.settings ?? {};
-  const parsed = importMonitorConfig({ queues: monitor?.queues });
+  const parsed = importMonitorConfig({ queues: monitor?.queues }, { instance: knownInstance });
   const changes = {};
   const domain = parseInstanceInput(settings.domain);
   if (domain.instance) changes["servicenow.instance"] = domain.instance;
@@ -166,7 +222,8 @@ function monitorToChanges(monitor) {
     if (typeof hex === "string" && HEX.test(hex)) changes[`servicenow.colors.${key}`] = hex.toLowerCase();
   }
   if (typeof settings.debug === "boolean") changes["servicenow.debug"] = settings.debug;
-  return { changes, filters: parsed.filters.map(({ name, table, query }) => ({ name, table, query })), skipped: parsed.skipped };
+  const filters = parsed.filters;
+  return { changes, filters, skipped: parsed.skipped, skippedQueues: parsed.skippedQueues };
 }
 
 /**
@@ -177,12 +234,12 @@ function monitorToChanges(monitor) {
 function exportMonitorConfig(v) {
   const origin = normalizeInstance(v.instance ?? "");
   const list = (table, query, json) => `${origin ?? "https://example.invalid"}/${table}_list.do?${json ? "JSONv2&displayvalue=true&" : ""}sysparm_query=${encodeURIComponent(query ?? "")}`;
-  const queues = (v.filters ?? []).filter((f) => f?.table).map((f, i) => ({
-    id: `q${String(i + 1).padStart(5, "0")}`,
+  const queues = (v.filters ?? []).filter((f) => f?.table || f?.url || f?.jsonUri).map((f, i) => ({
+    id: f.id ?? `q${String(i + 1).padStart(5, "0")}`,
     name: f.name ?? f.table,
-    url: list(f.table, f.query, false),
-    jsonUri: list(f.table, f.query, true),
-    link_type: "count",
+    url: f.url ?? list(f.table ?? parseListUrl(f.jsonUri)?.table, f.query ?? parseListUrl(f.jsonUri)?.query, false),
+    jsonUri: f.jsonUri ?? list(f.table ?? parseListUrl(f.url)?.table, f.query ?? parseListUrl(f.url)?.query, true),
+    link_type: f.link_type ?? "count",
   }));
   return {
     settings: {
@@ -198,6 +255,9 @@ function exportMonitorConfig(v) {
 }
 
 module.exports = {
+  filterTarget,
+  mergeFilters,
+  LINK_TYPES,
   parseInstanceInput,
   monitorToChanges,
   exportMonitorConfig, normalizeInstance, parseListUrl, importMonitorConfig, resolveConfig, DEFAULT_FIELDS, DEFAULT_THRESHOLDS };

@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { fieldIndex, readPath } = require("./schema");
-const { parseInstanceInput } = require("../servicenow/config");
+const { parseInstanceInput, filterTarget, LINK_TYPES } = require("../servicenow/config");
 
 const MAX_FILTERS = 50;
 const FIELD_NAME = /^[\w.]{1,80}$/;
@@ -39,8 +39,14 @@ function validateFilters(value) {
     const key = f.name.trim().toLowerCase();
     if (names.has(key)) return `filter ${n}: the name "${f.name.trim()}" is used twice`;
     names.add(key);
-    if (typeof f.table !== "string" || !FILTER_TABLE.test(f.table)) return `filter ${n} needs a table such as incident (lowercase letters, digits, underscore)`;
-    if (typeof f.query !== "string" || f.query.length > 2000 || CONTROL_CHARS.test(f.query)) return `filter ${n} needs a query of up to 2000 characters`;
+    if (f.id !== undefined && (typeof f.id !== "string" || f.id.length > 80 || CONTROL_CHARS.test(f.id))) return `filter ${n}: id must be short text`;
+    if (f.link_type !== undefined && !LINK_TYPES.includes(f.link_type)) return `filter ${n}: link type must be ${LINK_TYPES.join(" or ")}`;
+    for (const key of ["url", "jsonUri"]) {
+      if (f[key] !== undefined && (typeof f[key] !== "string" || f[key].length > 4000 || CONTROL_CHARS.test(f[key]) || !checkUrl(f[key], ["https:"]))) return `filter ${n}: ${key} must be an https:// address`;
+    }
+    if (f.table !== undefined && (typeof f.table !== "string" || !FILTER_TABLE.test(f.table))) return `filter ${n} needs a table such as incident (lowercase letters, digits, underscore)`;
+    if (f.query !== undefined && (typeof f.query !== "string" || f.query.length > 2000 || CONTROL_CHARS.test(f.query))) return `filter ${n} needs a query of up to 2000 characters`;
+    if (f.link_type !== "bookmark" && !filterTarget(f)) return `filter ${n} needs a table (and query), or a ServiceNow list address (jsonUri or url)`;
     if (f.enabled !== undefined && typeof f.enabled !== "boolean") return `filter ${n}: enabled must be on or off`;
     if (f.fields !== undefined && !(Array.isArray(f.fields) && f.fields.every((x) => typeof x === "string" && FIELD_NAME.test(x)))) return `filter ${n}: fields must be a list of field names`;
     if (f.thresholds !== undefined) {
@@ -119,7 +125,7 @@ function normalize(field, value) {
   if (field.widget === "instance" && value.trim() !== "") return parseInstanceInput(value).instance;
   if (field.widget === "tags") return [...new Set(value)];
   if (typeof value === "string") return value.trim();
-  if (field.widget === "filters") return value.map((f) => ({ ...f, name: f.name.trim(), query: f.query.trim() }));
+  if (field.widget === "filters") return value.map((f) => ({ ...f, name: f.name.trim(), ...(typeof f.query === "string" ? { query: f.query.trim() } : {}) }));
   return value;
 }
 

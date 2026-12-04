@@ -18,6 +18,14 @@ const DNS_MAX_TRIES = 5; // a host that does not resolve is almost always a typo
  * It pauses while the system is idle and backs off while the instance cannot be
  * reached. Clock, timers and idle check are injected so it is testable.
  */
+/** What the panel says when the instance wants a sign-in, by auth mode and why. */
+function signinMessage(error, mode) {
+  if (mode === "browser" || !mode) return "Sign in to ServiceNow to see your filters.";
+  if (error.reason === "rejected") return `Credentials rejected (HTTP ${error.status || 401}). Check them in settings.`;
+  if (error.reason === "redirect") return "The instance redirected to its sign-in page, so it did not accept these credentials. Check the sign-in method in settings.";
+  return mode === "oauth" ? "Sign in needed. Use Sign in to connect with OAuth." : "Sign in needed. Enter a username and password in settings.";
+}
+
 class Poller {
   #client;
   #filters;
@@ -32,7 +40,8 @@ class Poller {
   #running = false;
   #stopped = false;
   #debug;
-  state = { status: "ok", error: "", host: "", updatedAt: null, filters: [] };
+  #authMode;
+  state = { status: "ok", error: "", reason: "", host: "", updatedAt: null, filters: [] };
 
   /**
    * @param {object} o
@@ -46,7 +55,7 @@ class Poller {
    * @param {() => void} [o.onUpdate]
    * @param {{setTimeout: Function, clearTimeout: Function}} [o.timers]
    */
-  constructor({ client, filters, instance, pollSec, maxTickets, isIdle = () => false, debug = false, now = Date.now, onUpdate = () => {}, timers = globalThis }) {
+  constructor({ client, filters, instance, pollSec, maxTickets, isIdle = () => false, debug = false, authMode = "browser", now = Date.now, onUpdate = () => {}, timers = globalThis }) {
     this.#client = client;
     this.#filters = filters;
     this.#instance = instance;
@@ -54,6 +63,7 @@ class Poller {
     this.#limit = maxTickets;
     this.#isIdle = isIdle;
     this.#debug = debug;
+    this.#authMode = authMode;
     this.#now = now;
     this.#onUpdate = onUpdate;
     this.timers = timers;
@@ -93,16 +103,16 @@ class Poller {
       for (const f of this.#filters) await this.#pollFilter(f);
       this.#failures = 0;
       this.#stopped = false;
-      this.#set({ status: "ok", error: "", host: "", updatedAt: this.#now() });
+      this.#set({ status: "ok", error: "", reason: "", host: "", updatedAt: this.#now() });
     } catch (error) {
       if (error instanceof UnauthenticatedError) {
-        this.#set({ status: "signin", error: "Sign in to ServiceNow to see your filters." });
+        this.#set({ status: "signin", reason: error.reason, error: signinMessage(error, this.#authMode) });
       } else {
         const failure = classifyFailure(error, this.#instance);
         this.#failures++;
         this.#stopped = !failure.retry || (failure.dns && this.#failures >= DNS_MAX_TRIES);
         const note = this.#stopped ? " Stopped retrying; press Retry once it is fixed." : "";
-        this.#set({ status: failure.status, error: failure.error + (failure.status === "misconfigured" ? note : ""), host: failure.host });
+        this.#set({ status: failure.status, reason: "", error: failure.error + (failure.status === "misconfigured" ? note : ""), host: failure.host });
       }
     } finally {
       this.#running = false;

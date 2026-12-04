@@ -1165,6 +1165,7 @@ module.exports = {
           enabled: false,
           instance: "",
           importFile: "",
+          importMigrated: false,
           filters: [],
           fields: ["number", "short_description", "state", "assigned_to", "priority", "opened_at"],
           pollSec: 300,
@@ -1187,8 +1188,9 @@ module.exports = {
           },
           "importFile": {
             type: "string",
-            describe: "Path to a ServiceNow ticket monitor config file (servicenow-ticket-monitor-config.json). Its queues become filters and its field lists carry over; filters under servicenow.filters with the same name win.",
+            describe: "Path to a ServiceNow ticket monitor config file (servicenow-ticket-monitor-config.json). If servicenow.filters is empty, its queues are copied into servicenow.filters once at startup; after that the file is only used by the settings window's Import button, which merges by name.",
           },
+          "importMigrated": { type: "boolean", describe: "Set by the app once the queues of importFile were copied into filters (a one-time move). After that the file is only read by the settings window's Import button." },
           "filters": {
             type: "array",
             describe: "Filters: [{ name, table, query, enabled?, fields?, thresholds? }] (enabled: false keeps a filter in the file but not in the panel) where query is an encoded query such as active=true^priority=1 and table is e.g. incident.",

@@ -106,3 +106,8 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0 4px;
 }
 .bar .muted { margin-right: auto; }
 .filter .levels { display: flex; gap: 6px; }
+.skipped { flex-basis: 100%; }
+.skipped-item { overflow-wrap: anywhere; }
+.instance .help, .instance .help.ok, .instance .help.bad { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-width: 100%; }
+.filter .query { display: flex; gap: 6px; }
+.filter .query input { flex: 1; }

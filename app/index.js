@@ -36,6 +36,7 @@ const KeepAlive = require("./keepAlive");
 const Reminders = require("./reminders");
 const ServiceNowPanel = require("./servicenow");
 const TeamsIISettings = require("./settings");
+const { migrateImportFile } = require("./settings/migrate");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
@@ -728,6 +729,8 @@ function initializeRecorder() {
 }
 
 function initializeServiceNow() {
+  // One-time: queues from a Ticket Monitor importFile move into servicenow.filters in config.json.
+  if (config.servicenow?.enabled) migrateImportFile(appConfig.configFilePath, config.servicenow);
   serviceNowPanel = new ServiceNowPanel({
     config: config.servicenow,
     getWindow: () => mainAppWindow.getWindow(),

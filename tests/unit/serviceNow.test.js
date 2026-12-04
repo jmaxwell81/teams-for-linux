@@ -55,14 +55,33 @@ describe('importMonitorConfig (the ticket monitor file format)', () => {
 		const r = importMonitorConfig(monitor);
 		assert.strictEqual(r.instance, INSTANCE);
 		assert.strictEqual(r.pollSec, 300, 'refreshInterval is minutes');
-		assert.strictEqual(r.skipped, 2);
-		assert.deepStrictEqual(r.filters.map((f) => [f.name, f.table, f.query]), [['My incidents', 'incident', 'active=true'], ['Stories', 'rm_story', 'state=2']]);
-		assert.ok(r.filters[0].fields.includes('caller.name') && r.filters[0].fields.includes('caller_id') && r.filters[0].fields.includes('number'));
-		assert.ok(r.filters[1].fields.includes('sprint') && !r.filters[1].fields.includes('caller.name'));
+		assert.strictEqual(r.skipped, 1);
+		assert.deepStrictEqual(r.skippedQueues.map((q) => q.name), ['Broken']);
+		assert.match(r.skippedQueues[0].reason, /ServiceNow list/);
+		// id, name, url, jsonUri and link_type are kept as they are; the bookmark stays a (non-polled) filter.
+		assert.deepStrictEqual(r.filters.map((f) => [f.id, f.name, f.link_type]), [['a1', 'My incidents', 'count'], ['b2', 'Stories', 'count'], ['c3', 'A bookmark', 'bookmark']]);
+		assert.strictEqual(r.filters[0].jsonUri, monitor.queues[0].jsonUri);
+		assert.strictEqual(r.filters[1].jsonUri, undefined);
+		// What actually runs is derived from jsonUri (or url) with the field lists merged in.
+		const cfg = resolveConfig({ instance: INSTANCE, additionalFields: ['caller_id'], tableFields: { incident: ['caller.name'], rm_story: ['sprint'] } }, r);
+		assert.deepStrictEqual(cfg.filters.map((f) => [f.name, f.table, f.query]), [['My incidents', 'incident', 'active=true'], ['Stories', 'rm_story', 'state=2']]);
+		assert.ok(cfg.filters[0].fields.includes('caller.name') && cfg.filters[0].fields.includes('caller_id') && cfg.filters[0].fields.includes('number'));
+		assert.ok(cfg.filters[1].fields.includes('sprint') && !cfg.filters[1].fields.includes('caller.name'));
+	});
+
+	it('gives a real reason for every queue it cannot use', () => {
+		const q = (extra) => ({ id: 'x', name: 'Q', link_type: 'count', ...extra });
+		const reasons = (queues, known) => importMonitorConfig({ queues }, { instance: known }).skippedQueues.map((s) => s.reason);
+		assert.match(reasons([q({})])[0], /neither a url nor a jsonUri/);
+		assert.match(reasons([q({ url: 'http://example.service-now.com/incident_list.do' })])[0], /https/);
+		assert.match(reasons([q({ url: 'https://other.example.com/incident_list.do?sysparm_query=a' })], INSTANCE)[0], /another host/);
+		assert.match(reasons([q({ url: `${INSTANCE}/home` })])[0], /ServiceNow list/);
+		assert.deepStrictEqual(reasons([q({ url: `${INSTANCE}/incident_list.do?sysparm_query=a` })], INSTANCE), []);
+		assert.match(reasons(Array.from({ length: 41 }, (_, i) => q({ name: `n${i}`, url: `${INSTANCE}/incident_list.do?sysparm_query=a` })))[0], /limit/);
 	});
 
 	it('survives garbage', () => {
-		assert.deepStrictEqual(importMonitorConfig(null), { instance: null, filters: [], pollSec: null, skipped: 0 });
+		assert.deepStrictEqual(importMonitorConfig(null), { instance: null, filters: [], pollSec: null, skipped: 0, skippedQueues: [] });
 		assert.deepStrictEqual(importMonitorConfig({ queues: 5 }).filters, []);
 	});
 
@@ -126,22 +145,27 @@ describe('read-only guard: nothing but GET is ever sent', () => {
 		assert.strictEqual(calls.length, 0);
 	});
 
-	it('the whole servicenow module has no write-capable HTTP call', () => {
+	it('the whole servicenow module has no write-capable HTTP call, except the one named token POST', () => {
 		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
 		const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f));
 		for (const f of files) {
 			const src = fs.readFileSync(f, 'utf8');
-			assert.doesNotMatch(src, /method:\s*["'](?!GET)[A-Z]+["']/, f);
+			const writes = src.match(/method:\s*["'](?!GET)[A-Z]+["']/g) ?? [];
+			// guard.js holds TOKEN_POST_ALLOWANCE, the single place a non-GET method is spelled out.
+			assert.strictEqual(writes.length, path.basename(f) === 'guard.js' ? 1 : 0, f);
 			assert.doesNotMatch(src, /\b(axios|got|https?\.request)\b/, f);
 		}
+		assert.match(fs.readFileSync(path.join(dir, 'guard.js'), 'utf8'), /TOKEN_POST_ALLOWANCE = \{ method: "POST", path: "\/oauth_token\.do" \}/);
 	});
 
-	it('the modules never read, store or log a password or token', () => {
+	it('no module logs a password, token, secret or cookie; secrets and headers have one home each', () => {
 		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
 		for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
 			const src = fs.readFileSync(path.join(dir, f), 'utf8');
-			assert.doesNotMatch(src, /console\.[a-z]+\([^)]*(password|token|cookie)/i, f);
-			assert.doesNotMatch(src, /safeStorage|keytar|setPassword|authorization/i, f);
+			assert.doesNotMatch(src, /console\.[a-z]+\([^)]*(password|token|cookie|secret|authorization)/i, f);
+			assert.doesNotMatch(src, /keytar|setPassword/i, f);
+			if (f !== 'secrets.js') assert.doesNotMatch(src, /safeStorage/, f);
+			if (!['auth.js', 'oauth.js'].includes(f)) assert.doesNotMatch(src, /authorization/i, f);
 		}
 	});
 });

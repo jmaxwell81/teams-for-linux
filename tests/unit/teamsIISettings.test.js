@@ -340,15 +340,15 @@ describe('ServiceNow instance, import/export and failure mapping', () => {
 		assert.strictEqual(changes['servicenow.pollSec'], 300);
 		assert.strictEqual(changes['servicenow.colors.red'], '#ff0000');
 		assert.deepStrictEqual(changes['servicenow.tableFields'], { incident: ['category'] });
-		assert.deepStrictEqual(filters, [{ name: 'Mine', table: 'incident', query: 'active=true' }]);
-		assert.strictEqual(skipped, 1);
+		assert.deepStrictEqual(filters.map((f) => [f.id, f.name, f.link_type]), [['a', 'Mine', 'count'], ['b', 'Bookmark', 'bookmark']]);
+		assert.strictEqual(skipped, 0);
 		assert.ok(!JSON.stringify(changes).includes('ignored'), 'credentials are never read');
 		assert.deepStrictEqual(validateChanges(changes).errors, {});
 		const out = exportMonitorConfig({ instance: changes['servicenow.instance'], pollSec: 300, additionalFields: ['caller_id'], tableFields: { incident: ['category'] }, colors: {}, debug: true, filters });
 		assert.strictEqual(out.settings.domain, 'acme.service-now.com');
 		assert.strictEqual(out.settings.refreshInterval, 5);
 		assert.strictEqual(out.settings.colors.green, '#00ff00');
-		assert.deepStrictEqual(importMonitorConfig(out).filters.map((f) => [f.name, f.table, f.query]), [['Mine', 'incident', 'active=true']]);
+		assert.deepStrictEqual(importMonitorConfig(out).filters.map((f) => [f.id, f.name, f.url]), filters.map((f) => [f.id, f.name, f.url]), 'id, name and url round-trip');
 	});
 
 	it('resolves per-table fields, extra fields, colours and disabled filters', () => {
@@ -412,6 +412,6 @@ describe('ServiceNow instance, import/export and failure mapping', () => {
 		assert.strictEqual(dns.ok, false);
 		assert.match(dns.message, /Check the instance name in settings/);
 		assert.strictEqual((await probeInstance('nope.example.com', async () => ({ status: 200 }))).ok, false);
-		assert.strictEqual((await probeInstance('acme.service-now.com', async () => ({ status: 500 }))).ok, false);
+		assert.strictEqual((await probeInstance('acme.service-now.com', async () => ({ status: 500 }))).ok, true, 'any HTTP answer means the host is reachable');
 	});
 });

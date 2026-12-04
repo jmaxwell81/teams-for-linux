@@ -3,8 +3,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { buildSchema, fieldIndex, readPath } = require("./schema");
 const { saveChanges, readConfigFile, validateChanges } = require("./store");
-const { monitorToChanges, exportMonitorConfig } = require("../servicenow/config");
+const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../servicenow/config");
 const { probeInstance } = require("../servicenow/probe");
+const { migrateImportFile, pendingSkipped } = require("./migrate");
 const { applyLive } = require("./live");
 const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("./presets");
 
@@ -81,6 +82,7 @@ class TeamsIISettings {
 
   /** What the window shows: schema, the saved values, and which restart-only values differ from the running ones. */
   load() {
+    migrateImportFile(this.#configFile, this.#config.servicenow);
     const file = readConfigFile(this.#configFile);
     const values = {};
     const pendingRestart = [];
@@ -101,6 +103,7 @@ class TeamsIISettings {
       preset,
       values,
       pendingRestart,
+      skippedQueues: pendingSkipped(file.servicenow, values["servicenow.filters"]),
       section: this.#section,
       configFile: this.#configFile,
       relaunchesOnSave: this.#isWatching(),
@@ -155,7 +158,7 @@ class TeamsIISettings {
     // The settings page saves a map of changed settings; main validates it again and answers with errors or what applied.
     ipcMain.handle("teams2-settings:save", (event, changes) => (fromWindow(event) ? this.save(changes) : { ok: false, errors: { "": "refused" } }));
     // Import: pick a Ticket Monitor config file; answers with proposed changes, nothing is saved here.
-    ipcMain.handle("teams2-settings:import-monitor", async (event) => {
+    ipcMain.handle("teams2-settings:import-monitor", async (event, opts) => {
       if (!fromWindow(event)) return { ok: false, message: "refused" };
       const picked = await dialog.showOpenDialog(this.#window, {
         title: "Import Ticket Monitor config",
@@ -166,7 +169,10 @@ class TeamsIISettings {
       try {
         const file = picked.filePaths[0];
         if (fs.statSync(file).size > 5 * 1024 * 1024) throw new Error("the file is larger than 5 MB");
-        return { ok: true, ...monitorToChanges(JSON.parse(fs.readFileSync(file, "utf8"))) };
+        const parsed = monitorToChanges(JSON.parse(fs.readFileSync(file, "utf8")), readConfigFile(this.#configFile).servicenow?.instance);
+        // Merge by name here, so the form gets the final list; existing filters win unless the user asked to overwrite.
+        const merged = mergeFilters(Array.isArray(opts?.current) ? opts.current : [], parsed.filters, opts?.overwrite === true);
+        return { ok: true, ...parsed, ...merged };
       } catch (error) {
         return { ok: false, message: `Could not read that file (${error.message}).` };
       }

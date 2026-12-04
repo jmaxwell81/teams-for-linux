@@ -1,10 +1,12 @@
 const { BrowserWindow, WebContentsView, clipboard, globalShortcut, ipcMain, nativeTheme, powerMonitor, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { resolveConfig, importMonitorConfig, normalizeInstance } = require("./config");
+const { resolveConfig, normalizeInstance } = require("./config");
 const { createClient } = require("./api");
 const { Poller } = require("./poller");
 const { ConfigError, instanceProblem } = require("./errors");
+const { authSettings, MODE_LABEL } = require("./auth");
+const { guardedFetch } = require("./guard");
 const { ticketText, ticketMarkdown, ticketHtml, ticketsTable, searchTickets } = require("./format");
 
 const PARTITION = "persist:servicenow";
@@ -20,7 +22,8 @@ const CLIPBOARD_RESTORE_MS = 400;
  * showing live counts and tickets for the configured filters. READ-ONLY
  * against ServiceNow (GET only, see api.js). Sign-in is a normal window to the
  * instance, so SSO and MFA work, and its cookies live in their own session
- * partition; no password or token is ever stored by this app.
+ * partition. Optional basic and OAuth modes keep their credentials only
+ * encrypted (secrets.js); see auth.js.
  *
  * Copy, insert and search act on data held here: the panel page only names a
  * ticket, it never supplies text to put on the clipboard.
@@ -32,6 +35,8 @@ class ServiceNowPanel {
   #stateFile;
   #onChange;
   #openSettings;
+  #authService;
+  #auth = authSettings(null);
   #cfg = null;
   #poller = null;
   #view = null;
@@ -48,14 +53,16 @@ class ServiceNowPanel {
    * @param {string} o.stateFile - where pin state and width are remembered
    * @param {() => void} [o.onChange] - menu refresh
    * @param {(section: string) => void} [o.openSettings] - opens the settings window on a section
+   * @param {import("./authService").AuthService} [o.authService] - basic and OAuth credentials
    */
-  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {}, openSettings = () => {} }) {
+  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {}, openSettings = () => {}, authService = null }) {
     this.#raw = config ?? {};
     this.#getWindow = getWindow;
     this.#getTeams = getTeams;
     this.#stateFile = stateFile;
     this.#onChange = onChange;
     this.#openSettings = openSettings;
+    this.#authService = authService;
   }
 
   isEnabled() {
@@ -71,22 +78,38 @@ class ServiceNowPanel {
   initialize() {
     if (!this.isEnabled()) return;
     this.#loadPrefs();
-    this.#cfg = resolveConfig(this.#raw, this.#readImport());
+    // Filters come from config.json only (a Ticket Monitor file is copied in once by settings/migrate.js).
+    this.#cfg = resolveConfig(this.#raw, null);
     // A missing or invalid instance still gets a panel: it says what is wrong and opens the settings.
     const problem = instanceProblem(this.#raw.instance, this.#cfg.instance);
     if (problem) console.warn("[ServiceNow] servicenow.instance is not usable; the panel will ask for it to be fixed");
     const ses = session.fromPartition(PARTITION);
-    const client = problem
-      ? { checkSession: async () => { throw new ConfigError(problem); }, fetchFilter: async () => { throw new ConfigError(problem); } }
-      : createClient({
-          instance: this.#cfg.instance,
-          fetchFn: (url, init) => ses.fetch(url, { ...init, credentials: "include" }),
-        });
+    this.#auth = authSettings(this.#raw);
+    // Basic and OAuth need the auth service; without it the panel falls back to the browser session.
+    const strict = this.#auth.mode !== "browser" && this.#authService !== null;
+    if (!strict) this.#auth = { ...this.#auth, mode: "browser" };
+    let client;
+    if (problem) {
+      client = { checkSession: async () => { throw new ConfigError(problem); }, fetchFn: async () => { throw new ConfigError(problem); } };
+      client.fetchFilter = client.fetchFn;
+    } else if (strict) {
+      client = createClient({
+        instance: this.#cfg.instance,
+        fetchFn: this.#authService.fetchFor(this.#cfg.instance),
+        auth: this.#authService.createAuth(this.#raw, this.#cfg.instance),
+      });
+    } else {
+      client = createClient({
+        instance: this.#cfg.instance,
+        fetchFn: guardedFetch(this.#cfg.instance, (url, init) => ses.fetch(url, { ...init, credentials: "include" })),
+      });
+    }
     this.#poller = new Poller({
       client,
       filters: this.#cfg.filters,
       instance: this.#cfg.instance ?? "",
       debug: this.#cfg.debug,
+      authMode: this.#auth.mode,
       pollSec: this.#cfg.pollSec,
       maxTickets: this.#cfg.maxTickets,
       isIdle: () => ["idle", "locked"].includes(powerMonitor.getSystemIdleState(IDLE_SECONDS)),
@@ -194,6 +217,9 @@ class ServiceNowPanel {
       dark: nativeTheme.shouldUseDarkColors,
       status: this.#poller?.state.status ?? "ok",
       error: this.#poller?.state.error ?? "",
+      reason: this.#poller?.state.reason ?? "",
+      authMode: this.#auth.mode,
+      authLabel: MODE_LABEL[this.#auth.mode],
       updatedAt: this.#poller?.state.updatedAt ?? null,
       filters: (this.#poller?.state.filters ?? []).map((f) => ({
         id: f.id, name: f.name, count: f.count, level: f.level, change: f.change, history: f.history, error: f.error,
@@ -217,8 +243,8 @@ class ServiceNowPanel {
     ipcMain.handle("servicenow:get-state", (event) => (mine(event) ? this.#snapshot() : null));
     // Poll now.
     ipcMain.handle("servicenow:refresh", async (event) => mine(event) && (await this.#poller.refresh({ force: true }), true));
-    // Open the sign-in window.
-    ipcMain.handle("servicenow:signin", (event) => mine(event) && (this.#openSignin(), true));
+    // Sign in the way the auth mode says: the browser window, the OAuth window, or the settings for basic.
+    ipcMain.handle("servicenow:signin", (event) => mine(event) && (this.#signIn(), true));
     // Pin or unpin the panel.
     ipcMain.handle("servicenow:set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
     // Remember the width after a drag.
@@ -311,6 +337,16 @@ class ServiceNowPanel {
 
   // ── Sign-in (a normal window, so SSO and MFA work) ─────────────────────────
 
+  async #signIn() {
+    if (this.#auth.mode === "basic") return this.#openSettings("servicenow");
+    if (this.#auth.mode === "oauth") {
+      const result = await this.#authService.signIn(this.#raw);
+      if (!result.ok) console.warn("[ServiceNow] OAuth sign-in:", result.message);
+      return this.#poller.refresh({ force: true });
+    }
+    return this.#openSignin();
+  }
+
   #openSignin() {
     if (this.#signin && !this.#signin.isDestroyed()) {
       this.#signin.focus();
@@ -357,19 +393,6 @@ class ServiceNowPanel {
       fs.writeFileSync(this.#stateFile, JSON.stringify(this.#prefs));
     } catch (error) {
       console.debug("[ServiceNow] Could not save panel state:", error.message);
-    }
-  }
-
-  #readImport() {
-    const file = this.#raw.importFile;
-    if (typeof file !== "string" || file === "") return null;
-    try {
-      const imported = importMonitorConfig(JSON.parse(fs.readFileSync(file, "utf8")));
-      console.info(`[ServiceNow] Imported ${imported.filters.length} filters (${imported.skipped} skipped)`);
-      return imported;
-    } catch (error) {
-      console.warn("[ServiceNow] Could not import the ticket monitor config:", error.message);
-      return null;
     }
   }
 }

@@ -166,6 +166,7 @@ function instanceWidget(field) {
 function filtersWidget(field) {
   const wrap = el("div", { class: "filters" });
   let rows = structuredClone(current(field) ?? []);
+  const removed = []; // { row, at }: Undo until Save (a Save reloads the form)
   const commit = () => setDraft(field, structuredClone(rows));
   const render = () => {
     wrap.replaceChildren();
@@ -173,9 +174,15 @@ function filtersWidget(field) {
       const text = (key, placeholder) => {
         const input = el("input", { type: "text", spellcheck: false, value: row[key] ?? "", placeholder });
         input.setAttribute("aria-label", `Filter ${i + 1} ${key}`);
-        input.addEventListener("input", () => { row[key] = input.value; commit(); });
+        // Optional keys are removed when emptied; an empty query is legitimate (every row of the table).
+        input.addEventListener("input", () => { if (input.value === "" && key !== "query") delete row[key]; else row[key] = input.value; commit(); });
         return input;
       };
+      const linkType = el("select");
+      for (const t of ["count", "bookmark"]) linkType.append(el("option", { value: t, text: t === "count" ? "Count tickets" : "Bookmark (link only, not polled)" }));
+      linkType.value = row.link_type ?? "count";
+      linkType.setAttribute("aria-label", `Filter ${i + 1} type`);
+      linkType.addEventListener("change", () => { row.link_type = linkType.value; commit(); });
       const enabled = el("input", { type: "checkbox", checked: row.enabled !== false });
       enabled.setAttribute("aria-label", `Filter ${i + 1} enabled`);
       enabled.addEventListener("change", () => { if (enabled.checked) delete row.enabled; else row.enabled = false; commit(); });
@@ -199,18 +206,27 @@ function filtersWidget(field) {
         return b;
       };
       const move = (by) => () => { [rows[i], rows[i + by]] = [rows[i + by], rows[i]]; commit(); render(); };
-      const remove = () => { rows.splice(i, 1); commit(); render(); };
+      const remove = () => { removed.push({ row: rows.splice(i, 1)[0], at: i }); commit(); render(); };
       wrap.append(el("div", { class: "filter" },
         el("label", { class: "inline" }, enabled, document.createTextNode("On")),
-        text("name", "Name"), text("table", "Table, e.g. incident"),
+        text("name", "Name"), text("table", "Table (optional when an address is set)"),
         el("span", { class: "actions" }, button("Up", move(-1), i === 0), button("Down", move(1), i === rows.length - 1), button("Remove", remove)),
-        el("span", { class: "query" }, text("query", "Encoded query, e.g. active=true^priority=1")),
+        el("span", { class: "query" }, text("url", "List address (url)")),
+        el("span", { class: "query" }, text("jsonUri", "JSON address (jsonUri); the table and query are read from it")),
+        el("span", { class: "query" }, linkType, text("id", "Id")),
+        el("span", { class: "query" }, text("query", "Encoded query (optional when an address is set), e.g. active=true^priority=1")),
         el("span", { class: "query" }, fields),
         el("span", { class: "query levels" }, level("warn", "Yellow at"), level("critical", "Red at"))));
     });
     const add = el("button", { text: "Add filter", type: "button" });
     add.addEventListener("click", () => { rows.push({ name: "", table: "incident", query: "" }); commit(); render(); });
     wrap.append(add);
+    if (removed.length > 0) {
+      const last = removed.at(-1);
+      const undo = el("button", { text: `Undo remove "${last.row.name || last.row.table}"${removed.length > 1 ? ` (${removed.length} removed)` : ""}`, type: "button" });
+      undo.addEventListener("click", () => { const r = removed.pop(); rows.splice(Math.min(r.at, rows.length), 0, r.row); commit(); render(); });
+      wrap.append(undo);
+    }
   };
   render();
   track(field, wrap);
@@ -261,24 +277,27 @@ function fieldRow(field) {
 
 function monitorActions() {
   const msg = el("span", { class: "muted", role: "status" });
+  const overwrite = el("input", { type: "checkbox" });
   const imp = el("button", { type: "button", text: "Import from Ticket Monitor config..." });
   imp.addEventListener("click", async () => {
-    const r = await api.importMonitor();
+    const filtersField = allFields().find((f) => f.path === "servicenow.filters");
+    const r = await api.importMonitor({ current: current(filtersField) ?? [], overwrite: overwrite.checked });
     if (r.canceled) return;
     if (!r.ok) { msg.textContent = r.message; return; }
     const fields = allFields();
-    for (const [path, value] of Object.entries(r.changes)) setDraft(fields.find((f) => f.path === path), value);
-    const filtersField = fields.find((f) => f.path === "servicenow.filters");
-    const merged = structuredClone(current(filtersField) ?? []);
-    for (const f of r.filters) {
-      const at = merged.findIndex((m) => m.name.toLowerCase() === f.name.toLowerCase());
-      if (at >= 0) merged[at] = { ...merged[at], ...f }; else merged.push(f);
+    const hadInstance = Boolean(current(fields.find((f) => f.path === "servicenow.instance")));
+    for (const [path, value] of Object.entries(r.changes)) {
+      const target = fields.find((f) => f.path === path);
+      // The file's domain can be a placeholder: it never replaces an instance that is already set.
+      if (path === "servicenow.instance" && current(target)) continue;
+      setDraft(target, value);
     }
-    setDraft(filtersField, merged);
+    setDraft(filtersField, r.filters);
+    model.skippedQueues = r.skippedQueues ?? [];
     refreshBar();
     rerender();
-    const note = r.changes["servicenow.instance"] ? "" : " The file's domain was not a usable instance name, so the instance is unchanged.";
-    banner(`Imported ${r.filters.length} queues (${r.skipped} skipped) and the settings. Review, then Save.${note}`);
+    const note = hadInstance ? " The instance was left as it is." : "";
+    banner(`Import: ${r.added} added, ${r.replaced} overwritten, ${r.kept} left as they are, ${r.skipped} not importable (listed under Filters).${note} Review, then Save.`);
   });
   const exp = el("button", { type: "button", text: "Export Ticket Monitor config..." });
   exp.addEventListener("click", async () => {
@@ -288,7 +307,23 @@ function monitorActions() {
     msg.textContent = r.message ?? "";
     for (const [path, message] of Object.entries(r.errors ?? {})) showError(path, message);
   });
-  return el("div", { class: "actions-row" }, imp, exp, msg);
+  const skipped = el("div", { class: "skipped" });
+  const queues = model.skippedQueues ?? [];
+  if (queues.length > 0) {
+    skipped.append(el("p", { class: "note", text: `${queues.length} queue${queues.length === 1 ? " was" : "s were"} not imported:` }));
+    for (const q of queues) {
+      const fix = el("button", { type: "button", text: "Add as filter" });
+      fix.addEventListener("click", () => {
+        const f = allFields().find((x) => x.path === "servicenow.filters");
+        setDraft(f, [...(current(f) ?? []), { name: q.name, table: "incident", query: "" }]);
+        model.skippedQueues = queues.filter((x) => x !== q);
+        refreshBar();
+        rerender();
+      });
+      skipped.append(el("p", { class: "help skipped-item", text: `${q.name}: ${q.reason}. ` }, fix));
+    }
+  }
+  return el("div", { class: "actions-row" }, imp, el("label", { class: "inline" }, overwrite, document.createTextNode("Overwrite queues with the same name")), exp, msg, skipped);
 }
 
 function goto(id) {
