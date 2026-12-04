@@ -164,6 +164,7 @@ let recorderViewer = null;
 let keepAlive = null;
 let reminders = null;
 let serviceNowPanel = null;
+let teamsIISettings = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -733,6 +734,7 @@ function initializeServiceNow() {
     getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
     stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
     onChange: () => mainAppWindow.refreshMenu(),
+    openSettings: (section) => teamsIISettings?.show(section),
   });
   serviceNowPanel.initialize();
   mainAppWindow.setServiceNow(serviceNowPanel);
@@ -751,7 +753,7 @@ function initializeReminders() {
 // The Teams II settings window and the tray quick toggles. Created after the
 // modules it re-arms live (recorder, keep-alive, reminders).
 function initializeSettings() {
-  const settings = new TeamsIISettings({
+  const settings = teamsIISettings = new TeamsIISettings({
     config,
     configFile: appConfig.configFilePath,
     isWatching: () => appConfig.isWatchingConfigFile,

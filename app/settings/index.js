@@ -1,7 +1,10 @@
-const { BrowserWindow, ipcMain } = require("electron");
+const { BrowserWindow, dialog, ipcMain, net } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
 const { buildSchema, fieldIndex, readPath } = require("./schema");
-const { saveChanges, readConfigFile } = require("./store");
+const { saveChanges, readConfigFile, validateChanges } = require("./store");
+const { monitorToChanges, exportMonitorConfig } = require("../servicenow/config");
+const { probeInstance } = require("../servicenow/probe");
 const { applyLive } = require("./live");
 const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("./presets");
 
@@ -24,6 +27,7 @@ class TeamsIISettings {
   #window = null;
   #index = fieldIndex();
   #ipcRegistered = false;
+  #section = null;
 
   /**
    * @param {object} o
@@ -97,17 +101,21 @@ class TeamsIISettings {
       preset,
       values,
       pendingRestart,
+      section: this.#section,
       configFile: this.#configFile,
       relaunchesOnSave: this.#isWatching(),
     };
   }
 
-  show() {
+  /** @param {string} [section] - section id to scroll to, e.g. "servicenow" */
+  show(section = null) {
     this.#registerIpc();
+    this.#section = typeof section === "string" ? section : null;
     if (this.#window && !this.#window.isDestroyed()) {
       if (this.#window.isMinimized()) this.#window.restore();
       this.#window.show();
       this.#window.focus();
+      this.#window.webContents.send("teams2-settings:goto", this.#section);
       return;
     }
     this.#window = new BrowserWindow({
@@ -146,6 +154,53 @@ class TeamsIISettings {
     });
     // The settings page saves a map of changed settings; main validates it again and answers with errors or what applied.
     ipcMain.handle("teams2-settings:save", (event, changes) => (fromWindow(event) ? this.save(changes) : { ok: false, errors: { "": "refused" } }));
+    // Import: pick a Ticket Monitor config file; answers with proposed changes, nothing is saved here.
+    ipcMain.handle("teams2-settings:import-monitor", async (event) => {
+      if (!fromWindow(event)) return { ok: false, message: "refused" };
+      const picked = await dialog.showOpenDialog(this.#window, {
+        title: "Import Ticket Monitor config",
+        properties: ["openFile"],
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (picked.canceled || picked.filePaths.length === 0) return { ok: false, canceled: true };
+      try {
+        const file = picked.filePaths[0];
+        if (fs.statSync(file).size > 5 * 1024 * 1024) throw new Error("the file is larger than 5 MB");
+        return { ok: true, ...monitorToChanges(JSON.parse(fs.readFileSync(file, "utf8"))) };
+      } catch (error) {
+        return { ok: false, message: `Could not read that file (${error.message}).` };
+      }
+    });
+    // Export: write the form's current ServiceNow values in the Ticket Monitor's file format.
+    ipcMain.handle("teams2-settings:export-monitor", async (event, values) => {
+      if (!fromWindow(event)) return { ok: false, message: "refused" };
+      const { errors, clean } = validateChanges(values ?? {}, this.#index);
+      if (Object.keys(errors).length > 0) return { ok: false, message: "Fix the highlighted ServiceNow values first.", errors };
+      const picked = await dialog.showSaveDialog(this.#window, {
+        title: "Export Ticket Monitor config",
+        defaultPath: "servicenow-ticket-monitor-config.json",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      try {
+        const get = (p) => clean[p] ?? this.#index.get(p)?.default;
+        const data = exportMonitorConfig({
+          instance: get("servicenow.instance"),
+          pollSec: get("servicenow.pollSec"),
+          additionalFields: get("servicenow.additionalFields"),
+          tableFields: get("servicenow.tableFields"),
+          colors: { red: get("servicenow.colors.red"), yellow: get("servicenow.colors.yellow"), green: get("servicenow.colors.green") },
+          debug: get("servicenow.debug"),
+          filters: get("servicenow.filters"),
+        });
+        fs.writeFileSync(picked.filePath, JSON.stringify(data, null, 2) + "\n");
+        return { ok: true, message: `Exported ${data.queues.length} queues.` };
+      } catch (error) {
+        return { ok: false, message: `Could not write the file (${error.message}).` };
+      }
+    });
+    // Test connection: one unauthenticated GET to the instance (a 401 means it is reachable).
+    ipcMain.handle("teams2-settings:test-instance", (event, input) => (fromWindow(event) ? probeInstance(String(input ?? ""), (url, init) => net.fetch(url, init)) : { ok: false, message: "refused" }));
     // The settings page asks for a relaunch to apply the restart-only changes.
     ipcMain.on("teams2-settings:restart", (event) => {
       if (fromWindow(event)) this.#restart();

@@ -7,8 +7,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { fieldIndex, readPath } = require("./schema");
+const { parseInstanceInput } = require("../servicenow/config");
 
 const MAX_FILTERS = 50;
+const FIELD_NAME = /^[\w.]{1,80}$/;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const FILTER_TABLE = /^[a-z][a-z0-9_]{0,79}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -38,8 +41,13 @@ function validateFilters(value) {
     names.add(key);
     if (typeof f.table !== "string" || !FILTER_TABLE.test(f.table)) return `filter ${n} needs a table such as incident (lowercase letters, digits, underscore)`;
     if (typeof f.query !== "string" || f.query.length > 2000 || CONTROL_CHARS.test(f.query)) return `filter ${n} needs a query of up to 2000 characters`;
-    if (f.fields !== undefined && !(Array.isArray(f.fields) && f.fields.every((x) => typeof x === "string"))) return `filter ${n}: fields must be a list of names`;
-    if (f.thresholds !== undefined && !isPlainObject(f.thresholds)) return `filter ${n}: thresholds must be an object`;
+    if (f.enabled !== undefined && typeof f.enabled !== "boolean") return `filter ${n}: enabled must be on or off`;
+    if (f.fields !== undefined && !(Array.isArray(f.fields) && f.fields.every((x) => typeof x === "string" && FIELD_NAME.test(x)))) return `filter ${n}: fields must be a list of field names`;
+    if (f.thresholds !== undefined) {
+      const t = f.thresholds;
+      const bad = !isPlainObject(t) || Object.entries(t).some(([k, v]) => !["warn", "critical"].includes(k) || !Number.isFinite(v) || v < 0);
+      if (bad || (t.warn !== undefined && t.critical !== undefined && t.warn > t.critical)) return `filter ${n}: thresholds need yellow and red counts, yellow not above red`;
+    }
   }
   return null;
 }
@@ -68,8 +76,20 @@ function validateValue(field, value) {
     }
     case "filters":
       return validateFilters(value);
+    case "tags":
+      return Array.isArray(value) && value.length <= 100 && value.every((x) => typeof x === "string" && FIELD_NAME.test(x)) ? null : "must be field names such as caller_id, separated by commas";
+    case "tablefields": {
+      if (!isPlainObject(value) || Object.keys(value).length > 50) return "must be a table with its field names";
+      const ok = Object.entries(value).every(([t, v]) => FILTER_TABLE.test(t) && Array.isArray(v) && v.every((x) => typeof x === "string" && FIELD_NAME.test(x)));
+      return ok ? null : "needs a table name (lowercase) and field names for each row";
+    }
+    case "color":
+      return value === "" || (typeof value === "string" && HEX_COLOR.test(value)) ? null : "must be a colour like #ff0000";
+    case "instance": {
+      if (typeof value !== "string") return "must be text";
+      return value.trim() === "" ? null : (parseInstanceInput(value).error ?? null);
+    }
     case "regex":
-    case "https":
     case "url":
     case "path":
     case "shortcut":
@@ -77,7 +97,6 @@ function validateValue(field, value) {
       if (typeof value !== "string") return "must be text";
       if (value.length > 1024 || CONTROL_CHARS.test(value)) return "is too long or has control characters";
       if (value === "") return field.allowEmpty ? null : "must not be empty";
-      if (field.widget === "https" && !checkUrl(value, ["https:"])) return "must be an https:// URL";
       if (field.widget === "url" && !checkUrl(value, ["http:", "https:"])) return "must be an http:// or https:// URL";
       if (field.widget === "regex") {
         try {
@@ -97,6 +116,8 @@ function validateValue(field, value) {
 function normalize(field, value) {
   if (field.widget === "days") return [...new Set(value)].sort((a, b) => a - b);
   if (field.widget === "multi") return field.choices.filter((c) => value.includes(c));
+  if (field.widget === "instance" && value.trim() !== "") return parseInstanceInput(value).instance;
+  if (field.widget === "tags") return [...new Set(value)];
   if (typeof value === "string") return value.trim();
   if (field.widget === "filters") return value.map((f) => ({ ...f, name: f.name.trim(), query: f.query.trim() }));
   return value;

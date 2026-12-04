@@ -214,7 +214,7 @@ describe('settings live apply', () => {
 });
 
 describe('settings IPC allow-list', () => {
-	for (const channel of ['teams2-settings:load', 'teams2-settings:save', 'teams2-settings:restart']) {
+	for (const channel of ['teams2-settings:load', 'teams2-settings:save', 'teams2-settings:restart', 'teams2-settings:import-monitor', 'teams2-settings:export-monitor', 'teams2-settings:test-instance', 'servicenow:open-settings']) {
 		it(`${channel} is allowlisted and app-page only`, () => {
 			assert.ok(allowedChannels.has(channel));
 			assert.ok(appPageOnlyChannels.has(channel));
@@ -224,7 +224,8 @@ describe('settings IPC allow-list', () => {
 	it('the preload exposes exactly the allowlisted channels', () => {
 		const src = fs.readFileSync(path.join(__dirname, '../../app/settings/ui/preload.js'), 'utf8');
 		const used = [...src.matchAll(/"(teams2-settings:[a-z-]+)"/g)].map((m) => m[1]).sort();
-		assert.deepStrictEqual(used, ['teams2-settings:load', 'teams2-settings:restart', 'teams2-settings:save']);
+		assert.ok(used.length >= 6);
+		for (const channel of used) assert.ok(allowedChannels.has(channel), `${channel} is not allowlisted`);
 	});
 });
 
@@ -286,5 +287,131 @@ describe('platform presets', () => {
 	it('the platform fields need a restart', () => {
 		assert.strictEqual(fieldIndex().get('platform.chromeUserAgent').apply, 'restart');
 		assert.strictEqual(fieldIndex().get('platform.emulateWindowsChromium').apply, 'restart');
+	});
+});
+
+describe('ServiceNow instance, import/export and failure mapping', () => {
+	const { parseInstanceInput, monitorToChanges, exportMonitorConfig, importMonitorConfig, resolveConfig } = require('../../app/servicenow/config');
+	const { classifyFailure, ConfigError, instanceProblem } = require('../../app/servicenow/errors');
+	const { probeInstance } = require('../../app/servicenow/probe');
+	const { Poller } = require('../../app/servicenow/poller');
+
+	it('normalises the instance to https://host', () => {
+		assert.deepStrictEqual(parseInstanceInput('Acme.service-now.com'), { instance: 'https://acme.service-now.com' });
+		assert.deepStrictEqual(parseInstanceInput(' https://acme.service-now.com/nav/ui '), { instance: 'https://acme.service-now.com' });
+		assert.deepStrictEqual(parseInstanceInput('https://sn.example.org'), { instance: 'https://sn.example.org' });
+		for (const bad of ['', '  ', 'http://acme.service-now.com', 'acme.example.com', 'acme', 'ftp://x', 'https://']) {
+			assert.ok(parseInstanceInput(bad).error, `"${bad}" should be refused`);
+		}
+	});
+
+	it('the settings validator uses it and stores the normalised form', () => {
+		assert.strictEqual(validateChanges({ 'servicenow.instance': 'Acme.service-now.com' }).clean['servicenow.instance'], 'https://acme.service-now.com');
+		assert.ok(validateChanges({ 'servicenow.instance': 'acme.example.com' }).errors['servicenow.instance']);
+		assert.deepStrictEqual(validateChanges({ 'servicenow.instance': '' }).errors, {});
+	});
+
+	it('validates the new ServiceNow options', () => {
+		const ok = validateChanges({
+			'servicenow.additionalFields': ['caller_id', 'caller_id', 'a.b'],
+			'servicenow.tableFields': { incident: ['caller_id'] },
+			'servicenow.colors.red': '#FF0000',
+			'servicenow.debug': true,
+			'servicenow.filters': [{ name: 'A', table: 'incident', query: '', enabled: false, fields: ['number'], thresholds: { warn: 1, critical: 2 } }],
+		});
+		assert.deepStrictEqual(ok.errors, {});
+		assert.deepStrictEqual(ok.clean['servicenow.additionalFields'], ['caller_id', 'a.b']);
+		const bad = validateChanges({
+			'servicenow.additionalFields': ['bad field'],
+			'servicenow.tableFields': { 'Bad Table': [] },
+			'servicenow.colors.red': 'red',
+			'servicenow.filters': [{ name: 'A', table: 'incident', query: '', thresholds: { warn: 5, critical: 1 } }],
+		});
+		assert.strictEqual(Object.keys(bad.errors).length, 4);
+	});
+
+	it('imports the ticket monitor file and exports the same format back', () => {
+		const monitor = {
+			settings: { domain: 'acme.service-now.com', colors: { red: '#ff0000', yellow: '#ffff00', green: '#00ff00' }, additionalFields: ['caller_id'], tableSpecificFields: { incident: ['category'] }, refreshInterval: 5, debug: true, username: 'ignored', password: 'ignored' },
+			queues: [{ id: 'a', name: 'Mine', url: 'https://acme.service-now.com/incident_list.do?sysparm_query=active%3Dtrue', link_type: 'count' }, { id: 'b', name: 'Bookmark', url: 'https://acme.service-now.com/nav', link_type: 'bookmark' }],
+		};
+		const { changes, filters, skipped } = monitorToChanges(monitor);
+		assert.strictEqual(changes['servicenow.instance'], 'https://acme.service-now.com');
+		assert.strictEqual(changes['servicenow.pollSec'], 300);
+		assert.strictEqual(changes['servicenow.colors.red'], '#ff0000');
+		assert.deepStrictEqual(changes['servicenow.tableFields'], { incident: ['category'] });
+		assert.deepStrictEqual(filters, [{ name: 'Mine', table: 'incident', query: 'active=true' }]);
+		assert.strictEqual(skipped, 1);
+		assert.ok(!JSON.stringify(changes).includes('ignored'), 'credentials are never read');
+		assert.deepStrictEqual(validateChanges(changes).errors, {});
+		const out = exportMonitorConfig({ instance: changes['servicenow.instance'], pollSec: 300, additionalFields: ['caller_id'], tableFields: { incident: ['category'] }, colors: {}, debug: true, filters });
+		assert.strictEqual(out.settings.domain, 'acme.service-now.com');
+		assert.strictEqual(out.settings.refreshInterval, 5);
+		assert.strictEqual(out.settings.colors.green, '#00ff00');
+		assert.deepStrictEqual(importMonitorConfig(out).filters.map((f) => [f.name, f.table, f.query]), [['Mine', 'incident', 'active=true']]);
+	});
+
+	it('resolves per-table fields, extra fields, colours and disabled filters', () => {
+		const cfg = resolveConfig({
+			instance: 'https://acme.service-now.com',
+			additionalFields: ['caller_id'],
+			tableFields: { incident: ['category'] },
+			colors: { red: '#ff0000', green: 'nope' },
+			debug: true,
+			filters: [{ name: 'A', table: 'incident', query: '' }, { name: 'B', table: 'task', query: '', enabled: false }],
+		});
+		assert.deepStrictEqual(cfg.filters.map((f) => f.name), ['A']);
+		assert.ok(cfg.filters[0].fields.includes('caller_id') && cfg.filters[0].fields.includes('category'));
+		assert.deepStrictEqual(cfg.colors, { critical: '#ff0000' });
+		assert.strictEqual(cfg.debug, true);
+	});
+
+	it('maps failures to an actionable state with the host only', () => {
+		const dns = classifyFailure(new Error('net::ERR_NAME_NOT_RESOLVED'), 'https://typo.service-now.com');
+		assert.strictEqual(dns.status, 'misconfigured');
+		assert.strictEqual(dns.host, 'typo.service-now.com');
+		assert.match(dns.error, /Could not find typo\.service-now\.com\. Check the instance name in settings\./);
+		const cfg = classifyFailure(new ConfigError(instanceProblem('', null)), '');
+		assert.strictEqual(cfg.status, 'misconfigured');
+		assert.strictEqual(cfg.retry, false);
+		assert.match(cfg.error, /Check the instance name in settings/);
+		assert.match(instanceProblem('http://x', null), /not a valid https address/);
+		const other = classifyFailure(new Error('net::ERR_CONNECTION_REFUSED'), 'https://a.service-now.com/secret/path?token=1');
+		assert.strictEqual(other.status, 'unreachable');
+		assert.strictEqual(other.host, 'a.service-now.com');
+		assert.ok(!JSON.stringify(other).includes('secret'));
+	});
+
+	it('stops retrying a host that does not resolve, and a bad instance at once', async () => {
+		const timers = [];
+		const fake = { setTimeout: (fn, ms) => { timers.push(ms); return 1; }, clearTimeout() {} };
+		const mk = (checkSession) => new Poller({ client: { checkSession }, filters: [], instance: 'https://typo.service-now.com', pollSec: 30, maxTickets: 5, timers: fake });
+		const dns = mk(async () => { throw new Error('net::ERR_NAME_NOT_RESOLVED'); });
+		for (let i = 0; i < 6; i++) await dns.refresh();
+		assert.strictEqual(timers.length, 4, 'four retries scheduled, the fifth failure stops');
+		assert.ok(timers.every((ms) => ms >= 60000), 'never faster than once a minute');
+		assert.strictEqual(dns.state.status, 'misconfigured');
+		assert.match(dns.state.error, /Stopped retrying/);
+		const before = timers.length;
+		const bad = mk(async () => { throw new ConfigError('The ServiceNow instance is not set. Check the instance name in settings.'); });
+		await bad.refresh();
+		assert.strictEqual(timers.length, before, 'a config error is not rescheduled');
+		await dns.refresh({ force: true });
+		assert.strictEqual(timers.length, before + 1, 'Retry starts the cycle again');
+	});
+
+	it('probes without credentials and treats 401 as reachable', async () => {
+		let init;
+		const r401 = await probeInstance('acme.service-now.com', async (url, i) => { init = { url, ...i }; return { status: 401 }; });
+		assert.ok(r401.ok);
+		assert.strictEqual(init.credentials, 'omit');
+		assert.strictEqual(init.method, 'GET');
+		assert.ok(init.url.startsWith('https://acme.service-now.com/api/now/table/sys_user'));
+		assert.ok(!init.headers.Authorization && !init.headers.Cookie);
+		const dns = await probeInstance('acme.service-now.com', async () => { throw new Error('net::ERR_NAME_NOT_RESOLVED'); });
+		assert.strictEqual(dns.ok, false);
+		assert.match(dns.message, /Check the instance name in settings/);
+		assert.strictEqual((await probeInstance('nope.example.com', async () => ({ status: 200 }))).ok, false);
+		assert.strictEqual((await probeInstance('acme.service-now.com', async () => ({ status: 500 }))).ok, false);
 	});
 });

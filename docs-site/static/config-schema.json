@@ -1361,6 +1361,14 @@
           "warn": 5,
           "critical": 10
         },
+        "additionalFields": [],
+        "tableFields": {},
+        "colors": {
+          "red": "",
+          "yellow": "",
+          "green": ""
+        },
+        "debug": false,
         "panel": {
           "shortcut": "",
           "reserveSpace": true
@@ -1391,7 +1399,7 @@
           "path": "filters",
           "type": "array",
           "default": [],
-          "description": "Filters: [{ name, table, query, fields?, thresholds? }] where query is an encoded query such as active=true^priority=1 and table is e.g. incident."
+          "description": "Filters: [{ name, table, query, enabled?, fields?, thresholds? }] (enabled: false keeps a filter in the file but not in the panel) where query is an encoded query such as active=true^priority=1 and table is e.g. incident."
         },
         {
           "path": "fields",
@@ -1429,6 +1437,42 @@
           "type": "number",
           "default": 10,
           "description": "Count at which a tile turns red."
+        },
+        {
+          "path": "additionalFields",
+          "type": "array",
+          "default": [],
+          "description": "Extra fields requested for every filter, on top of fields. The Ticket Monitor's additionalFields."
+        },
+        {
+          "path": "tableFields",
+          "type": "object",
+          "default": {},
+          "description": "Extra fields per table, e.g. { \"incident\": [\"caller_id\"] }, added to filters of that table that set no fields of their own. The Ticket Monitor's tableSpecificFields."
+        },
+        {
+          "path": "colors.red",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour at or above thresholds.critical, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "colors.yellow",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour at or above thresholds.warn, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "colors.green",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour below thresholds.warn, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "debug",
+          "type": "boolean",
+          "default": false,
+          "description": "Log each poll (filter id, count and timing, never names, queries or tickets)."
         },
         {
           "path": "panel.shortcut",

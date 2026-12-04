@@ -104,6 +104,65 @@ function checksWidget(field, items, isDays) {
   return wrap;
 }
 
+const parseList = (text) => text.split(",").map((x) => x.trim()).filter(Boolean);
+
+function tagsWidget(field) {
+  const input = el("input", { type: "text", spellcheck: false, value: (current(field) ?? []).join(", "), placeholder: "caller_id, category" });
+  input.addEventListener("input", () => setDraft(field, parseList(input.value)));
+  track(field, input);
+  return input;
+}
+
+function colorWidget(field) {
+  const input = el("input", { type: "text", spellcheck: false, value: current(field) ?? "", placeholder: "#rrggbb, empty = theme" });
+  input.addEventListener("input", () => setDraft(field, input.value.trim()));
+  track(field, input);
+  return input;
+}
+
+function tableFieldsWidget(field) {
+  const wrap = el("div", { class: "filters" });
+  let rows = Object.entries(current(field) ?? {}).map(([table, fields]) => ({ table, fields: fields.join(", ") }));
+  const commit = () => setDraft(field, Object.fromEntries(rows.filter((r) => r.table !== "").map((r) => [r.table, parseList(r.fields)])));
+  const render = () => {
+    wrap.replaceChildren();
+    rows.forEach((row, i) => {
+      const table = el("input", { type: "text", spellcheck: false, value: row.table, placeholder: "Table, e.g. incident" });
+      table.setAttribute("aria-label", `Table ${i + 1}`);
+      table.addEventListener("input", () => { row.table = table.value.trim(); commit(); });
+      const fields = el("input", { type: "text", spellcheck: false, value: row.fields, placeholder: "caller_id, category" });
+      fields.setAttribute("aria-label", `Fields for table ${i + 1}`);
+      fields.addEventListener("input", () => { row.fields = fields.value; commit(); });
+      const remove = el("button", { text: "Remove", type: "button" });
+      remove.addEventListener("click", () => { rows.splice(i, 1); commit(); render(); });
+      wrap.append(el("div", { class: "filter two" }, table, remove, fields));
+    });
+    const add = el("button", { text: "Add table", type: "button" });
+    add.addEventListener("click", () => { rows.push({ table: "", fields: "" }); render(); });
+    wrap.append(add);
+  };
+  render();
+  track(field, wrap);
+  return wrap;
+}
+
+function instanceWidget(field) {
+  const input = el("input", { type: "text", spellcheck: false, value: current(field) ?? "", placeholder: "https://yourcompany.service-now.com" });
+  input.addEventListener("input", () => setDraft(field, input.value));
+  const result = el("p", { class: "help", role: "status" });
+  const test = el("button", { text: "Test connection", type: "button" });
+  test.addEventListener("click", async () => {
+    test.disabled = true;
+    result.textContent = "Testing...";
+    const r = await api.testInstance(input.value);
+    result.textContent = r.message;
+    result.className = r.ok ? "help ok" : "help bad";
+    test.disabled = false;
+  });
+  track(field, input);
+  return el("span", { class: "instance" }, input, test, result);
+}
+
 function filtersWidget(field) {
   const wrap = el("div", { class: "filters" });
   let rows = structuredClone(current(field) ?? []);
@@ -111,29 +170,46 @@ function filtersWidget(field) {
   const render = () => {
     wrap.replaceChildren();
     rows.forEach((row, i) => {
-      const bind = (key, placeholder, cls) => {
-        const input = el("input", { type: "text", class: cls ?? "", spellcheck: false, value: row[key] ?? "", placeholder });
+      const text = (key, placeholder) => {
+        const input = el("input", { type: "text", spellcheck: false, value: row[key] ?? "", placeholder });
         input.setAttribute("aria-label", `Filter ${i + 1} ${key}`);
+        input.addEventListener("input", () => { row[key] = input.value; commit(); });
+        return input;
+      };
+      const enabled = el("input", { type: "checkbox", checked: row.enabled !== false });
+      enabled.setAttribute("aria-label", `Filter ${i + 1} enabled`);
+      enabled.addEventListener("change", () => { if (enabled.checked) delete row.enabled; else row.enabled = false; commit(); });
+      const fields = el("input", { type: "text", spellcheck: false, value: (row.fields ?? []).join(", "), placeholder: "Fields (empty = defaults)" });
+      fields.setAttribute("aria-label", `Filter ${i + 1} fields`);
+      fields.addEventListener("input", () => { const list = parseList(fields.value); if (list.length) row.fields = list; else delete row.fields; commit(); });
+      const level = (key, placeholder) => {
+        const input = el("input", { type: "number", min: "0", step: "1", value: row.thresholds?.[key] ?? "", placeholder });
+        input.setAttribute("aria-label", `Filter ${i + 1} ${placeholder}`);
         input.addEventListener("input", () => {
-          row[key] = input.value;
+          const t = { ...(row.thresholds ?? {}) };
+          if (input.value === "") delete t[key]; else t[key] = Number(input.value);
+          if (Object.keys(t).length) row.thresholds = t; else delete row.thresholds;
           commit();
         });
         return input;
       };
-      const remove = el("button", { text: "Remove", type: "button" });
-      remove.addEventListener("click", () => {
-        rows.splice(i, 1);
-        commit();
-        render();
-      });
-      wrap.append(el("div", { class: "filter" }, bind("name", "Name"), bind("table", "Table, e.g. incident"), remove, bind("query", "Encoded query, e.g. active=true^priority=1", "query")));
+      const button = (label, action, disabled = false) => {
+        const b = el("button", { text: label, type: "button", disabled });
+        b.addEventListener("click", action);
+        return b;
+      };
+      const move = (by) => () => { [rows[i], rows[i + by]] = [rows[i + by], rows[i]]; commit(); render(); };
+      const remove = () => { rows.splice(i, 1); commit(); render(); };
+      wrap.append(el("div", { class: "filter" },
+        el("label", { class: "inline" }, enabled, document.createTextNode("On")),
+        text("name", "Name"), text("table", "Table, e.g. incident"),
+        el("span", { class: "actions" }, button("Up", move(-1), i === 0), button("Down", move(1), i === rows.length - 1), button("Remove", remove)),
+        el("span", { class: "query" }, text("query", "Encoded query, e.g. active=true^priority=1")),
+        el("span", { class: "query" }, fields),
+        el("span", { class: "query levels" }, level("warn", "Yellow at"), level("critical", "Red at"))));
     });
     const add = el("button", { text: "Add filter", type: "button" });
-    add.addEventListener("click", () => {
-      rows.push({ name: "", table: "incident", query: "" });
-      commit();
-      render();
-    });
+    add.addEventListener("click", () => { rows.push({ name: "", table: "incident", query: "" }); commit(); render(); });
     wrap.append(add);
   };
   render();
@@ -149,6 +225,10 @@ function control(field) {
     case "days": return checksWidget(field, field.choices, true);
     case "multi": return checksWidget(field, field.choices, false);
     case "filters": return filtersWidget(field);
+    case "tags": return tagsWidget(field);
+    case "tablefields": return tableFieldsWidget(field);
+    case "color": return colorWidget(field);
+    case "instance": return instanceWidget(field);
     default: return textWidget(field);
   }
 }
@@ -164,7 +244,7 @@ function badge(field) {
 function fieldRow(field) {
   const id = `f-${field.path}`;
   const widget = control(field);
-  const wide = field.widget === "filters";
+  const wide = ["filters", "tablefields", "instance"].includes(field.widget);
   const name = el("label", { class: "name", text: field.label, htmlFor: id });
   widget.id = id;
   const reset = el("button", { class: "link", type: "button", text: "Default", title: `Reset to ${JSON.stringify(field.default ?? "")}` });
@@ -177,6 +257,42 @@ function fieldRow(field) {
   const err = el("p", { class: "err", role: "alert" });
   errorBoxes.set(field.path, err);
   return el("div", { class: "field" }, row, wide ? widget : null, el("p", { class: "help", text: field.describe }), field.note ? el("p", { class: "note", text: field.note }) : null, err);
+}
+
+function monitorActions() {
+  const msg = el("span", { class: "muted", role: "status" });
+  const imp = el("button", { type: "button", text: "Import from Ticket Monitor config..." });
+  imp.addEventListener("click", async () => {
+    const r = await api.importMonitor();
+    if (r.canceled) return;
+    if (!r.ok) { msg.textContent = r.message; return; }
+    const fields = allFields();
+    for (const [path, value] of Object.entries(r.changes)) setDraft(fields.find((f) => f.path === path), value);
+    const filtersField = fields.find((f) => f.path === "servicenow.filters");
+    const merged = structuredClone(current(filtersField) ?? []);
+    for (const f of r.filters) {
+      const at = merged.findIndex((m) => m.name.toLowerCase() === f.name.toLowerCase());
+      if (at >= 0) merged[at] = { ...merged[at], ...f }; else merged.push(f);
+    }
+    setDraft(filtersField, merged);
+    refreshBar();
+    rerender();
+    const note = r.changes["servicenow.instance"] ? "" : " The file's domain was not a usable instance name, so the instance is unchanged.";
+    banner(`Imported ${r.filters.length} queues (${r.skipped} skipped) and the settings. Review, then Save.${note}`);
+  });
+  const exp = el("button", { type: "button", text: "Export Ticket Monitor config..." });
+  exp.addEventListener("click", async () => {
+    const values = Object.fromEntries(allFields().filter((f) => f.path.startsWith("servicenow.")).map((f) => [f.path, current(f)]));
+    const r = await api.exportMonitor(values);
+    if (r.canceled) return;
+    msg.textContent = r.message ?? "";
+    for (const [path, message] of Object.entries(r.errors ?? {})) showError(path, message);
+  });
+  return el("div", { class: "actions-row" }, imp, exp, msg);
+}
+
+function goto(id) {
+  if (id) document.getElementById(`s-${id}`)?.scrollIntoView({ block: "start" });
 }
 
 function allFields() {
@@ -218,6 +334,7 @@ function sectionCard(section) {
   card.append(head);
   if (section.toggle?.note) card.append(el("p", { class: "note", text: section.toggle.note }));
   if (section.preset) card.append(presetRow(section));
+  if (section.id === "servicenow") card.append(monitorActions());
   for (const group of section.groups) {
     if (section.preset && platformPreset !== "custom") break;
     const set = el("fieldset", {}, el("legend", { text: group.title }));
@@ -267,6 +384,7 @@ async function reload() {
   draft = {};
   rerender();
   refreshBar();
+  goto(data.section);
   return true;
 }
 
@@ -287,7 +405,8 @@ async function save() {
   if (result.restart.length) parts.push(`${result.restart.length} need a restart`);
   const text = parts.length ? `Saved: ${parts.join(", ")}.` : "Nothing changed.";
   const relaunching = result.relaunching ? " The app is relaunching because watchConfigFile is on." : "";
-  await reload();
+  await api.onGoto(goto);
+reload();
   banner(text + relaunching, { restart: model.pendingRestart.length > 0 });
 }
 
@@ -299,4 +418,5 @@ $("discard").addEventListener("click", () => {
   refreshBar();
   $("banner").className = "banner hidden";
 });
+api.onGoto(goto);
 reload();

@@ -130,6 +130,7 @@ const allowedChannels = new Set([
   'servicenow:search-teams',
   'servicenow:search',
   'servicenow:open',
+  'servicenow:open-settings',
 
   // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
   // registers itself and reports caption/chat rows, the meeting title and
@@ -162,7 +163,12 @@ const allowedChannels = new Set([
   // pages only: a Teams page must never be able to rewrite the config.
   'teams2-settings:load',
   'teams2-settings:save',
+  // main -> renderer only (scroll to a section); not gated, listed for the authoritative allowlist.
+  'teams2-settings:goto',
   'teams2-settings:restart',
+  'teams2-settings:import-monitor',
+  'teams2-settings:export-monitor',
+  'teams2-settings:test-instance',
 
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
@@ -307,6 +313,9 @@ const appPageOnlyChannels = new Set([
   'teams2-settings:load',
   'teams2-settings:save',
   'teams2-settings:restart',
+  'teams2-settings:import-monitor',
+  'teams2-settings:export-monitor',
+  'teams2-settings:test-instance',
   'servicenow:get-state',
   'servicenow:refresh',
   'servicenow:signin',
@@ -318,6 +327,7 @@ const appPageOnlyChannels = new Set([
   'servicenow:search-teams',
   'servicenow:search',
   'servicenow:open',
+  'servicenow:open-settings',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',

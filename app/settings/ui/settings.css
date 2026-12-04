@@ -88,12 +88,21 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 button:disabled { opacity: .5; cursor: default; }
 button.link { border: 0; background: none; color: var(--accent); padding: 0 4px; }
 .filters { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.filter { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
-.filter input[type=text] { min-width: 0; width: 100%; }
+.filter { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; align-items: center; }
+.filter.two { grid-template-columns: 1fr auto; }
+.filter input[type=text], .filter input[type=number] { min-width: 0; width: 100%; }
 .filter .query { grid-column: 1 / -1; }
+.filter .inline { display: flex; align-items: center; gap: 4px; }
+.filter .actions { display: flex; gap: 4px; }
+.instance { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; width: 100%; }
+.instance input { width: 100%; }
+.help.ok { color: var(--ok); }
+.help.bad { color: var(--danger); }
+.actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
 .bar {
   position: fixed; left: 0; right: 0; bottom: 0;
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;
   padding: 12px 20px; background: var(--panel); border-top: 1px solid var(--border);
 }
 .bar .muted { margin-right: auto; }
+.filter .levels { display: flex; gap: 6px; }

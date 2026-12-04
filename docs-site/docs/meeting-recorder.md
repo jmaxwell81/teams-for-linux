@@ -197,6 +197,17 @@ You do not have to edit `config.json` by hand. **Teams II > Teams II settings...
 
 The same submenu has quick toggles with a checkmark for the current state: meeting recorder, keep-alive, reminders, and show / pin for the ServiceNow panel. They use the same save path as the window. Turning the ServiceNow panel on or off needs the window and a restart.
 
+### ServiceNow section
+
+Besides the instance, polling and panel options, the ServiceNow section covers everything the standalone Ticket Monitor settings do:
+
+- **Instance**: an `https://` address, or a bare name ending in `.service-now.com`. It is saved as `https://host`. **Test connection** makes one unauthenticated GET to the instance; a 401 means it is reachable and wants a sign-in. No credentials are sent. Sign-in itself stays in the panel's own window.
+- **Refresh interval** (`pollSec`), **Yellow at / Red at** (`thresholds.warn` / `critical`), **Green, Yellow and Red colours** (`colors.*`, `#rrggbb`, empty uses the theme), **Extra fields** for every table (`additionalFields`), **Extra fields per table** (`tableFields`) and **Debug logging** (`debug`, logs filter id and count only).
+- **Filters**: name, table, encoded query, optional field list and optional yellow / red counts per filter, an **On** checkbox (off keeps the filter in `config.json` but out of the panel) and Up / Down / Remove.
+- **Import from Ticket Monitor config** reads `servicenow-ticket-monitor-config.json` (domain, refresh interval, colours, additional and per-table fields, debug, queues) into the form for review; a queue with the same name as an existing filter replaces it. Only those keys are read, never credentials. **Export** writes the same format back, so the two apps stay interchangeable.
+
+If the instance is empty, not https or does not resolve, the panel says which host it tried (the hostname only), says to check the instance name in settings and offers **Open settings**, which opens this section. A host that does not resolve is retried no more than once a minute and not after the fifth failure; **Retry** or a restart starts it again.
+
 ### Platform / user agent
 
 The **Present as** dropdown sets `platform.chromeUserAgent` and `platform.emulateWindowsChromium` together:
