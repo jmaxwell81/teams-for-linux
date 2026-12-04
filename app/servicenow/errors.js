@@ -9,6 +9,23 @@ class ConfigError extends Error {
 }
 
 const DNS_PATTERN = /ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN/;
+// Connection, TLS and timeout failures: no HTTP answer came back. Anything else that
+// throws (a redirect Electron refuses to hand back, say) is not proof the host is down.
+const NETWORK_PATTERN = /ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE|ERR_CONNECTION_|ERR_TIMED_OUT|ERR_SSL_|ERR_CERT_|ERR_PROXY_|ERR_TUNNEL_|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|CERT_|TimeoutError|AbortError|aborted due to timeout/;
+
+/** "ERR_NAME_NOT_RESOLVED: net::ERR_NAME_NOT_RESOLVED" style text, so a user can report the real cause. */
+function describeError(error) {
+  const message = String(error?.message ?? error ?? "unknown error");
+  const code = error?.code ?? error?.cause?.code ?? error?.errno ?? (/net::(ERR_[A-Z_]+)/.exec(message)?.[1]) ?? error?.name;
+  const cause = error?.cause?.message && error.cause.message !== message ? `; cause: ${error.cause.message}` : "";
+  return code && !message.includes(String(code)) ? `${code}: ${message}${cause}` : `${message}${cause}`;
+}
+
+/** True when the error means no HTTP response was obtained (DNS, connect, TLS, timeout). */
+function isNetworkFailure(error) {
+  const text = `${error?.name ?? ""} ${error?.code ?? ""} ${error?.cause?.code ?? ""} ${error?.message ?? ""}`;
+  return NETWORK_PATTERN.test(text);
+}
 
 /** Hostname only (never a path or query), "" when the instance is not a URL. */
 function hostOf(instance) {
@@ -39,7 +56,7 @@ function classifyFailure(error, instance) {
     const where = host ? `Could not find ${host}.` : "Could not find the ServiceNow host.";
     return { status: "misconfigured", error: `${where} Check the instance name in settings.`, host, dns: true, retry: true };
   }
-  return { status: "unreachable", error: `ServiceNow is not reachable (${error?.message ?? "unknown error"}). Retrying.`, host, dns: false, retry: true };
+  return { status: "unreachable", error: `ServiceNow is not reachable (${describeError(error)}). Retrying.`, host, dns: false, retry: true };
 }
 
-module.exports = { ConfigError, classifyFailure, hostOf, instanceProblem, DNS_PATTERN };
+module.exports = { ConfigError, classifyFailure, describeError, hostOf, instanceProblem, isNetworkFailure, DNS_PATTERN };

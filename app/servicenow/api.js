@@ -28,7 +28,10 @@ function createClient({ instance, fetchFn }) {
     const res = await fetchFn(url, { method: "GET", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     // A session that expired redirects to the login page (HTML) or answers 401/403.
     const type = res.headers?.get?.("content-type") ?? "";
-    if (res.status === 401 || res.status === 403 || (res.ok && !type.includes("json"))) throw new UnauthenticatedError();
+    // A redirect that was not followed (3xx, or status 0 / "opaqueredirect" from a manual redirect) is the same
+    // thing: ServiceNow sending an unauthenticated request to its sign-in page.
+    const redirected = res.type === "opaqueredirect" || res.status === 0 || (res.status >= 300 && res.status < 400);
+    if (res.status === 401 || res.status === 403 || redirected || (res.ok && !type.includes("json"))) throw new UnauthenticatedError();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
   }

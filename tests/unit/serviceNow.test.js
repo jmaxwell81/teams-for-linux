@@ -173,6 +173,14 @@ describe('api client', () => {
 		const { fetchFn } = recordingFetch(() => ({ ok: false, status: 503 }));
 		await assert.rejects(createClient({ instance: INSTANCE, fetchFn }).checkSession(), /HTTP 503/);
 	});
+
+	it('treats an unfollowed redirect (302, status 0, opaqueredirect) as "not signed in", not as an outage', async () => {
+		for (const r of [{ status: 302, ok: false }, { status: 307, ok: false }, { status: 0, ok: false }, { status: 200, ok: false, rtype: 'opaqueredirect' }]) {
+			const { fetchFn } = recordingFetch(() => r);
+			const wrapped = async (...a) => ({ ...(await fetchFn(...a)), type: r.rtype });
+			await assert.rejects(createClient({ instance: INSTANCE, fetchFn: wrapped }).checkSession(), UnauthenticatedError);
+		}
+	});
 });
 
 describe('formatting', () => {
