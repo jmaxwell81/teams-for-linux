@@ -29,6 +29,12 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
+    ...(Menus.configGroup.startupConfig.servicenow?.enabled && Menus.isServiceNowReady()
+      ? [
+          { label: "ServiceNow panel", click: () => Menus.toggleServiceNow() },
+          { label: "Pin ServiceNow panel", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
+        ]
+      : []),
     ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
       ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
       : []),

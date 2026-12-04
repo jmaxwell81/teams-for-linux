@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Local page: no network, no remote scripts, no inline script or style. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>ServiceNow</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <div id="resize" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize"></div>
+  <header>
+    <h1>ServiceNow</h1>
+    <span id="status" class="status" role="status"></span>
+    <div class="head-actions">
+      <button type="button" id="btn-refresh" class="icon" title="Refresh now" aria-label="Refresh now">&#8635;</button>
+      <button type="button" id="btn-pin" class="icon" title="Pin the panel" aria-label="Pin the panel" aria-pressed="false">&#128204;</button>
+      <button type="button" id="btn-close" class="icon" title="Close (Esc)" aria-label="Close">&#10005;</button>
+    </div>
+  </header>
+  <div class="search">
+    <input type="search" id="search" placeholder="Search numbers and descriptions ( / )" aria-label="Search tickets">
+  </div>
+  <div id="banner" class="banner" hidden>
+    <span id="banner-text"></span>
+    <button type="button" id="banner-action" class="btn" hidden></button>
+  </div>
+  <main id="main" tabindex="-1">
+    <div id="results" class="results" hidden></div>
+    <div id="tiles" role="list"></div>
+  </main>
+  <footer id="footer"></footer>
+  <script src="panel.js"></script>
+</body>
+</html>

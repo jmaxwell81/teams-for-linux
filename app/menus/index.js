@@ -809,6 +809,26 @@ class Menus {
     this.recorderViewer = recorderViewer;
   }
 
+  setServiceNow(panel) {
+    this.serviceNow = panel;
+  }
+
+  isServiceNowReady() {
+    return this.serviceNow?.isEnabled() === true;
+  }
+
+  isServiceNowPinned() {
+    return this.serviceNow?.isPinned() === true;
+  }
+
+  toggleServiceNow() {
+    this.serviceNow?.toggle();
+  }
+
+  pinServiceNow() {
+    this.serviceNow?.setPinned(!this.serviceNow.isPinned());
+  }
+
   setReminders(reminders) {
     this.reminders = reminders;
   }

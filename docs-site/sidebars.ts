@@ -41,6 +41,7 @@ const sidebars: SidebarsConfig = {
         'meeting-recorder',
         'keep-alive',
         'reminders',
+        'servicenow-panel',
         'certificate',
         'troubleshooting',
       ],

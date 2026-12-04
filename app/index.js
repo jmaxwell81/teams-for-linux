@@ -34,6 +34,7 @@ const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
 const KeepAlive = require("./keepAlive");
 const Reminders = require("./reminders");
+const ServiceNowPanel = require("./servicenow");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
@@ -161,6 +162,7 @@ let recorderManager = null;
 let recorderViewer = null;
 let keepAlive = null;
 let reminders = null;
+let serviceNowPanel = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -723,6 +725,18 @@ function initializeRecorder() {
   mainAppWindow.setCliCommandHandler(handleCliCommands);
 }
 
+function initializeServiceNow() {
+  serviceNowPanel = new ServiceNowPanel({
+    config: config.servicenow,
+    getWindow: () => mainAppWindow.getWindow(),
+    getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
+    stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
+    onChange: () => mainAppWindow.refreshMenu(),
+  });
+  serviceNowPanel.initialize();
+  mainAppWindow.setServiceNow(serviceNowPanel);
+}
+
 function initializeReminders() {
   reminders = new Reminders({
     config: config.reminders,
@@ -942,6 +956,7 @@ async function handleAppReady() {
     initializeRecorder();
     initializeKeepAlive();
     initializeReminders();
+    initializeServiceNow();
     registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();

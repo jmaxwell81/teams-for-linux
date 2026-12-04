@@ -33,6 +33,7 @@ For a complete, always-up-to-date list of every option generated directly from t
   - [Microsoft Graph API](#microsoft-graph-api)
   - [Quick Chat](#quick-chat)
   - [Meeting Recorder](#meeting-recorder)
+  - [Keep Alive, Reminders and ServiceNow](#keep-alive-reminders-and-servicenow)
   - [Performance & Hardware](#performance--hardware)
   - [Wayland](#wayland)
   - [Cache & Storage](#cache--storage)
@@ -1007,6 +1008,14 @@ All topics except `incoming-call/caller` use retained messages, ensuring subscri
 
 > [!NOTE]
 > Live Captions must be turned on in the Teams meeting; the recorder reads the caption text from the Teams page. See [Meeting Recorder](meeting-recorder.md) for the output layout and the viewer.
+
+### Keep Alive, Reminders and ServiceNow
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `keepAlive.enabled` | `false` | Keep Teams from showing Away with trusted mouse-move events. See [Keep Alive](keep-alive.md) |
+| `reminders.enabled` | `true` | Repeat reminders for easy-to-miss Teams toasts (meeting started, meeting reminder). See [Reminders](reminders.md) |
+| `servicenow.enabled` | `false` | Read-only ServiceNow side panel. See [ServiceNow Panel](servicenow-panel.md) |
 
 ### Performance & Hardware
 

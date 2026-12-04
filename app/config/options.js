@@ -1160,6 +1160,45 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      servicenow: {
+        default: {
+          enabled: false,
+          instance: "",
+          importFile: "",
+          filters: [],
+          fields: ["number", "short_description", "state", "assigned_to", "priority", "opened_at"],
+          pollSec: 300,
+          maxTickets: 25,
+          thresholds: { warn: 5, critical: 10 },
+          panel: { shortcut: "", reserveSpace: true },
+        },
+        describe:
+          "ServiceNow side panel docked in the Teams window: one tile per filter with a live count and ticket list. Read-only (GET requests only). You sign in through a normal window, so SSO and MFA work; no password or token is stored.",
+        type: "object",
+        fields: {
+          "enabled": { type: "boolean", describe: "Enable the ServiceNow panel. Off by default." },
+          "instance": {
+            type: "string",
+            describe: "Your instance, e.g. https://example.service-now.com (https only).",
+          },
+          "importFile": {
+            type: "string",
+            describe: "Path to a ServiceNow ticket monitor config file (servicenow-ticket-monitor-config.json). Its queues become filters and its field lists carry over; filters under servicenow.filters with the same name win.",
+          },
+          "filters": {
+            type: "array",
+            describe: "Filters: [{ name, table, query, fields?, thresholds? }] where query is an encoded query such as active=true^priority=1 and table is e.g. incident.",
+          },
+          "fields": { type: "array", describe: "Fields requested for every filter, unless a filter sets its own." },
+          "pollSec": { type: "number", describe: "Seconds between polls (minimum 30). Polling pauses while the system is idle." },
+          "maxTickets": { type: "number", describe: "Most tickets listed per filter (1-100). The count is the real total." },
+          "thresholds.warn": { type: "number", describe: "Count at which a tile turns amber." },
+          "thresholds.critical": { type: "number", describe: "Count at which a tile turns red." },
+          "panel.shortcut": { type: "string", describe: "Global shortcut that shows or hides the panel. Unset by default." },
+          "panel.reserveSpace": { type: "boolean", describe: "When pinned, shrink the Teams page by the panel's width instead of covering it. Turn off if Teams' layout misbehaves." },
+        },
+        applyMode: "restart",
+      },
       reminders: {
         default: {
           enabled: true,

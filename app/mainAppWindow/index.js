@@ -1019,6 +1019,10 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+exports.setServiceNow = function (panel) {
+  menus?.setServiceNow(panel);
+};
+
 exports.setReminders = function (reminders) {
   menus?.setReminders(reminders);
 };

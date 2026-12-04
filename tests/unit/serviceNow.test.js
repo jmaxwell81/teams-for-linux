@@ -1,0 +1,330 @@
+'use strict';
+
+// Placeholder names only: example.service-now.com, INC0000001 and so on. No real instance, user or ticket data.
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { normalizeInstance, parseListUrl, importMonitorConfig, resolveConfig } = require('../../app/servicenow/config');
+const { createClient, UnauthenticatedError } = require('../../app/servicenow/api');
+const fmt = require('../../app/servicenow/format');
+const { Poller } = require('../../app/servicenow/poller');
+
+const INSTANCE = 'https://example.service-now.com';
+
+describe('instance and list URLs', () => {
+	it('normalizes the instance to an https origin', () => {
+		assert.strictEqual(normalizeInstance('example.service-now.com'), INSTANCE);
+		assert.strictEqual(normalizeInstance('https://example.service-now.com/some/path'), INSTANCE);
+		assert.strictEqual(normalizeInstance('http://example.service-now.com'), null);
+		assert.strictEqual(normalizeInstance(''), null);
+		assert.strictEqual(normalizeInstance(undefined), null);
+	});
+
+	it('reads table and encoded query from classic, JSONv2 and next-experience list URLs', () => {
+		const q = 'active=true^priority=1';
+		const enc = encodeURIComponent(q);
+		assert.deepStrictEqual(parseListUrl(`${INSTANCE}/incident_list.do?sysparm_query=${enc}&sysparm_view=`), { table: 'incident', query: q });
+		assert.deepStrictEqual(parseListUrl(`${INSTANCE}/rm_story_list.do?JSONv2&sysparm_query=${enc}`), { table: 'rm_story', query: q });
+		const wrapped = encodeURIComponent(`rm_story_list.do?sysparm_query=${enc}`);
+		assert.deepStrictEqual(parseListUrl(`${INSTANCE}/now/nav/ui/classic/params/target/${wrapped}`), { table: 'rm_story', query: q });
+		assert.strictEqual(parseListUrl(`${INSTANCE}/home`), null);
+		assert.strictEqual(parseListUrl('nope'), null);
+	});
+});
+
+describe('importMonitorConfig (the ticket monitor file format)', () => {
+	const monitor = {
+		settings: {
+			domain: 'example.service-now.com',
+			additionalFields: ['caller_id'],
+			tableSpecificFields: { incident: ['caller.name'], rm_story: ['sprint'] },
+			refreshInterval: 5,
+			colors: { red: '#f00' },
+		},
+		queues: [
+			{ id: 'a1', name: 'My incidents', url: `${INSTANCE}/incident_list.do?sysparm_query=${encodeURIComponent('active=true')}`, jsonUri: `${INSTANCE}/incident_list.do?JSONv2&sysparm_query=${encodeURIComponent('active=true')}`, link_type: 'queue' },
+			{ id: 'b2', name: 'Stories', url: `${INSTANCE}/rm_story_list.do?sysparm_query=state=2`, link_type: 'queue' },
+			{ id: 'c3', name: 'A bookmark', url: `${INSTANCE}/incident_list.do?sysparm_query=x`, link_type: 'bookmark' },
+			{ id: 'd4', name: 'Broken', url: `${INSTANCE}/home` },
+		],
+	};
+
+	it('turns queues into filters with merged fields, skips bookmarks and unusable queues', () => {
+		const r = importMonitorConfig(monitor);
+		assert.strictEqual(r.instance, INSTANCE);
+		assert.strictEqual(r.pollSec, 300, 'refreshInterval is minutes');
+		assert.strictEqual(r.skipped, 2);
+		assert.deepStrictEqual(r.filters.map((f) => [f.name, f.table, f.query]), [['My incidents', 'incident', 'active=true'], ['Stories', 'rm_story', 'state=2']]);
+		assert.ok(r.filters[0].fields.includes('caller.name') && r.filters[0].fields.includes('caller_id') && r.filters[0].fields.includes('number'));
+		assert.ok(r.filters[1].fields.includes('sprint') && !r.filters[1].fields.includes('caller.name'));
+	});
+
+	it('survives garbage', () => {
+		assert.deepStrictEqual(importMonitorConfig(null), { instance: null, filters: [], pollSec: null, skipped: 0 });
+		assert.deepStrictEqual(importMonitorConfig({ queues: 5 }).filters, []);
+	});
+
+	it('resolveConfig merges the import under explicit filters of the same name, with thresholds and clamps', () => {
+		const imported = importMonitorConfig(monitor);
+		const cfg = resolveConfig({ filters: [{ name: 'My incidents', table: 'incident', query: 'priority=1', thresholds: { warn: 1 } }, { name: 'bad', table: 'no spaces!' }], pollSec: 5, maxTickets: 500 }, imported);
+		assert.strictEqual(cfg.instance, INSTANCE);
+		assert.strictEqual(cfg.pollSec, 30, 'minimum 30s');
+		assert.strictEqual(cfg.maxTickets, 100);
+		assert.deepStrictEqual(cfg.filters.map((f) => f.name), ['My incidents', 'Stories']);
+		assert.strictEqual(cfg.filters[0].query, 'priority=1');
+		assert.deepStrictEqual(cfg.filters[0].thresholds, { warn: 1, critical: 10 });
+	});
+
+	it('drops invalid field names (no query-string injection through a field list)', () => {
+		const cfg = resolveConfig({ instance: INSTANCE, filters: [{ name: 'x', table: 'incident', fields: ['number', 'a&b=c', 'caller.name'] }] });
+		assert.deepStrictEqual(cfg.filters[0].fields, ['number', 'caller.name']);
+	});
+});
+
+function recordingFetch(handler = () => ({ ok: true, status: 200, json: { result: [] } })) {
+	const calls = [];
+	const fetchFn = async (url, init) => {
+		calls.push({ url, init });
+		const r = handler(url, init);
+		return {
+			ok: r.ok ?? true, status: r.status ?? 200, redirected: false,
+			headers: { get: (h) => ({ 'content-type': r.type ?? 'application/json', 'x-total-count': r.total }[h.toLowerCase()] ?? null) },
+			json: async () => r.json,
+		};
+	};
+	return { fetchFn, calls };
+}
+
+describe('read-only guard: nothing but GET is ever sent', () => {
+	it('every request the client makes is a GET, for every operation', async () => {
+		const { fetchFn, calls } = recordingFetch((url) => ({ json: { result: [{ number: 'INC0000001' }] }, total: url.includes('sys_user') ? undefined : '7' }));
+		const client = createClient({ instance: INSTANCE, fetchFn });
+		await client.checkSession();
+		await client.fetchFilter({ table: 'incident', query: 'active=true', fields: ['number'] }, 10);
+		await client.fetchFilter({ table: 'rm_story', query: '', fields: [] }, 5);
+		assert.ok(calls.length >= 3);
+		assert.ok(calls.every((c) => c.init.method === 'GET'));
+		assert.ok(calls.every((c) => c.init.body === undefined));
+	});
+
+	it('refuses any other method before sending anything', async () => {
+		const { fetchFn, calls } = recordingFetch();
+		const client = createClient({ instance: INSTANCE, fetchFn });
+		for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'get', 'HEAD']) {
+			await assert.rejects(client.request(`${INSTANCE}/api/now/table/incident`, method), /read-only/);
+		}
+		assert.strictEqual(calls.length, 0);
+	});
+
+	it('refuses a URL outside the configured instance', async () => {
+		const { fetchFn, calls } = recordingFetch();
+		const client = createClient({ instance: INSTANCE, fetchFn });
+		await assert.rejects(client.request('https://evil.example.com/api/now/table/incident'), /outside/);
+		await assert.rejects(client.request(`${INSTANCE}.evil.example.com/x`), /outside/);
+		assert.strictEqual(calls.length, 0);
+	});
+
+	it('the whole servicenow module has no write-capable HTTP call', () => {
+		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
+		const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f));
+		for (const f of files) {
+			const src = fs.readFileSync(f, 'utf8');
+			assert.doesNotMatch(src, /method:\s*["'](?!GET)[A-Z]+["']/, f);
+			assert.doesNotMatch(src, /\b(axios|got|https?\.request)\b/, f);
+		}
+	});
+
+	it('the modules never read, store or log a password or token', () => {
+		const dir = path.join(__dirname, '..', '..', 'app', 'servicenow');
+		for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+			const src = fs.readFileSync(path.join(dir, f), 'utf8');
+			assert.doesNotMatch(src, /console\.[a-z]+\([^)]*(password|token|cookie)/i, f);
+			assert.doesNotMatch(src, /safeStorage|keytar|setPassword|authorization/i, f);
+		}
+	});
+});
+
+describe('api client', () => {
+	it('builds a Table API query with display values, fields and a limit', () => {
+		const client = createClient({ instance: INSTANCE, fetchFn: async () => {} });
+		const url = new URL(client.buildUrl({ table: 'incident', query: 'active=true^priority=1', fields: ['number', 'caller.name'], limit: 25 }));
+		assert.strictEqual(url.origin + url.pathname, `${INSTANCE}/api/now/table/incident`);
+		assert.strictEqual(url.searchParams.get('sysparm_query'), 'active=true^priority=1');
+		assert.strictEqual(url.searchParams.get('sysparm_fields'), 'number,caller.name');
+		assert.strictEqual(url.searchParams.get('sysparm_limit'), '25');
+		assert.strictEqual(url.searchParams.get('sysparm_display_value'), 'all');
+	});
+
+	it('takes the count from X-Total-Count, not from the page size', async () => {
+		const { fetchFn } = recordingFetch(() => ({ json: { result: [{ number: 'a' }, { number: 'b' }] }, total: '137' }));
+		const r = await createClient({ instance: INSTANCE, fetchFn }).fetchFilter({ table: 'incident', query: '', fields: [] }, 2);
+		assert.deepStrictEqual([r.count, r.records.length], [137, 2]);
+		const { fetchFn: noHeader } = recordingFetch(() => ({ json: { result: [{}, {}, {}] } }));
+		assert.strictEqual((await createClient({ instance: INSTANCE, fetchFn: noHeader }).fetchFilter({ table: 't', query: '', fields: [] }, 10)).count, 3);
+	});
+
+	it('treats 401, 403 and an HTML login page as "not signed in"', async () => {
+		for (const r of [{ status: 401, ok: false }, { status: 403, ok: false }, { type: 'text/html; charset=utf-8', json: null }]) {
+			const { fetchFn } = recordingFetch(() => r);
+			await assert.rejects(createClient({ instance: INSTANCE, fetchFn }).checkSession(), UnauthenticatedError);
+		}
+		const { fetchFn } = recordingFetch(() => ({ ok: false, status: 503 }));
+		await assert.rejects(createClient({ instance: INSTANCE, fetchFn }).checkSession(), /HTTP 503/);
+	});
+});
+
+describe('formatting', () => {
+	const t = { number: 'INC0000001', description: 'Printer [3rd floor] is down', state: 'In Progress', assignee: 'A. Person', priority: '2 - High', openedMs: Date.now() - 3 * 3600 * 1000, url: `${INSTANCE}/incident.do?sys_id=abc` };
+
+	it('copies a ticket as "NUMBER - description (state, priority) <url>"', () => {
+		assert.strictEqual(fmt.ticketText(t), `INC0000001 - Printer [3rd floor] is down (In Progress, 2 - High) <${INSTANCE}/incident.do?sys_id=abc>`);
+		assert.strictEqual(fmt.ticketText({ ...t, state: '', priority: '', url: '' }), 'INC0000001 - Printer [3rd floor] is down');
+	});
+
+	it('writes a Markdown link with brackets escaped, and an HTML link', () => {
+		assert.strictEqual(fmt.ticketMarkdown(t), `[INC0000001 - Printer \\[3rd floor\\] is down](${INSTANCE}/incident.do?sys_id=abc) (In Progress, 2 - High)`);
+		assert.match(fmt.ticketHtml({ ...t, description: 'a <b> & "c"' }), /^<a href="[^"]+">INC0000001 - a &lt;b&gt; &amp; &quot;c&quot;<\/a> \(In Progress, 2 - High\)$/);
+	});
+
+	it('builds a Markdown table and a TSV, escaping pipes and tabs', () => {
+		const { markdown, tsv } = fmt.ticketsTable([{ ...t, description: 'a | b\tc' }]);
+		assert.match(markdown, /^\| Number \| Description \| State \| Assignee \| Priority \| Age \|\n\|---\|/);
+		assert.match(markdown, /a \\\| b\tc/);
+		assert.match(tsv.split('\n')[1], /^INC0000001\ta \| b c\tIn Progress/);
+		assert.match(tsv.split('\n')[1], /\t3h$/);
+	});
+
+	it('maps a display_value=all record into a ticket with a UTC age and a sys_id link', () => {
+		const ticket = fmt.toTicket(
+			{ sys_id: { value: 'abc', display_value: 'abc' }, number: { value: 'INC0000002', display_value: 'INC0000002' }, short_description: 'Hi', state: { value: '2', display_value: 'In Progress' }, opened_at: { value: '2026-12-01 10:00:00', display_value: '12/01/2026 10:00 AM' }, 'caller.name': { display_value: 'A. Person' } },
+			{ table: 'incident', fields: ['number', 'caller.name'] }, INSTANCE,
+		);
+		assert.deepStrictEqual([ticket.number, ticket.state, ticket.url, ticket.openedMs, ticket.extra], ['INC0000002', 'In Progress', `${INSTANCE}/incident.do?sys_id=abc`, Date.UTC(2026, 11, 1, 10), { 'caller.name': 'A. Person' }]);
+	});
+
+	it('colours counts by threshold, reports change, draws a sparkline, searches', () => {
+		assert.deepStrictEqual(['0', '5', '12'].map((c) => fmt.levelFor(Number(c), { warn: 5, critical: 10 })), ['ok', 'warn', 'critical']);
+		assert.deepStrictEqual(fmt.changeSince([3, 5]), { delta: 2, direction: 'up' });
+		assert.deepStrictEqual(fmt.changeSince([5, 3]), { delta: -2, direction: 'down' });
+		assert.deepStrictEqual(fmt.changeSince([4]), { delta: 0, direction: 'flat' });
+		assert.strictEqual(fmt.sparklinePoints([1, 2, 3]).split(' ').length, 3);
+		assert.strictEqual(fmt.sparklinePoints([]), '');
+		assert.doesNotMatch(fmt.sparklinePoints([5, 5, 5]), /NaN/);
+		const list = [t, { ...t, number: 'INC0000009', description: 'Laptop battery' }];
+		assert.deepStrictEqual(fmt.searchTickets(list, 'printer down').map((x) => x.number), ['INC0000001']);
+		assert.deepStrictEqual(fmt.searchTickets(list, 'inc0000009').map((x) => x.number), ['INC0000009']);
+		assert.deepStrictEqual(fmt.searchTickets(list, ''), []);
+	});
+
+	it('formats ages', () => {
+		const now = 1_000_000_000_000;
+		assert.deepStrictEqual([30 * 1000, 5 * 60000, 3 * 3600000, 2 * 86400000].map((d) => fmt.formatAge(now - d, now)), ['1m', '5m', '3h', '2d']);
+		assert.strictEqual(fmt.formatAge(null, now), '');
+	});
+});
+
+describe('Poller', () => {
+	const filters = [
+		{ id: 'f0', name: 'Mine', table: 'incident', query: '', fields: ['number'], thresholds: { warn: 5, critical: 10 } },
+		{ id: 'f1', name: 'Broken query', table: 'incident', query: 'bad', fields: ['number'], thresholds: { warn: 5, critical: 10 } },
+	];
+	const fakeTimers = () => {
+		const scheduled = [];
+		return { scheduled, setTimeout: (fn, ms) => { scheduled.push(ms); return { unref() {} }; }, clearTimeout() {} };
+	};
+	function make({ client, idle = false } = {}) {
+		const timers = fakeTimers();
+		let updates = 0;
+		const c = client ?? { checkSession: async () => true, fetchFilter: async (f) => ({ count: f.id === 'f0' ? 4 : 0, records: [] }) };
+		const p = new Poller({ client: c, filters, instance: INSTANCE, pollSec: 60, maxTickets: 10, isIdle: () => idle, onUpdate: () => updates++, timers });
+		return { p, timers, updates: () => updates };
+	}
+
+	it('records count, level, change and history across polls, and reschedules', async () => {
+		let n = 4;
+		const { p, timers } = make({ client: { checkSession: async () => true, fetchFilter: async () => ({ count: n, records: [] }) } });
+		await p.refresh();
+		n = 11;
+		await p.refresh();
+		const f = p.state.filters[0];
+		assert.deepStrictEqual([p.state.status, f.count, f.level, f.change.delta, f.history], ['ok', 11, 'critical', 7, [4, 11]]);
+		assert.deepStrictEqual(timers.scheduled, [60000, 60000]);
+	});
+
+	it('one failing filter does not blank the others', async () => {
+		const { p } = make({ client: { checkSession: async () => true, fetchFilter: async (f) => { if (f.id === 'f1') throw new Error('HTTP 400'); return { count: 2, records: [] }; } } });
+		await p.refresh();
+		assert.strictEqual(p.state.status, 'ok');
+		assert.strictEqual(p.state.filters[0].count, 2);
+		assert.strictEqual(p.state.filters[1].error, 'HTTP 400');
+	});
+
+	it('shows a sign-in state, not an error, when the session is gone', async () => {
+		const { p } = make({ client: { checkSession: async () => { throw new UnauthenticatedError(); }, fetchFilter: async () => ({ count: 0, records: [] }) } });
+		await p.refresh();
+		assert.strictEqual(p.state.status, 'signin');
+		assert.match(p.state.error, /Sign in/);
+	});
+
+	it('reports an unreachable instance clearly and backs off', async () => {
+		const { p, timers } = make({ client: { checkSession: async () => { throw new Error('ECONNREFUSED'); }, fetchFilter: async () => ({}) } });
+		await p.refresh();
+		await p.refresh();
+		assert.strictEqual(p.state.status, 'unreachable');
+		assert.match(p.state.error, /not reachable/);
+		assert.ok(timers.scheduled[1] > timers.scheduled[0], 'waits longer after each failure');
+		assert.ok(timers.scheduled.every((ms) => ms <= 15 * 60 * 1000));
+	});
+
+	it('recovers and returns to the normal interval after the instance comes back', async () => {
+		let up = false;
+		const { p, timers } = make({ client: { checkSession: async () => { if (!up) throw new Error('down'); return true; }, fetchFilter: async () => ({ count: 1, records: [] }) } });
+		await p.refresh();
+		up = true;
+		await p.refresh();
+		assert.strictEqual(p.state.status, 'ok');
+		assert.strictEqual(timers.scheduled.at(-1), 60000);
+	});
+
+	it('pauses while the system is idle (no requests), unless forced', async () => {
+		let calls = 0;
+		const { p } = make({ idle: true, client: { checkSession: async () => { calls++; return true; }, fetchFilter: async () => ({ count: 1, records: [] }) } });
+		await p.refresh();
+		assert.deepStrictEqual([p.state.status, calls], ['paused', 0]);
+		await p.refresh({ force: true });
+		assert.deepStrictEqual([p.state.status, calls], ['ok', 1]);
+	});
+});
+
+describe('panel page and wiring (source-level)', () => {
+	const root = path.join(__dirname, '..', '..', 'app', 'servicenow');
+	const html = fs.readFileSync(path.join(root, 'panel', 'panel.html'), 'utf8');
+	const js = fs.readFileSync(path.join(root, 'panel', 'panel.js'), 'utf8');
+	const main = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
+
+	it('the panel page is CSP-locked with no inline script and builds DOM without HTML parsing', () => {
+		const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+		assert.match(csp, /default-src 'none'/);
+		assert.doesNotMatch(csp, /unsafe|connect-src|https?:/);
+		assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/i);
+		assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/);
+	});
+
+	it('copy and insert are built in main from its own data; the page only names a ticket', () => {
+		assert.match(main, /#payload\(req, ticketOf, filterOf\)/);
+		assert.doesNotMatch(js, /navigator\.clipboard|clipboard\./);
+		assert.match(js, /api\.copy\("ticket", filterId, t\.number\)/);
+	});
+
+	it('insert pastes into the Teams page and never presses Enter; search only pastes too', () => {
+		assert.match(main, /teams\.paste\(\)/);
+		assert.doesNotMatch(main, /keyCode: "(Enter|Return)"/);
+	});
+
+	it('sign-in is a normal window on its own session partition, not a stored credential', () => {
+		assert.match(main, /partition: PARTITION/);
+		assert.match(main, /login\.do/);
+	});
+});

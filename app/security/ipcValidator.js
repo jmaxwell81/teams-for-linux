@@ -116,6 +116,21 @@ const allowedChannels = new Set([
   // Microphone filter tool: which noise-suppressed input it chose (tray tooltip).
   'mic-filter-status',
 
+  // ServiceNow panel (servicenow.enabled): the panel page, a local file, reads state and asks the
+  // main process to copy, insert or search; `servicenow:state` is main -> panel (not gated).
+  'servicenow:get-state',
+  'servicenow:state',
+  'servicenow:refresh',
+  'servicenow:signin',
+  'servicenow:set-pinned',
+  'servicenow:set-width',
+  'servicenow:hide',
+  'servicenow:copy',
+  'servicenow:insert',
+  'servicenow:search-teams',
+  'servicenow:search',
+  'servicenow:open',
+
   // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
   // registers itself and reports caption/chat rows, the meeting title and
   // call start/end; main answers with `recorder:command` (send direction, not
@@ -283,6 +298,17 @@ const appPageOnlyChannels = new Set([
   'recorder:viewer-open',
   'recorder:viewer-reveal',
   'recorder:viewer-summarize',
+  'servicenow:get-state',
+  'servicenow:refresh',
+  'servicenow:signin',
+  'servicenow:set-pinned',
+  'servicenow:set-width',
+  'servicenow:hide',
+  'servicenow:copy',
+  'servicenow:insert',
+  'servicenow:search-teams',
+  'servicenow:search',
+  'servicenow:open',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',
