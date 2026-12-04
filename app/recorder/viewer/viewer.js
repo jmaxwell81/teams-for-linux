@@ -3,7 +3,7 @@
 // Recording viewer: synchronised transcript, screenshot timeline and audio,
 // plus search across every recording. Reads what the main process hands it
 // through the preload bridge (window.recorderViewer); builds all DOM with
-// textContent, never innerHTML.
+// textContent only (no HTML parsing of recording text).
 (function () {
   const T = window.RecorderTimeline;
   const $ = (id) => document.getElementById(id);

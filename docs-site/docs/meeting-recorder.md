@@ -71,6 +71,7 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 
 - the transcript, with a search box for the current recording
 - a screenshot timeline: scrubber, previous/next, and play. Clicking a transcript line jumps to the nearest screenshot
+- when `audio.webm` exists, an audio player. Click any transcript line and the audio jumps to that moment and plays; while it plays, the current line is highlighted and scrolls into view, and the screenshot follows
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
