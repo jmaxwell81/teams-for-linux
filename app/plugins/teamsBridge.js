@@ -12,18 +12,20 @@ function createTeamsBridge({ getTeams, clipboard, delay = (ms) => new Promise((r
     const wc = getTeams();
     return wc && !wc.isDestroyed() ? wc : null;
   };
-  const snapshot = () => ({ text: clipboard.readText(), html: clipboard.readHTML() });
+  const snapshot = () => clipboard.snapshot();
+  const restore = (previous) => setTimeout(() => previous.then((p) => (p.text || p.html ? clipboard.write(p) : null)).catch(() => {}), CLIPBOARD_RESTORE_MS);
   return {
     /** @param {{text: string, html?: string}} payload */
-    paste({ text, html }) {
+    async paste({ text, html }) {
       const teams = live();
       if (!teams || typeof text !== "string" || text === "") return false;
       const previous = snapshot();
-      clipboard.write(html ? { text, html } : { text });
+      await previous;
+      await clipboard.write({ text, html });
       // Focus goes back to the Teams page, whose compose box still holds the caret; paste never presses Enter.
       teams.focus();
       teams.paste();
-      setTimeout(() => clipboard.write(previous), CLIPBOARD_RESTORE_MS);
+      restore(previous);
       return true;
     },
     async search(text) {
@@ -35,9 +37,10 @@ function createTeamsBridge({ getTeams, clipboard, delay = (ms) => new Promise((r
       teams.sendInputEvent({ type: "keyDown", keyCode: "E", modifiers: ["control"] });
       teams.sendInputEvent({ type: "keyUp", keyCode: "E", modifiers: ["control"] });
       await delay(300);
-      clipboard.writeText(text);
+      await previous;
+      await clipboard.writeText(text);
       teams.paste();
-      setTimeout(() => clipboard.write(previous), CLIPBOARD_RESTORE_MS);
+      restore(previous);
       return true;
     },
     focus() {

@@ -1,12 +1,13 @@
 "use strict";
 
-const { Notification, app, clipboard, ipcMain, net, safeStorage, session } = require("electron");
+const { Notification, app, clipboard, ClipboardItem, ipcMain, net, safeStorage, session } = require("electron");
 const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { PluginManager } = require("./manager");
 const { PluginService } = require("./service");
 const { PanelHost } = require("./panelHost");
+const { createClipboard } = require("./clipboard");
 const { createTeamsBridge } = require("./teamsBridge");
 const { serveFolder, SCHEME } = require("./ui/protocol");
 const { registerPluginChannel, unregisterPluginChannel } = require("../security/ipcValidator");
@@ -46,7 +47,7 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
   };
 
   const registerHandler = ipcMain.handle.bind(ipcMain);
-  const teams = createTeamsBridge({ getTeams, clipboard });
+  const teams = createTeamsBridge({ getTeams, clipboard: createClipboard({ clipboard, ClipboardItem }) });
 
   const deps = {
     log: { debug: console.debug, info: console.info, warn: console.warn, error: console.error },

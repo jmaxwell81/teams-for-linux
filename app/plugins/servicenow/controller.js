@@ -1,4 +1,4 @@
-const { BrowserWindow, clipboard, ipcMain, powerMonitor, session, shell } = require("electron");
+const { BrowserWindow, clipboard, ClipboardItem, ipcMain, powerMonitor, session, shell } = require("electron");
 const path = require("node:path");
 const { resolveConfig, normalizeInstance } = require("./config");
 const { createClient } = require("./api");
@@ -8,6 +8,7 @@ const { authSettings, MODE_LABEL } = require("./auth");
 const { guardedFetch } = require("./guard");
 const { summarize } = require("./summary");
 const { PanelHost } = require("../panelHost");
+const { createClipboard } = require("../clipboard");
 const { ticketText, ticketMarkdown, ticketHtml, ticketsTable, searchTickets } = require("./format");
 
 const PARTITION = "persist:servicenow";
@@ -265,10 +266,10 @@ class ServiceNowPanel {
     return null;
   }
 
-  #copy(req, ticketOf, filterOf) {
+  async #copy(req, ticketOf, filterOf) {
     const p = this.#payload(req, ticketOf, filterOf);
     if (!p) return false;
-    clipboard.write({ text: p.text, html: p.html });
+    await createClipboard({ clipboard, ClipboardItem }).write(p);
     return true;
   }
 
