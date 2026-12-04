@@ -49,7 +49,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 
-All options need a restart. See the [configuration reference](configuration.md#meeting-recorder).
+Most options can be changed in the [Teams II settings window](#teams-ii-settings-window), which also tells you which ones apply at once. See the [configuration reference](configuration.md#meeting-recorder).
 
 ## What gets written
 
@@ -184,6 +184,31 @@ Ways to get such a device (links only; nothing here installs them):
 On a filtered device the app turns `echoCancellation` and `noiseSuppression` off, so the audio is not filtered twice. In `auto` mode a microphone you pick yourself in Teams is left alone; use `device` to always prefer the filtered input. With `media.preventDeviceSwitching` on, the choice is made when Teams opens the microphone and is not re-evaluated when devices change. A `media.microphone.overrideConstraints.noiseSuppression` value you set yourself always wins.
 
 The chosen device and mode are logged (`[MICROPHONE_FILTER]`) and shown in the tray tooltip.
+
+## Teams II settings window
+
+You do not have to edit `config.json` by hand. **Teams II > Teams II settings...** in the app menu or the tray menu opens a window with sections for the meeting recorder, keep-alive, reminders, the ServiceNow panel, microphone noise suppression and platform / user agent. The form is built from the option definitions in `app/config/options.js`, so the help text under each field is the same text as in the [configuration reference](configuration.md).
+
+- Booleans are toggles, fixed value sets are dropdowns, numbers are checked against their range, working days and reminder events are checkboxes, and ServiceNow filters (name, table, query) have an add / edit / remove list.
+- **Save** validates the values again in the main process, then writes only the keys you changed into your `config.json` and leaves every other key as it was. A `config.json` that is not valid JSON is never overwritten. Credentials are not editable here; only the options listed in the window can be written.
+- Each field is marked **applies now** or **needs restart**. Applied at once: `recorder.enabled`, `saveDir`, `screenshots`, `screenshotIntervalSec`, `audio`, `autoStartOnMeeting`, `weekStart`, `transcribe.endpoint` and `model`, `summary.provider`, `endpoint` and `model`, `keepAlive.enabled` and `nudgeIntervalSec`, `reminders.enabled`, `urgency` and `sound`. Everything else is read at startup; after saving, a **Restart now** button appears. Turning the recorder on applies immediately, but captions are only captured once the Teams page has reloaded (Ctrl+R).
+- If `watchConfigFile` is on, the app relaunches after every save, because it watches the file.
+- A **Default** link beside a field removes your value from `config.json` so the built-in default applies again.
+
+The same submenu has quick toggles with a checkmark for the current state: meeting recorder, keep-alive, reminders, and show / pin for the ServiceNow panel. They use the same save path as the window. Turning the ServiceNow panel on or off needs the window and a restart.
+
+### Platform / user agent
+
+The **Present as** dropdown sets `platform.chromeUserAgent` and `platform.emulateWindowsChromium` together:
+
+| Preset | Result |
+|--------|--------|
+| Linux (default) | Removes both keys, so the defaults apply |
+| Windows (Chrome) | A Windows Chrome user agent with the version of the Chromium bundled in this app, and emulation on |
+| Windows (Edge) | The same plus the matching `Edg/` token |
+| Custom | Your own user agent text and the emulation toggle |
+
+Because the version is read from the bundled Chromium, the string does not go stale after an Electron update; choose the preset again after an update to refresh a value saved earlier. This changes what Teams' web app is told about the client, so features can differ from what you get on Linux. It does not enable Windows-only native features. Both options need a restart.
 
 ## Limits
 
