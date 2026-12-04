@@ -1347,7 +1347,8 @@
         "saveDir": "~/Documents/Teams Recordings",
         "screenshots": false,
         "screenshotIntervalSec": 5,
-        "autoStartOnMeeting": false
+        "autoStartOnMeeting": false,
+        "audio": false
       },
       "description": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
       "applyMode": "restart",
@@ -1381,6 +1382,12 @@
           "type": "boolean",
           "default": false,
           "description": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
+        },
+        {
+          "path": "audio",
+          "type": "boolean",
+          "default": false,
+          "description": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
         },
         {
           "path": "shortcut",

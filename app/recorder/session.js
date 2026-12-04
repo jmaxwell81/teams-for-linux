@@ -65,6 +65,7 @@ class RecorderSession {
   #state = "recording";
   #dir = null;
   #hasAudio = false;
+  #audioOffsetMs = 0;
   #summaryFile = null;
   #openedWithTitle = false;
 
@@ -148,10 +149,22 @@ class RecorderSession {
     return file;
   }
 
-  /** Append an audio chunk (opus/webm) so a crash keeps what was recorded. */
-  appendAudio(chunk) {
+  /**
+   * Append an audio chunk (opus/webm) so a crash keeps what was recorded.
+   * Segment 0 is audio.webm; a later segment (the page reloaded mid-meeting
+   * and recording resumed) is audio-2.webm and so on, because a new WebM
+   * header cannot simply be glued onto the end of the first file.
+   * @param {Uint8Array|Buffer} chunk
+   * @param {{segment?: number, startedAt?: number}} [info]
+   */
+  appendAudio(chunk, { segment = 0, startedAt } = {}) {
     this.open();
-    fs.appendFileSync(path.join(this.#dir, "audio.webm"), chunk);
+    const name = segment > 0 ? `audio-${segment + 1}.webm` : "audio.webm";
+    fs.appendFileSync(path.join(this.#dir, name), chunk);
+    if (segment === 0 && !this.#hasAudio && Number.isFinite(startedAt)) {
+      // How long after the recording began the audio began: the viewer needs it to seek.
+      this.#audioOffsetMs = Math.max(0, startedAt - this.#startTime);
+    }
     this.#hasAudio = true;
   }
 
@@ -181,6 +194,7 @@ class RecorderSession {
       participants,
       shots: this.#shots,
       hasAudio: this.#hasAudio,
+      audioOffsetMs: this.#audioOffsetMs,
       summary: this.#summaryFile,
       transcript: this.#transcript,
     };

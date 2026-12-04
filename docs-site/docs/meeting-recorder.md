@@ -36,6 +36,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshots` | `boolean` | `false` | Save a screenshot every `screenshotIntervalSec` seconds |
 | `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1) |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
+| `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 
 All options need a restart. See the [configuration reference](configuration.md#meeting-recorder).
@@ -47,6 +48,7 @@ All options need a restart. See the [configuration reference](configuration.md#m
   transcript.md        timestamped Markdown, rewritten every 2 seconds while recording
   meta.json            title, times, participants, screenshot list, the transcript as data
   screenshots/0001.jpg 960 px wide JPEGs (when recorder.screenshots is on)
+  audio.webm           opus audio of the meeting (when recorder.audio is on)
 ```
 
 `transcript.md` looks like this:
@@ -69,6 +71,19 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
+
+## Audio
+
+:::warning Consent
+Turning on `recorder.audio` records people's **voices**, not only text. Recording laws and company policies differ and many require everyone's consent. Tell the participants before you record, and leave this off unless you need it.
+:::
+
+With `recorder.audio` on, the recorder mixes everyone you hear and your own microphone into one opus/WebM file, `audio.webm`, appended every 5 seconds so a crash keeps what was written.
+
+- It only listens. The recorder never changes what Teams sends or hears: it reads copies of the tracks, never modifies constraints or streams, and does not play the mix anywhere.
+- The microphone leg is the stream Teams actually opened, so with [noise suppression](#microphone-noise-suppression) on, the saved audio is the filtered one.
+- You are told it is on: the start notification says audio is being recorded, and the tray tooltip reads "Recording meeting and audio".
+- If the Teams page reloads mid-meeting, recording resumes into `audio-2.webm`, `audio-3.webm` and so on. The viewer plays `audio.webm`.
 
 ## Microphone noise suppression
 

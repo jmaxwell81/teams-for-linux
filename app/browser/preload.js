@@ -503,7 +503,9 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
       { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false },
-      { name: "captionRecorder", path: "./tools/captionRecorder", ipc: true }
+      { name: "captionRecorder", path: "./tools/captionRecorder", ipc: true },
+      // Last: its getUserMedia tap wraps the others, so it sees the stream Teams really gets.
+      { name: "audioRecorder", path: "./tools/audioRecorder", ipc: true }
     ];
 
     // An indexed loop over own properties, not for...of or Set.has: page script

@@ -1167,6 +1167,7 @@ module.exports = {
           screenshots: false,
           screenshotIntervalSec: 5,
           autoStartOnMeeting: false,
+          audio: false,
         },
         describe: "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
         type: "object",
@@ -1195,6 +1196,11 @@ module.exports = {
             type: "boolean",
             describe:
               "Start recording automatically when a call is detected, and stop and open the viewer when it ends.",
+          },
+          "audio": {
+            type: "boolean",
+            describe:
+              "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text.",
           },
           "shortcut": {
             type: "string",

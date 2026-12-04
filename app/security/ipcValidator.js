@@ -124,6 +124,8 @@ const allowedChannels = new Set([
   'recorder:caption',
   'recorder:meta',
   'recorder:meeting-state',
+  'recorder:audio-chunk',
+  'recorder:asr-chunk',
   'recorder:command',
   // Recording viewer window (app/recorder/viewer). Reads a saved recording and
   // searches the others; only that local page may use them (appPageOnlyChannels).

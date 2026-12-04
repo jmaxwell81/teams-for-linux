@@ -8,6 +8,7 @@ const CHECKPOINT_DELAY_MS = 2000;
 // The renderer reads the captions one last time when told to stop; give that
 // event a moment to arrive before the transcript is finalised.
 const STOP_GRACE_MS = 400;
+const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 const DEFAULT_SAVE_DIR = "~/Documents/Teams Recordings";
 
 /**
@@ -110,6 +111,19 @@ class RecorderManager {
       if ("stageRect" in (meta ?? {})) this.#stageRect = this.#validRect(meta.stageRect);
     });
 
+    // A 5-second slice of the mixed meeting audio (recorder.audio), appended to audio.webm.
+    ipcMain.on("recorder:audio-chunk", (event, payload) => {
+      if (!this.isRecording() || !this.#session || this.#config.audio !== true) return;
+      const data = payload?.data;
+      if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;
+      try {
+        this.#session.appendAudio(data, { segment: Math.max(0, Number(payload.segment) || 0), startedAt: Number(payload.startedAt) });
+        this.#scheduleCheckpoint();
+      } catch (error) {
+        console.warn("[Recorder] Could not save audio:", error.message);
+      }
+    });
+
     // The renderer saw a call start or end (debounced); drives autoStartOnMeeting.
     ipcMain.on("recorder:meeting-state", (event, state) => {
       this.#trackSender(event.sender);
@@ -143,7 +157,14 @@ class RecorderManager {
       startTime: this.#session.startTime,
       transcript: this.#session.transcript,
       resume,
+      audio: this.#config.audio === true,
+      asrChunkSec: this.#asrChunkSec(),
     });
+  }
+
+  // 0 unless a speech-to-text endpoint is configured (and audio is on).
+  #asrChunkSec() {
+    return 0;
   }
 
   #broadcast(command) {
@@ -171,7 +192,12 @@ class RecorderManager {
     this.#setState("recording");
     for (const sender of this.#senders) this.#sendStart(sender, false);
     if (this.#config.screenshots === true) this.#startScreenshots(interval);
-    this.#notify("Meeting recording started", "Make sure Live Captions are on in the meeting.");
+    this.#notify(
+      "Meeting recording started",
+      this.#config.audio === true
+        ? "Audio is being recorded. Make sure Live Captions are on if you want a transcript."
+        : "Make sure Live Captions are on in the meeting.",
+    );
     return true;
   }
 
@@ -251,7 +277,7 @@ class RecorderManager {
     this.#state = state;
     console.info(`[Recorder] State: ${state}`);
     try {
-      this.#hooks.setTrayStatus?.(state === "recording" ? "Recording meeting" : "");
+      this.#hooks.setTrayStatus?.(state === "recording" ? (this.#config.audio === true ? "Recording meeting and audio" : "Recording meeting") : "");
       this.#hooks.onStateChange?.(state);
     } catch (error) {
       console.error("[Recorder] State change handler failed:", error.message);
