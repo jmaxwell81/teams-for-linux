@@ -113,6 +113,16 @@ const allowedChannels = new Set([
   // Quick Chat modal
   'quick-chat:hide',
 
+  // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
+  // registers itself and reports caption/chat rows, the meeting title and
+  // call start/end; main answers with `recorder:command` (send direction, not
+  // gated; listed so the allowlist stays authoritative).
+  'recorder:register',
+  'recorder:caption',
+  'recorder:meta',
+  'recorder:meeting-state',
+  'recorder:command',
+
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
   'window-error',

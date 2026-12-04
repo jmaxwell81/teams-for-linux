@@ -7,6 +7,10 @@ class ApplicationTray {
   // #requestAttention. Empty is not a key any state can produce (every key
   // starts with true| or false|).
   #attentionKey = "";
+  // Extra tooltip lines owned by other features (recorder state, microphone
+  // filter), keyed so each can set and clear its own.
+  #statusLines = new Map();
+  #baseTooltip = "";
 
   constructor(window, appMenu, iconPath, config) {
     this.window = window;
@@ -15,7 +19,7 @@ class ApplicationTray {
     this.config = config;
 
     this.tray = new Tray(this.getIconImage(this.iconPath));
-    this.tray.setToolTip(this.config.appTitle);
+    this.#applyTooltip(this.config.appTitle);
     this.tray.on("click", () => this.showAndFocusWindow());
     this.tray.setContextMenu(Menu.buildFromTemplate(this.appMenu));
   }
@@ -55,6 +59,19 @@ class ApplicationTray {
     }
   }
 
+  #applyTooltip(base) {
+    this.#baseTooltip = base;
+    if (!this.tray || this.tray.isDestroyed()) return;
+    this.tray.setToolTip([base, ...this.#statusLines.values()].join("\n"));
+  }
+
+  /** Add (or, with an empty text, remove) an extra tooltip line owned by `key`. */
+  setStatusLine(key, text) {
+    if (text) this.#statusLines.set(key, text);
+    else this.#statusLines.delete(key);
+    this.#applyTooltip(this.#baseTooltip);
+  }
+
   applyAggregate({ icon, flash, tooltip }) {
     if (!this.tray || this.tray.isDestroyed()) return;
     // createFromDataURL yields an EMPTY image (not a throw) for a malformed
@@ -65,7 +82,7 @@ class ApplicationTray {
     }
     this.tray.setImage(image);
     this.#requestAttention(flash, tooltip);
-    this.tray.setToolTip(tooltip);
+    this.#applyTooltip(tooltip);
   }
 
   getIconImage(iconPath) {
@@ -109,7 +126,7 @@ class ApplicationTray {
       const baseTitle = this.config.appTitle;
       const tooltip = count > 0 ? `${baseTitle} (${count})` : baseTitle;
       this.#requestAttention(flash, tooltip);
-      this.tray.setToolTip(tooltip);
+      this.#applyTooltip(tooltip);
     }
   }
 

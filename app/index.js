@@ -690,6 +690,8 @@ function initializeQuickChat() {
 function initializeRecorder() {
   recorderManager = new RecorderManager(config, {
     onStateChange: () => mainAppWindow.refreshMenu(),
+    getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
+    setTrayStatus: (text) => mainAppWindow.getTray()?.setStatusLine("recorder", text),
   });
   recorderManager.initialize();
   mainAppWindow.setRecorderManager(recorderManager);
