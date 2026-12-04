@@ -2,15 +2,19 @@
 
 const { toTicket, levelFor, changeSince } = require("./format");
 const { UnauthenticatedError } = require("./api");
+const { classifyFailure } = require("./errors");
 
 const HISTORY = 24;
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
+const RETRY_FLOOR_MS = 60 * 1000; // never retry a failing instance more often than once a minute
+const DNS_MAX_TRIES = 5; // a host that does not resolve is almost always a typo; stop until Retry or a restart
 
 /**
  * Polls every filter on an interval and keeps the state the panel shows: count,
  * change since the last poll, a short history for the sparkline, the ticket
  * list, and one of these overall states:
- *   "ok" | "signin" (not signed in) | "unreachable" | "paused" (system idle)
+ *   "ok" | "signin" (not signed in) | "unreachable" | "misconfigured" (bad instance; the
+ * panel offers Open settings) | "paused" (system idle)
  * It pauses while the system is idle and backs off while the instance cannot be
  * reached. Clock, timers and idle check are injected so it is testable.
  */
@@ -26,7 +30,9 @@ class Poller {
   #timer = null;
   #failures = 0;
   #running = false;
-  state = { status: "ok", error: "", updatedAt: null, filters: [] };
+  #stopped = false;
+  #debug;
+  state = { status: "ok", error: "", host: "", updatedAt: null, filters: [] };
 
   /**
    * @param {object} o
@@ -40,13 +46,14 @@ class Poller {
    * @param {() => void} [o.onUpdate]
    * @param {{setTimeout: Function, clearTimeout: Function}} [o.timers]
    */
-  constructor({ client, filters, instance, pollSec, maxTickets, isIdle = () => false, now = Date.now, onUpdate = () => {}, timers = globalThis }) {
+  constructor({ client, filters, instance, pollSec, maxTickets, isIdle = () => false, debug = false, now = Date.now, onUpdate = () => {}, timers = globalThis }) {
     this.#client = client;
     this.#filters = filters;
     this.#instance = instance;
     this.#pollMs = pollSec * 1000;
     this.#limit = maxTickets;
     this.#isIdle = isIdle;
+    this.#debug = debug;
     this.#now = now;
     this.#onUpdate = onUpdate;
     this.timers = timers;
@@ -71,6 +78,10 @@ class Poller {
   /** Poll now (also the "refresh" button). Never throws. */
   async refresh({ force = false } = {}) {
     if (this.#running) return;
+    if (force) {
+      this.#failures = 0;
+      this.#stopped = false;
+    }
     if (!force && this.#isIdle()) {
       this.#set({ status: "paused" });
       this.#schedule(this.#pollMs);
@@ -81,19 +92,26 @@ class Poller {
       await this.#client.checkSession();
       for (const f of this.#filters) await this.#pollFilter(f);
       this.#failures = 0;
-      this.#set({ status: "ok", error: "", updatedAt: this.#now() });
+      this.#stopped = false;
+      this.#set({ status: "ok", error: "", host: "", updatedAt: this.#now() });
     } catch (error) {
       if (error instanceof UnauthenticatedError) {
         this.#set({ status: "signin", error: "Sign in to ServiceNow to see your filters." });
       } else {
+        const failure = classifyFailure(error, this.#instance);
         this.#failures++;
-        this.#set({ status: "unreachable", error: `ServiceNow is not reachable (${error.message}). Retrying.` });
+        this.#stopped = !failure.retry || (failure.dns && this.#failures >= DNS_MAX_TRIES);
+        const note = this.#stopped ? " Stopped retrying; press Retry once it is fixed." : "";
+        this.#set({ status: failure.status, error: failure.error + (failure.status === "misconfigured" ? note : ""), host: failure.host });
       }
     } finally {
       this.#running = false;
-      // Back off exponentially while unreachable; a sign-in prompt just waits for the user.
-      const wait = this.#failures > 0 ? Math.min(BACKOFF_MAX_MS, this.#pollMs * 2 ** Math.min(this.#failures, 6)) : this.#pollMs;
-      this.#schedule(wait);
+      // Back off exponentially while unreachable, never faster than once a minute; a sign-in
+      // prompt just waits for the user, and a bad instance stops until Retry or a restart.
+      if (!this.#stopped) {
+        const wait = this.#failures > 0 ? Math.max(RETRY_FLOOR_MS, Math.min(BACKOFF_MAX_MS, this.#pollMs * 2 ** Math.min(this.#failures, 6))) : this.#pollMs;
+        this.#schedule(wait);
+      }
     }
   }
 
@@ -107,6 +125,7 @@ class Poller {
       entry.change = changeSince(entry.history);
       entry.tickets = records.map((r) => toTicket(r, filter, this.#instance));
       entry.error = "";
+      if (this.#debug) console.info(`[ServiceNow] poll ${filter.id}: count=${count} tickets=${records.length}`);
     } catch (error) {
       if (error instanceof UnauthenticatedError) throw error;
       // One bad filter (a typo in its query) must not blank the others.

@@ -4,6 +4,7 @@ const path = require("node:path");
 const { resolveConfig, importMonitorConfig, normalizeInstance } = require("./config");
 const { createClient } = require("./api");
 const { Poller } = require("./poller");
+const { ConfigError, instanceProblem } = require("./errors");
 const { ticketText, ticketMarkdown, ticketHtml, ticketsTable, searchTickets } = require("./format");
 
 const PARTITION = "persist:servicenow";
@@ -30,6 +31,7 @@ class ServiceNowPanel {
   #getTeams;
   #stateFile;
   #onChange;
+  #openSettings;
   #cfg = null;
   #poller = null;
   #view = null;
@@ -45,13 +47,15 @@ class ServiceNowPanel {
    * @param {() => Electron.WebContents | null} o.getTeams - the Teams page (insert and search act on it)
    * @param {string} o.stateFile - where pin state and width are remembered
    * @param {() => void} [o.onChange] - menu refresh
+   * @param {(section: string) => void} [o.openSettings] - opens the settings window on a section
    */
-  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {} }) {
+  constructor({ config, getWindow, getTeams, stateFile, onChange = () => {}, openSettings = () => {} }) {
     this.#raw = config ?? {};
     this.#getWindow = getWindow;
     this.#getTeams = getTeams;
     this.#stateFile = stateFile;
     this.#onChange = onChange;
+    this.#openSettings = openSettings;
   }
 
   isEnabled() {
@@ -68,19 +72,21 @@ class ServiceNowPanel {
     if (!this.isEnabled()) return;
     this.#loadPrefs();
     this.#cfg = resolveConfig(this.#raw, this.#readImport());
-    if (!this.#cfg.instance) {
-      console.warn("[ServiceNow] servicenow.instance is not set (https://<name>.service-now.com); panel disabled");
-      return;
-    }
+    // A missing or invalid instance still gets a panel: it says what is wrong and opens the settings.
+    const problem = instanceProblem(this.#raw.instance, this.#cfg.instance);
+    if (problem) console.warn("[ServiceNow] servicenow.instance is not usable; the panel will ask for it to be fixed");
     const ses = session.fromPartition(PARTITION);
-    const client = createClient({
-      instance: this.#cfg.instance,
-      fetchFn: (url, init) => ses.fetch(url, { ...init, credentials: "include" }),
-    });
+    const client = problem
+      ? { checkSession: async () => { throw new ConfigError(problem); }, fetchFilter: async () => { throw new ConfigError(problem); } }
+      : createClient({
+          instance: this.#cfg.instance,
+          fetchFn: (url, init) => ses.fetch(url, { ...init, credentials: "include" }),
+        });
     this.#poller = new Poller({
       client,
       filters: this.#cfg.filters,
-      instance: this.#cfg.instance,
+      instance: this.#cfg.instance ?? "",
+      debug: this.#cfg.debug,
       pollSec: this.#cfg.pollSec,
       maxTickets: this.#cfg.maxTickets,
       isIdle: () => ["idle", "locked"].includes(powerMonitor.getSystemIdleState(IDLE_SECONDS)),
@@ -181,6 +187,8 @@ class ServiceNowPanel {
   #snapshot() {
     return {
       instanceConfigured: Boolean(this.#cfg?.instance),
+      host: this.#poller?.state.host ?? "",
+      colors: this.#cfg?.colors ?? {},
       pinned: this.#prefs.pinned,
       width: this.#prefs.width,
       dark: nativeTheme.shouldUseDarkColors,
@@ -238,6 +246,8 @@ class ServiceNowPanel {
       }
       return hits.slice(0, 50);
     });
+    // Open the settings window on the ServiceNow section (the unreachable-instance banner's button).
+    ipcMain.handle("servicenow:open-settings", (event) => mine(event) && (this.#openSettings("servicenow"), true));
     // Open a ticket in the browser.
     ipcMain.handle("servicenow:open", (event, url) => mine(event) && this.#isTicketUrl(url) && (shell.openExternal(url), true));
   }

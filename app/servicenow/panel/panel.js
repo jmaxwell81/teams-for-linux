@@ -137,6 +137,7 @@
   function render() {
     if (!state) return;
     document.documentElement.dataset.theme = state.dark ? "dark" : "light";
+    for (const [level, color] of Object.entries(state.colors ?? {})) document.documentElement.style.setProperty(`--${level}`, color);
     $("btn-pin").setAttribute("aria-pressed", String(state.pinned));
     $("btn-pin").title = state.pinned ? "Unpin the panel" : "Pin the panel";
 
@@ -148,6 +149,11 @@
       $("banner-text").textContent = state.error || "Sign in to ServiceNow.";
       action.textContent = "Sign in";
       action.onclick = () => api.signIn();
+      action.hidden = false;
+    } else if (state.status === "misconfigured") {
+      $("banner-text").textContent = state.error;
+      action.textContent = "Open settings";
+      action.onclick = () => api.openSettings();
       action.hidden = false;
     } else if (state.status === "unreachable") {
       $("banner-text").textContent = state.error;
