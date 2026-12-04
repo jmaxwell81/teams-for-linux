@@ -3,6 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
+const { summarizeFolder } = require("./summarizer");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
@@ -56,6 +57,16 @@ class RecorderManager {
 
   isRecording() {
     return this.#state === "recording";
+  }
+
+  /** Whether summaries are configured (recorder.summary.enabled). */
+  isSummaryEnabled() {
+    return this.#config.summary?.enabled === true;
+  }
+
+  /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
+  summarize(folder) {
+    return summarizeFolder(folder, this.#config.summary);
   }
 
   getLastFolder() {
@@ -249,6 +260,8 @@ class RecorderManager {
       console.info("[Recorder] Recording saved");
       this.#notify("Meeting recording saved", folder);
       this.#hooks.onFinished?.(folder);
+      // After the transcript is safely on disk; a failure here changes nothing already saved.
+      if (this.isSummaryEnabled()) this.#summarizeInBackground(folder);
     } else {
       this.#notify("Meeting recording stopped", "Nothing was captured. Is Live Captions turned on?");
     }
@@ -274,6 +287,16 @@ class RecorderManager {
         this.#scheduleCheckpoint();
       },
     });
+  }
+
+  async #summarizeInBackground(folder) {
+    const result = await this.summarize(folder);
+    if (result.ok) {
+      this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
+      this.#hooks.onSummary?.(folder);
+    } else {
+      this.#notify("Meeting summary failed", "The transcript was saved. Check the summary server in the log.");
+    }
   }
 
   #startScreenshots(intervalSec) {

@@ -1,0 +1,207 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { writeFileAtomic } = require("./session");
+
+// Ported from the Teams Meeting Documenter's llm.js (prompts and the
+// chunk/map/reduce flow). Only local servers are supported here: Ollama and any
+// OpenAI-compatible /v1/chat/completions server (llama.cpp's llama-server).
+const DEFAULT_ENDPOINTS = { ollama: "http://localhost:11434", openai: "http://localhost:8082" };
+const DEFAULT_OLLAMA_MODEL = "llama3";
+const CHUNK_CHARS = 12000;
+const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+
+const STRUCTURE = `Respond in this exact markdown format:
+
+## Summary
+- [2-4 bullets: what the meeting was about and what was concluded]
+
+## Decisions
+- [decision]
+
+## Action Items
+- [Owner]: [task] (due: [date, only if one was stated])
+
+## Open Questions
+- [question or follow-up]
+
+Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named and leave out the due part when no date was stated. If a section has nothing, write "- None".`;
+
+function transcriptLines(meta) {
+  return meta.transcript.map((e) => `[${e.elapsed || ""}] ${e.author || "Unknown"}: ${e.text || ""}`);
+}
+
+function participantsOf(meta) {
+  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.map((e) => e.author).filter(Boolean))];
+}
+
+function buildSummaryPrompt(meta, body) {
+  const when = meta.recordedAt ? new Date(meta.recordedAt) : null;
+  const date = when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : "";
+  return `You are a meeting analyst. Analyze this Teams meeting transcript and extract a structured summary.
+
+MEETING: ${meta.title || "Teams Meeting"}
+DATE: ${date}
+PARTICIPANTS: ${participantsOf(meta).join(", ")}
+
+TRANSCRIPT:
+${body}
+
+${STRUCTURE}`;
+}
+
+function buildChunkPrompt(meta, chunk, idx, total) {
+  return `You are summarizing PART ${idx} of ${total} of a long Teams meeting transcript.
+Extract the key points, decisions, action items (with owner and due date when stated) and open questions from THIS part ONLY, as short bullet points. Do not invent anything not present.
+
+MEETING: ${meta.title || "Teams Meeting"}
+
+PART ${idx}/${total} TRANSCRIPT:
+${chunk}
+
+Bullet points from this part:`;
+}
+
+function buildReducePrompt(meta, notes) {
+  return `You are a meeting analyst. Below are notes taken from consecutive parts of ONE meeting (covering the whole meeting, start to end). Merge them into a single summary, removing duplicates and ordering logically.
+
+MEETING: ${meta.title || "Teams Meeting"}
+PARTICIPANTS: ${participantsOf(meta).join(", ")}
+
+NOTES FROM ALL PARTS:
+${notes}
+
+${STRUCTURE}`;
+}
+
+/** Split lines into chunks of at most maxChars, never dropping content. */
+function chunkByChars(lines, maxChars) {
+  const chunks = [];
+  let buf = [];
+  let len = 0;
+  const flush = () => {
+    if (buf.length) chunks.push(buf.join("\n"));
+    buf = [];
+    len = 0;
+  };
+  for (let line of lines) {
+    while (line.length > maxChars) {
+      flush();
+      chunks.push(line.slice(0, maxChars));
+      line = line.slice(maxChars);
+    }
+    if (len + line.length + 1 > maxChars && buf.length) flush();
+    buf.push(line);
+    len += line.length + 1;
+  }
+  flush();
+  return chunks;
+}
+
+/** Remove <think>...</think> blocks some reasoning models emit. */
+function stripThink(text) {
+  return String(text).replaceAll(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+/** Validate and resolve the summary configuration; null when unusable. */
+function resolveConfig(cfg) {
+  const provider = cfg?.provider === "openai" ? "openai" : "ollama";
+  const raw = cfg?.endpoint || DEFAULT_ENDPOINTS[provider];
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return {
+    provider,
+    base: url.href.replace(/\/+$/, ""),
+    model: cfg?.model || (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : "local"),
+  };
+}
+
+async function postJson(url, body, fetchFn, timeoutMs) {
+  const res = await fetchFn(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+/** One prompt in, one completion out. */
+async function complete(prompt, resolved, fetchFn, timeoutMs) {
+  if (resolved.provider === "ollama") {
+    const json = await postJson(
+      `${resolved.base}/api/generate`,
+      { model: resolved.model, prompt, stream: false, think: false, options: { num_ctx: 32768 } },
+      fetchFn,
+      timeoutMs,
+    );
+    return stripThink(json.response ?? "");
+  }
+  const json = await postJson(
+    `${resolved.base}/v1/chat/completions`,
+    { model: resolved.model, messages: [{ role: "user", content: prompt }], stream: false },
+    fetchFn,
+    timeoutMs,
+  );
+  return stripThink(json.choices?.[0]?.message?.content ?? "");
+}
+
+/**
+ * Summary + decisions + action items for a recording, as markdown.
+ * @param {object} meta - parsed meta.json
+ * @param {object} cfg - recorder.summary config
+ * @returns {Promise<string>}
+ */
+async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS } = {}) {
+  const resolved = resolveConfig(cfg);
+  if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
+  if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
+
+  const lines = transcriptLines(meta);
+  const full = lines.join("\n");
+  const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs);
+
+  if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full));
+
+  const chunks = chunkByChars(lines, chunkChars);
+  const notes = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const note = await call(buildChunkPrompt(meta, chunks[i], i + 1, chunks.length));
+    if (note.trim()) notes.push(note.trim());
+  }
+  if (notes.length === 0) return call(buildSummaryPrompt(meta, full.slice(0, chunkChars)));
+  return call(buildReducePrompt(meta, notes.join("\n\n")));
+}
+
+/**
+ * Summarize the recording in `folder` and write summary.md beside the
+ * transcript. NEVER throws: a failure is reported in the result and leaves the
+ * saved transcript exactly as it was.
+ *
+ * @returns {Promise<{ok: true, text: string} | {ok: false, error: string}>}
+ */
+async function summarizeFolder(folder, cfg, opts) {
+  try {
+    const metaFile = path.join(folder, "meta.json");
+    const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+    const text = (await summarizeMeta(meta, cfg, opts)).trim();
+    if (!text) throw new Error("the model returned nothing");
+    const title = meta.title ? `# ${meta.title}\n\n` : "";
+    writeFileAtomic(path.join(folder, "summary.md"), `${title}${text}\n`);
+    meta.summary = "summary.md";
+    writeFileAtomic(metaFile, JSON.stringify(meta, null, 2));
+    return { ok: true, text };
+  } catch (error) {
+    console.warn(`[Recorder] Summary failed: ${error.message}`);
+    return { ok: false, error: error.message };
+  }
+}
+
+module.exports = { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS };

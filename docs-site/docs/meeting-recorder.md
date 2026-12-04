@@ -40,6 +40,10 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
 | `recorder.transcribe.model` | `string` | `"whisper-1"` | Model name sent to that server |
 | `recorder.transcribe.language` | `string` | none | Language code sent to that server |
+| `recorder.summary.enabled` | `boolean` | `false` | Write `summary.md` after you stop (see [Summary](#summary-and-action-items)) |
+| `recorder.summary.provider` | `string` | `"ollama"` | `ollama` or `openai` (any OpenAI-compatible server) |
+| `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
+| `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 
 All options need a restart. See the [configuration reference](configuration.md#meeting-recorder).
@@ -51,6 +55,7 @@ All options need a restart. See the [configuration reference](configuration.md#m
   transcript.md        timestamped Markdown, rewritten every 2 seconds while recording
   meta.json            title, times, participants, screenshot list, the transcript as data
   screenshots/0001.jpg 960 px wide JPEGs (when recorder.screenshots is on)
+  summary.md           summary, decisions, action items (when recorder.summary is on)
   audio.webm           opus audio of the meeting (when recorder.audio is on)
 ```
 
@@ -88,6 +93,23 @@ With `recorder.audio` on, the recorder mixes everyone you hear and your own micr
 - The microphone leg is the stream Teams actually opened, so with [noise suppression](#microphone-noise-suppression) on, the saved audio is the filtered one.
 - You are told it is on: the start notification says audio is being recorded, and the tray tooltip reads "Recording meeting and audio".
 - If the Teams page reloads mid-meeting, recording resumes into `audio-2.webm`, `audio-3.webm` and so on. The viewer plays `audio.webm`.
+
+## Summary and action items
+
+With `recorder.summary.enabled`, stopping a recording also sends the transcript to a language model **you run** (Ollama, or an OpenAI-compatible server such as llama.cpp's `llama-server`) and writes `summary.md` next to the transcript:
+
+```json
+{
+  "recorder": {
+    "enabled": true,
+    "summary": { "enabled": true, "provider": "ollama", "model": "llama3" }
+  }
+}
+```
+
+The summary has four parts: Summary, Decisions, Action Items (`Owner: task (due: date)`, with the owner and date only when someone said them) and Open Questions. Long meetings are summarized in chunks and merged. The viewer shows it at the top and has a **Summarize** button to run it again.
+
+It runs after the transcript is saved. If the server is down or answers badly you get a notification and a log line, and nothing already saved changes. The transcript text goes to the address you configure; use a local server.
 
 ## Speech-to-text fallback
 

@@ -92,6 +92,11 @@ class ViewerWindow {
     });
   }
 
+  /** Reload the viewer without raising it, when it is showing `folder` (a summary just arrived). */
+  reloadIfShowing(folder) {
+    if (this.#window && !this.#window.isDestroyed() && this.#folder === folder) this.#window.webContents.reload();
+  }
+
   /** Open (or re-point) the viewer. `folder` null opens search-only. */
   open(folder = null, focusIndex = null) {
     this.#folder = folder;

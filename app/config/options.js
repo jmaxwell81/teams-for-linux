@@ -1169,6 +1169,7 @@ module.exports = {
           autoStartOnMeeting: false,
           audio: false,
           transcribe: { endpoint: "", model: "whisper-1" },
+          summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
         },
         describe: "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
         type: "object",
@@ -1202,6 +1203,24 @@ module.exports = {
             type: "boolean",
             describe:
               "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text.",
+          },
+          "summary.enabled": {
+            type: "boolean",
+            describe:
+              "After you stop, send the transcript to a local LLM and write summary.md (summary, decisions, action items with owner and due date when stated) beside it. Off by default. A failure never affects the saved transcript. Adds a Summarize button to the viewer.",
+          },
+          "summary.provider": {
+            type: "string",
+            choices: ["ollama", "openai"],
+            describe: "ollama uses the Ollama API (default http://localhost:11434); openai uses any OpenAI-compatible /v1/chat/completions server such as llama-server (default http://localhost:8082).",
+          },
+          "summary.endpoint": {
+            type: "string",
+            describe: "Base URL of the summary server. Unset uses the provider's default. Meeting text is sent there, so use a server you run.",
+          },
+          "summary.model": {
+            type: "string",
+            describe: "Model name (Ollama defaults to llama3; llama-server ignores it).",
           },
           "transcribe.endpoint": {
             type: "string",

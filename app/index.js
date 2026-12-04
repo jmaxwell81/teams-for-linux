@@ -696,8 +696,12 @@ function initializeRecorder() {
     getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
     setTrayStatus: (text) => mainAppWindow.getTray()?.setStatusLine("recorder", text),
     onFinished: (folder) => recorderViewer?.open(folder),
+    onSummary: (folder) => recorderViewer?.reloadIfShowing(folder),
   });
-  recorderViewer = new RecorderViewerWindow({ getSaveDir: () => recorderManager.getSaveDir() });
+  recorderViewer = new RecorderViewerWindow({
+    getSaveDir: () => recorderManager.getSaveDir(),
+    summarize: recorderManager.isSummaryEnabled() ? (folder) => recorderManager.summarize(folder) : null,
+  });
   recorderManager.initialize();
   if (recorderManager.isEnabled()) recorderViewer.registerIpc();
   mainAppWindow.setRecorderManager(recorderManager, recorderViewer);
