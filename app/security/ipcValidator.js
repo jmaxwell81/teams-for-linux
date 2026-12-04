@@ -150,6 +150,13 @@ const allowedChannels = new Set([
   'recorder:archive-batch',
   'recorder:archive-progress',
   'recorder:archive-done',
+  // In-page "Save chat" button: ready/save/cancel/open go renderer -> main; config and state come back.
+  'recorder:chat-button-ready',
+  'recorder:chat-button-config',
+  'recorder:chat-save',
+  'recorder:chat-save-cancel',
+  'recorder:chat-save-open',
+  'recorder:chat-save-state',
   'recorder:meta',
   'recorder:audio-chunk',
   'recorder:asr-chunk',

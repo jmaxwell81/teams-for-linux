@@ -18,13 +18,15 @@ class ChatArchiveManager {
   #timer = null;
   #registered = false;
   #params = null;
+  #interactive = false;
+  #lastDir = null;
 
   /**
    * @param {object} o
    * @param {object} o.config - config.recorder
    * @param {() => string} o.getSaveDir
    * @param {() => Electron.WebContents | null} o.getTarget - the Teams page whose open chat is archived
-   * @param {{ setStatus?: (text: string) => void, notify?: (title: string, body: string) => void, onFinished?: (dir: string) => void, onChange?: () => void }} [o.hooks]
+   * @param {{ setStatus?: (text: string) => void, notify?: (title: string, body: string) => void, onFinished?: (dir: string) => void, onChange?: () => void, onState?: (state: {phase: string, captured?: number, dir?: string, count?: number, message?: string}) => void }} [o.hooks]
    */
   constructor({ config, getSaveDir, getTarget, hooks = {} }) {
     this.#config = config ?? {};
@@ -57,6 +59,7 @@ class ChatArchiveManager {
     ipcMain.on("recorder:archive-progress", (event, p) => {
       if (!mine(event) || !this.#session) return;
       this.#hooks.setStatus?.(`Archiving chat: ${Number(p?.captured) || 0} messages, scrolling...`);
+      this.#hooks.onState?.({ phase: "running", captured: Number(p?.captured) || 0 });
     });
     // The run ended (finished, cancelled, failed, nothing open). Always saves what was captured.
     ipcMain.on("recorder:archive-done", (event, result) => {
@@ -65,11 +68,17 @@ class ChatArchiveManager {
     });
   }
 
+  /** The folder of the last archive this run finished, for the in-page Save chat button. */
+  getLastDir() {
+    return this.#lastDir;
+  }
+
   /**
    * @param {"today"|"week"|"all"} range
+   * @param {{interactive?: boolean}} [opts] - interactive (the in-page button): do not open the viewer by itself, report state instead
    * @returns {boolean} false when it could not start
    */
-  start(range) {
+  start(range, { interactive = false } = {}) {
     if (this.isRunning()) return false;
     const target = this.#getTarget();
     if (!target || target.isDestroyed()) return false;
@@ -80,9 +89,11 @@ class ChatArchiveManager {
       return false;
     }
     this.#params = { range, since };
+    this.#interactive = interactive;
     this.#session = new ChatArchiveSession({ baseDir: this.#getSaveDir(), range, since, threadId: "" });
     this.#sender = target;
     this.#hooks.setStatus?.("Archiving chat: scrolling...");
+    this.#hooks.onState?.({ phase: "running", captured: 0 });
     this.#hooks.onChange?.();
     target.send("recorder:archive-command", { action: "start", sinceMs: since });
     return true;
@@ -136,13 +147,15 @@ class ChatArchiveManager {
     this.#sender = null;
     this.#hooks.setStatus?.("");
     this.#hooks.onChange?.();
+    if (dir) this.#lastDir = dir;
+    this.#hooks.onState?.(dir ? { phase: "done", dir, count: session.count } : { phase: "failed", message: result?.reason === "no-chat-open" ? "Open a chat first." : "No messages were captured." });
     if (dir) {
       const partial = result?.reason === "cancelled" || result?.reason === "error";
       this.#hooks.notify?.(
         partial ? "Chat archive saved (partial)" : "Chat archive saved",
         `${session.count} messages${session.added !== session.count ? `, ${session.added} new` : ""}`,
       );
-      this.#hooks.onFinished?.(dir);
+      if (!this.#interactive) this.#hooks.onFinished?.(dir);
     } else {
       this.#hooks.notify?.("Chat archive", result?.reason === "no-chat-open" ? "Open a chat first." : "No messages were captured.");
     }

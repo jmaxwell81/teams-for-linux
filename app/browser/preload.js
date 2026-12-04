@@ -505,6 +505,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false },
       { name: "captionRecorder", path: "./tools/captionRecorder", ipc: true },
       { name: "chatArchiver", path: "./tools/chatArchiver", ipc: true },
+      { name: "chatSaveButton", path: "./tools/chatSaveButton", ipc: true },
       // Last: its getUserMedia tap wraps the others, so it sees the stream Teams really gets.
       { name: "audioRecorder", path: "./tools/audioRecorder", ipc: true }
     ];

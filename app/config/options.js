@@ -1316,6 +1316,7 @@ module.exports = {
           audio: false,
           captureMeetingChat: true,
           weekStart: 1,
+          chatSaveButton: true,
           endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
@@ -1352,6 +1353,11 @@ module.exports = {
             type: "boolean",
             describe:
               "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped.",
+          },
+          "chatSaveButton": {
+            type: "boolean",
+            describe:
+              "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default on; applies at once.",
           },
           "weekStart": {
             type: "number",

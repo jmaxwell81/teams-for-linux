@@ -721,12 +721,14 @@ function initializeRecorder() {
     getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
     setTrayStatus: (text, key = "recorder") => mainAppWindow.getTray()?.setStatusLine(key, text),
     onFinished: (folder) => recorderViewer?.open(folder),
+    openSettings: (section) => teamsIISettings?.show(section),
     onSummary: (folder) => recorderViewer?.reloadIfShowing(folder),
   });
   recorderViewer = new RecorderViewerWindow({
     getSaveDir: () => recorderManager.getSaveDir(),
     summarize: recorderManager.isSummaryEnabled() ? (folder) => recorderManager.summarize(folder) : null,
   });
+  recorderManager.registerChatButtonIpc();
   recorderManager.initialize();
   if (recorderManager.isEnabled()) recorderViewer.registerIpc();
   mainAppWindow.setRecorderManager(recorderManager, recorderViewer);

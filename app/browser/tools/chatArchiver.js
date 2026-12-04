@@ -159,7 +159,7 @@ class ChatArchiver {
 	#sinceMs = null;
 
 	init(config, ipcRenderer, doc = globalThis.document) {
-		if (!config?.recorder?.enabled) return;
+		// Always listens: main only sends commands while recorder.enabled, which can change live.
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
 		ipcRenderer.on("recorder:archive-command", (_event, command) => {

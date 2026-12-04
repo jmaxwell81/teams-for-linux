@@ -1,4 +1,4 @@
-const { globalShortcut, ipcMain, Notification } = require("electron");
+const { globalShortcut, ipcMain, Notification, shell } = require("electron");
 const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
@@ -49,6 +49,7 @@ class RecorderManager {
   #targetStatus = "";
   #callEvents = [];
   #archive = null;
+  #chatButtonIpc = false;
   #lastFolder = null;
 
   /**
@@ -58,6 +59,7 @@ class RecorderManager {
    * @param {() => Electron.WebContents | null} [hooks.getMainWebContents]
    * @param {(text: string) => void} [hooks.setTrayStatus] - tooltip line
    * @param {(folder: string) => void} [hooks.onFinished] - a recording was saved
+   * @param {(section: string) => void} [hooks.openSettings] - opens the settings window on a section
    */
   constructor(config, hooks = {}) {
     this.#config = config?.recorder ?? {};
@@ -71,6 +73,7 @@ class RecorderManager {
         notify: (title, body) => this.#notify(title, body),
         onFinished: (dir) => this.#hooks.onFinished?.(dir),
         onChange: () => this.#hooks.onStateChange?.(this.#state),
+        onState: (state) => this.#pushChatSaveState(state),
       },
     });
     const graceSec = Number(this.#config.endGraceSec);
@@ -109,6 +112,52 @@ class RecorderManager {
     return this.#archive.start(range);
   }
 
+  /** What the in-page Save chat button needs to know: the recorder switch and the button switch. */
+  chatButtonConfig() {
+    return { recorderEnabled: this.isEnabled(), buttonEnabled: this.#config.chatSaveButton !== false };
+  }
+
+  #pushChatSaveState(state) {
+    const target = this.#hooks.getMainWebContents?.();
+    if (target && !target.isDestroyed()) target.send("recorder:chat-save-state", state);
+  }
+
+  #pushChatButtonConfig(target = this.#hooks.getMainWebContents?.()) {
+    if (target && !target.isDestroyed()) target.send("recorder:chat-button-config", this.chatButtonConfig());
+  }
+
+  /**
+   * The in-page Save chat button's channels. Registered even when the recorder is off, because the
+   * button then shows itself disabled. Starting needs recorder.enabled; opening acts only on the
+   * folder this process saved, never on a path from the page.
+   */
+  registerChatButtonIpc() {
+    if (this.#chatButtonIpc) return;
+    this.#chatButtonIpc = true;
+    const fromMain = (event) => event.sender === this.#hooks.getMainWebContents?.();
+    // The button script is ready (or the page reloaded): send the current switches.
+    ipcMain.on("recorder:chat-button-ready", (event) => {
+      if (fromMain(event)) this.#pushChatButtonConfig(event.sender);
+    });
+    // Save the open chat over a range.
+    ipcMain.on("recorder:chat-save", (event, req) => {
+      if (!fromMain(event) || !["today", "week", "all"].includes(req?.range)) return;
+      if (!this.isEnabled() || !this.#archive.start(req.range, { interactive: true })) this.#pushChatSaveState({ phase: "failed", message: this.isEnabled() ? "Could not start (a save is already running?)." : "Recorder is off." });
+    });
+    // Cancel a running save; what was captured is still written.
+    ipcMain.on("recorder:chat-save-cancel", (event) => {
+      if (fromMain(event)) this.#archive.cancel();
+    });
+    // Open the saved transcript, its folder, or the settings window.
+    ipcMain.on("recorder:chat-save-open", (event, req) => {
+      if (!fromMain(event)) return;
+      const dir = this.#archive.getLastDir();
+      if (req?.action === "transcript" && dir) this.#hooks.onFinished?.(dir);
+      else if (req?.action === "folder" && dir) shell.openPath(dir);
+      else if (req?.action === "settings") this.#hooks.openSettings?.("recorder");
+    });
+  }
+
   cancelChatArchive() {
     return this.#archive.cancel();
   }
@@ -133,6 +182,7 @@ class RecorderManager {
    * recording.
    */
   reconfigure() {
+    this.#pushChatButtonConfig();
     if (this.isEnabled()) {
       this.initialize();
     } else if (this.isRecording()) {
