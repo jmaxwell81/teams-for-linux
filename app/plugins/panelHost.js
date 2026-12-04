@@ -197,13 +197,23 @@ class PanelHost {
     this.pushState();
   }
 
-  // Unverified against live Teams: shrink the page by the panel's width so it docks instead of overlaying.
-  async #reserve(px) {
+  // Shrink the Teams page by the panel's width so a pinned panel docks instead of overlaying. Calls queue up
+  // (layout runs on every resize), or two in flight both read the same key and one stylesheet is left behind,
+  // which is the space an unpinned panel never gave back.
+  #reserve(px) {
+    this.#reserving = this.#reserving.then(() => this.#applyReserve(px)).catch(() => {});
+    return this.#reserving;
+  }
+  #reserving = Promise.resolve();
+
+  async #applyReserve(px) {
     const teams = this.#o.getTeams();
     if (!teams || teams.isDestroyed()) return;
+    if (px === 0 && !this.#cssKey) return;
     try {
-      if (this.#cssKey) await teams.removeInsertedCSS(this.#cssKey);
+      const old = this.#cssKey;
       this.#cssKey = px > 0 ? await teams.insertCSS(`html { width: calc(100vw - ${px}px) !important; overflow-x: hidden !important; }`) : null;
+      if (old) await teams.removeInsertedCSS(old);
     } catch (error) {
       console.debug(`[${this.#o.title}] Could not reserve space:`, error.message);
     }

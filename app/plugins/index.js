@@ -115,7 +115,8 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
   // The page asks its panel to hide.
   ipcMain.handle("plugin-panel:hide", (event) => (owner(event.sender)?.hide(), true));
   // The page pins or unpins its panel.
-  ipcMain.handle("plugin-panel:set-pinned", (event, pinned) => (owner(event.sender)?.setPinned(pinned === true), true));
+  ipcMain.handle("plugin-panel:set-pinned", (event, pinned) => (owner(event.sender)?.setPinned(pinned === true), owner(event.sender)?.isPinned() === true));
+  ipcMain.handle("plugin-panel:get-pinned", (event) => owner(event.sender)?.isPinned() === true);
   // The page reports a new width after a drag.
   ipcMain.handle("plugin-panel:set-width", (event, width) => owner(event.sender)?.setWidth(Number(width)) ?? false);
   // The edge handle is ready for its first label.

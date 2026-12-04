@@ -121,6 +121,7 @@ const allowedChannels = new Set([
   // edge handle. Each handler checks that the sender is that plugin's own panel or handle.
   'plugin-panel:hide',
   'plugin-panel:set-pinned',
+  'plugin-panel:get-pinned',
   'plugin-panel:set-width',
   'plugin-handle:ready',
   'plugin-handle:open',

@@ -20,6 +20,24 @@ ipcRenderer.on("plugin-event", (_event, name, data) => {
   }
 });
 
+// Pin and unpin belong to every panel, not to each plugin: a small button is added unless the page brings its own
+// (an element with data-plugin-pin). It goes through the same setPinned the page API uses.
+window.addEventListener("DOMContentLoaded", async () => {
+  if (document.querySelector("[data-plugin-pin]")) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "\u{1F4CC}";
+  Object.assign(b.style, { position: "fixed", top: "6px", right: "6px", zIndex: "2147483647", width: "26px", height: "26px", border: "1px solid #8886", borderRadius: "4px", background: "#2b2b2bcc", color: "#fff", cursor: "pointer", padding: "0", font: "14px system-ui" });
+  const show = (pinned) => {
+    b.setAttribute("aria-pressed", String(pinned));
+    b.title = pinned ? "Unpin the panel (gives the space back)" : "Pin the panel (docks beside Teams)";
+    b.style.opacity = pinned ? "1" : "0.6";
+  };
+  show(await ipcRenderer.invoke("plugin-panel:get-pinned").catch(() => false));
+  b.addEventListener("click", async () => show(await ipcRenderer.invoke("plugin-panel:set-pinned", b.getAttribute("aria-pressed") !== "true")));
+  document.body.append(b);
+});
+
 contextBridge.exposeInMainWorld("plugin", {
   id,
   invoke: (name, payload) => {
