@@ -121,9 +121,11 @@ const allowedChannels = new Set([
   // call start/end; main answers with `recorder:command` (send direction, not
   // gated; listed so the allowlist stays authoritative).
   'recorder:register',
-  'recorder:caption',
+  'recorder:captions',
+  'recorder:chat',
+  'recorder:target-status',
+  'recorder:call-signal',
   'recorder:meta',
-  'recorder:meeting-state',
   'recorder:audio-chunk',
   'recorder:asr-chunk',
   'recorder:command',

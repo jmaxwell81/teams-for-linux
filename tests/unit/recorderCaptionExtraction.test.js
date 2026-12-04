@@ -96,10 +96,11 @@ describe('captionRecorder tool end to end', () => {
 		on: (channel, fn) => { if (channel === 'recorder:command') handler = fn; },
 		send: (channel, payload) => sent.push([channel, payload]),
 	};
+	const rowsSent = () => sent.filter(([c]) => c === 'recorder:captions').flatMap(([, p]) => p.rows);
 
 	before(() => {
 		globalThis.MutationObserver = class { observe() {} disconnect() {} };
-		tool.init({ recorder: { enabled: true } }, ipc, clientDoc);
+		tool.init({ recorder: { enabled: true } }, ipc, clientDoc, {});
 	});
 	after(() => {
 		tool.dispose();
@@ -110,11 +111,13 @@ describe('captionRecorder tool end to end', () => {
 		assert.deepStrictEqual(sent[0], ['recorder:register', undefined]);
 	});
 
-	it('emits one add event per caption row once recording starts, with elapsed times', () => {
-		handler({}, { action: 'start', startTime: Date.now() - 5000, transcript: [], resume: false });
-		const captions = sent.filter(([c]) => c === 'recorder:caption').map(([, p]) => p);
-		assert.ok(captions.length >= 15 && captions.length <= 20, `got ${captions.length}`);
-		assert.ok(captions.every((p) => p.op === 'add' && p.entry.elapsed && p.entry.author));
+	it('sends the caption rows once recording starts, and only what changed afterwards', () => {
+		handler({}, { action: 'start', resume: false });
+		const first = rowsSent();
+		assert.ok(first.length >= 15 && first.length <= 20, `got ${first.length}`);
+		assert.ok(first.every((r) => r.author && r.text));
+		tool.extract();
+		assert.strictEqual(rowsSent().length, first.length, 'unchanged rows are not resent');
 		handler({}, { action: 'stop' });
 	});
 });

@@ -67,6 +67,7 @@ class ApplicationTray {
 
   /** Add (or, with an empty text, remove) an extra tooltip line owned by `key`. */
   setStatusLine(key, text) {
+    if ((this.#statusLines.get(key) ?? "") === (text || "")) return;
     if (text) this.#statusLines.set(key, text);
     else this.#statusLines.delete(key);
     this.#applyTooltip(this.#baseTooltip);

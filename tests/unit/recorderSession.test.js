@@ -22,7 +22,7 @@ describe('buildMarkdown', () => {
 		const md = buildMarkdown({ transcript, title: 'Weekly | Sync', duration: 125000, recordedAt: 0 });
 		assert.match(md, /^# Teams Meeting Transcript/);
 		assert.match(md, /\*\*\[00:05\]\*\* \*\*Ann:\*\* Hello/);
-		assert.match(md, /\*\*\[00:09\]\*\* 💬 \*\*Bob:\*\* See link/);
+		assert.match(md, /\*\*\[00:09\]\*\* \[chat\] \*\*Bob:\*\* See link/);
 		assert.match(md, /\| \*\*Duration\*\* \| 02:05 \|/);
 		assert.match(md, /\| \*\*Participants\*\* \| Ann, Bob \|/);
 		assert.match(md, /Weekly \\\| Sync/);

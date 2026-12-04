@@ -1168,6 +1168,8 @@ module.exports = {
           screenshotIntervalSec: 5,
           autoStartOnMeeting: false,
           audio: false,
+          captureMeetingChat: true,
+          endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
         },
@@ -1198,6 +1200,16 @@ module.exports = {
             type: "boolean",
             describe:
               "Start recording automatically when a call is detected, and stop and open the viewer when it ends.",
+          },
+          "captureMeetingChat": {
+            type: "boolean",
+            describe:
+              "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped.",
+          },
+          "endGraceSec": {
+            type: "number",
+            describe:
+              "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording.",
           },
           "audio": {
             type: "boolean",

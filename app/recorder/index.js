@@ -4,12 +4,16 @@ const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
 const { summarizeFolder } = require("./summarizer");
+const CaptionMerger = require("./captionMerger");
+const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
+const { msToTimestamp } = require("./format");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
 // The renderer reads the captions one last time when told to stop; give that
 // event a moment to arrive before the transcript is finalised.
 const STOP_GRACE_MS = 400;
+const CHAT_BACKSCROLL_CUTOFF_MS = 60000; // chat older than this before the recording began belongs to an earlier meeting
 const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 const ASR_CHUNK_SEC = 30;
 const ASR_DRAIN_TIMEOUT_MS = 60000;
@@ -36,6 +40,12 @@ class RecorderManager {
   #screenshots = null;
   #stopping = false;
   #asrQueue = null;
+  #merger = new CaptionMerger();
+  #chatIndex = new Map(); // chat message id -> index in the session transcript
+  #tracker = null;
+  #callTimer = null;
+  #targetStatus = "";
+  #callEvents = [];
   #lastFolder = null;
 
   /**
@@ -49,6 +59,11 @@ class RecorderManager {
   constructor(config, hooks = {}) {
     this.#config = config?.recorder ?? {};
     this.#hooks = hooks;
+    const graceSec = Number(this.#config.endGraceSec);
+    this.#tracker = new CallTracker({
+      graceMs: Number.isFinite(graceSec) && graceSec >= 0 ? graceSec * 1000 : DEFAULT_GRACE_MS,
+      onEvent: (event) => this.#onCallEvent(event),
+    });
   }
 
   isEnabled() {
@@ -85,6 +100,12 @@ class RecorderManager {
       return;
     }
     this.#registerIpc();
+    // The grace period runs on this clock; signals alone would never tick it over.
+    this.#callTimer = setInterval(() => {
+      this.#tracker.tick();
+      this.#refreshCallStatus();
+    }, 1000);
+    this.#callTimer.unref?.();
     const shortcut = this.#config.shortcut;
     if (shortcut) {
       const registered = globalShortcut.register(shortcut, () => this.toggle());
@@ -100,20 +121,55 @@ class RecorderManager {
   // can send on these channels. They only ever append to the recording the user
   // started, and every field is bounded and re-validated by RecorderSession.
   #registerIpc() {
-    // A renderer's captionRecorder tool is ready; if a recording is already
-    // running (page reload) hand it the transcript so far and let it resume.
+    // A renderer's captionRecorder tool is ready (the main window, a pop-out
+    // meeting window, a page that just navigated). If a recording is running it
+    // joins in; the merge state is in main, so nothing is duplicated.
     ipcMain.on("recorder:register", (event) => {
       this.#trackSender(event.sender);
       if (this.isRecording()) this.#sendStart(event.sender, true);
     });
 
-    // A caption/chat row was added or updated in the renderer's transcript.
-    ipcMain.on("recorder:caption", (event, payload) => {
-      if (!this.isRecording() || !this.#session) return;
-      if (this.#session.apply(payload)) {
-        this.#activeSender = event.sender;
-        this.#scheduleCheckpoint();
+    // Caption rows seen by one webContents. Merged here, so rows seen by two
+    // windows at once collapse into one line.
+    ipcMain.on("recorder:captions", (event, payload) => {
+      if (!this.isRecording() || !this.#session || !Array.isArray(payload?.rows)) return;
+      this.#activeSender = event.sender;
+      const rows = payload.rows.slice(0, 200).filter((r) => typeof r?.author === "string" && typeof r?.text === "string");
+      if (payload.seed === true) {
+        this.#merger.seed(rows);
+        return;
       }
+      const elapsed = Date.now() - this.#session.startTime;
+      for (const { author, text } of rows) {
+        const change = this.#merger.ingest(author.slice(0, 200), text.slice(0, 20000), elapsed);
+        if (change && this.#session.apply(change)) this.#scheduleCheckpoint();
+      }
+    });
+
+    // Messages from the meeting's own chat pane (recorder.captureMeetingChat).
+    ipcMain.on("recorder:chat", (event, payload) => {
+      if (!this.isRecording() || !this.#session || this.#config.captureMeetingChat === false) return;
+      this.#activeSender = event.sender;
+      for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) this.#ingestChat(m, payload.threadId);
+    });
+
+    // Whether the chat reader is bound to the call's chat pane or waiting for it.
+    ipcMain.on("recorder:target-status", (_event, status) => {
+      this.#targetStatus = status?.status === "waiting" ? "Meeting chat: waiting for the call's chat pane" : "";
+      this.#refreshCallStatus();
+    });
+
+    // One window's view of the call (a live connection, the in-call marker).
+    ipcMain.on("recorder:call-signal", (event, signal) => {
+      const sender = event.sender;
+      this.#trackSender(sender);
+      this.#tracker.report(sender.id, {
+        kind: this.#hooks.getMainWebContents?.() === sender ? "main" : "window",
+        inCall: signal?.inCall === true,
+        connected: Math.max(0, Math.min(50, Number(signal?.connected) || 0)),
+        closed: signal?.closed === true,
+      });
+      this.#refreshCallStatus();
     });
 
     // Meeting title and the stage rectangle used to crop screenshots.
@@ -147,17 +203,68 @@ class RecorderManager {
       const t0 = this.#session.startTime;
       this.#asrQueue.push(data, Number(payload.startedAt) - t0, Number(payload.endedAt) - t0);
     });
+  }
 
-    // The renderer saw a call start or end (debounced); drives autoStartOnMeeting.
-    ipcMain.on("recorder:meeting-state", (event, state) => {
-      this.#trackSender(event.sender);
-      if (state?.inMeeting === true && this.#config.autoStartOnMeeting === true && !this.isRecording()) {
-        this.#activeSender = event.sender;
-        this.start({ auto: true });
-      } else if (state?.inMeeting === false && this.isRecording()) {
-        this.stop();
-      }
-    });
+  // Chat rows are deduped by message id; an edited or deleted message updates its row.
+  #ingestChat(m, threadId) {
+    if (typeof m?.id !== "string" || typeof m.author !== "string") return;
+    const ts = Number(m.ts);
+    const start = this.#session.startTime;
+    const elapsed = Number.isFinite(ts) && ts > 0 ? ts - start : Date.now() - start;
+    if (elapsed < -CHAT_BACKSCROLL_CUTOFF_MS) return; // backscroll from before this recording
+    const clamped = Math.max(0, elapsed);
+    const entry = {
+      elapsed: msToTimestamp(clamped),
+      timestamp: clamped,
+      author: m.author.slice(0, 200),
+      text: String(m.text ?? "").slice(0, 20000),
+      source: "chat",
+      id: m.id.slice(0, 100),
+      threadId: String(m.threadId || threadId || "").slice(0, 200),
+      edited: m.edited === true,
+      deleted: m.deleted === true,
+      attachments: Array.isArray(m.attachments) ? m.attachments.map((a) => String(a).slice(0, 300)) : [],
+      images: Array.isArray(m.images) ? m.images : undefined,
+    };
+    const known = this.#chatIndex.get(entry.id);
+    if (known !== undefined) {
+      // Same message again: record the edit or deletion in place, never a second line.
+      const kept = this.#session.transcript[known];
+      entry.timestamp = kept.timestamp;
+      entry.elapsed = kept.elapsed;
+      entry.edited = entry.edited || m.revision === true;
+      if (entry.deleted && !entry.text) entry.text = kept.text;
+      if (this.#session.apply({ op: "update", index: known, entry })) this.#scheduleCheckpoint();
+      return;
+    }
+    const change = this.#merger.addChat(entry);
+    if (this.#session.apply(change)) {
+      this.#chatIndex.set(entry.id, change.index);
+      this.#scheduleCheckpoint();
+    }
+  }
+
+  // Tray line: the call state, and the chat binding when it is waiting.
+  #refreshCallStatus() {
+    const call = this.#tracker.describe();
+    const line = [describeCall(call), this.isRecording() ? this.#targetStatus : ""].filter(Boolean).join("\n");
+    this.#hooks.setTrayStatus?.(this.isRecording() ? this.#recordingLine() : "", "recorder");
+    this.#hooks.setTrayStatus?.(line, "call");
+    this.#session?.setCall({ ...call, events: this.#callEvents });
+  }
+
+  #recordingLine() {
+    return this.#config.audio === true ? "Recording meeting and audio" : "Recording meeting";
+  }
+
+  // The call, not a window, starts and ends a recording.
+  #onCallEvent(event) {
+    this.#callEvents.push({ at: new Date().toISOString(), event });
+    if (event === "started" && this.#config.autoStartOnMeeting === true && !this.isRecording()) {
+      this.start({ auto: true });
+    } else if (event === "ended" && this.isRecording()) {
+      this.stop();
+    }
   }
 
   #validRect(r) {
@@ -168,10 +275,15 @@ class RecorderManager {
   #trackSender(sender) {
     if (this.#senders.has(sender)) return;
     this.#senders.add(sender);
-    sender.once("destroyed", () => {
+    const gone = () => {
       this.#senders.delete(sender);
       if (this.#activeSender === sender) this.#activeSender = null;
-    });
+      this.#tracker.senderGone(sender.id);
+      this.#refreshCallStatus();
+    };
+    sender.once("destroyed", gone);
+    // A crashed renderer never emits "destroyed" until its window closes.
+    sender.once("render-process-gone", gone);
   }
 
   #sendStart(sender, resume) {
@@ -179,7 +291,6 @@ class RecorderManager {
     sender.send("recorder:command", {
       action: "start",
       startTime: this.#session.startTime,
-      transcript: this.#session.transcript,
       resume,
       audio: this.#config.audio === true,
       asrChunkSec: this.#asrChunkSec(),
@@ -217,6 +328,9 @@ class RecorderManager {
       },
     });
     this.#stageRect = null;
+    this.#merger = new CaptionMerger();
+    this.#chatIndex.clear();
+    this.#callEvents = [];
     this.#asrQueue = this.#createAsrQueue();
     this.#setState("recording");
     for (const sender of this.#senders) this.#sendStart(sender, false);
@@ -344,7 +458,7 @@ class RecorderManager {
     this.#state = state;
     console.info(`[Recorder] State: ${state}`);
     try {
-      this.#hooks.setTrayStatus?.(state === "recording" ? (this.#config.audio === true ? "Recording meeting and audio" : "Recording meeting") : "");
+      this.#hooks.setTrayStatus?.(state === "recording" ? this.#recordingLine() : "", "recorder");
       this.#hooks.onStateChange?.(state);
     } catch (error) {
       console.error("[Recorder] State change handler failed:", error.message);

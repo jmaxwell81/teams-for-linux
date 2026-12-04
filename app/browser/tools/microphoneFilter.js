@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * Microphone Filter Browser Tool (media.microphone.noiseSuppression)
  *

@@ -1349,6 +1349,8 @@
         "screenshotIntervalSec": 5,
         "autoStartOnMeeting": false,
         "audio": false,
+        "captureMeetingChat": true,
+        "endGraceSec": 20,
         "transcribe": {
           "endpoint": "",
           "model": "whisper-1"
@@ -1392,6 +1394,18 @@
           "type": "boolean",
           "default": false,
           "description": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
+        },
+        {
+          "path": "captureMeetingChat",
+          "type": "boolean",
+          "default": true,
+          "description": "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped."
+        },
+        {
+          "path": "endGraceSec",
+          "type": "number",
+          "default": 20,
+          "description": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
         },
         {
           "path": "audio",

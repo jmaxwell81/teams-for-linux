@@ -5,20 +5,19 @@
  *
  * Ported from the Teams Meeting Documenter Chrome extension's content.js.
  * While the main process is recording, this tool reads Teams' Live Captions
- * (and the meeting chat) out of the DOM, folds the progressive re-emits into
- * one row per utterance (app/recorder/captionMerger.js) and sends add/update
- * events to the main process over IPC. The main process owns the transcript on
- * disk; this tool keeps only the working copy it needs to merge.
+ * (and the meeting chat) out of the DOM and sends the rows it sees to the main
+ * process, which folds the progressive re-emits into one row per utterance
+ * (app/recorder/captionMerger.js). The merge state lives in main, not here, so
+ * several webContents can feed one transcript (the main window, a pop-out
+ * meeting window) and re-attaching after a navigation never duplicates lines.
  *
- * It also watches for a call starting or ending so recorder.autoStartOnMeeting
- * works. Teams' markup changes without notice, so every selector list has
- * fallbacks and every DOM read is wrapped.
+ * It also reports a call signal (a live RTCPeerConnection, or the in-call DOM
+ * marker) so the main process can follow the CALL across windows; see
+ * app/recorder/callState.js. Teams' markup changes without notice, so every
+ * selector list has fallbacks and every DOM read is wrapped.
  *
  * PII: caption text, author names and the meeting title are never logged.
  */
-
-const CaptionMerger = require("../../recorder/captionMerger");
-const { msToTimestamp } = require("../../recorder/format");
 
 const ROOT_SELECTORS = [
 	'[data-tid="closed-caption-v2-virtual-list-content"]',
@@ -72,7 +71,10 @@ const CHAT_MSG_SEL = '[data-tid="chat-pane-message"], [id^="message-body-"]';
 
 const WATCHDOG_MS = 2000;
 const CHAT_SCAN_MS = 2500;
-const MEETING_WATCH_MS = 3000;
+const SIGNAL_MS = 3000;
+const SIGNAL_HEARTBEAT_MS = 9000;
+// A connection in one of these states has ended (or is ending): evidence the call is over.
+const CLOSED_STATES = new Set(["closed", "failed", "disconnected"]);
 
 function queryAll(root, selector) {
 	try {
@@ -149,10 +151,10 @@ function detectMeetingName(doc) {
 	return title && !/^microsoft teams$/i.test(title) ? title : "";
 }
 
-/** [{ author, text }] for every caption row currently in the DOM. */
-function readCaptionRows(doc) {
+/** [{ author, text }] for every caption row inside `root` (default: the whole document). */
+function readCaptionRows(root) {
 	const rows = [];
-	for (const el of queryAll(doc, TEXT_SEL)) {
+	for (const el of queryAll(root, TEXT_SEL)) {
 		const body = el.closest(CAPTION_BODY_SEL);
 		const author = body?.querySelector(AUTHOR_SEL)?.textContent?.trim() || "Unknown";
 		const text = el.textContent.trim();
@@ -188,19 +190,115 @@ function chatAuthorOf(scope) {
 	return chip?.getAttribute("aria-label")?.trim() || "";
 }
 
+const THREAD_ID_RE = /19:[\w.-]+@(?:thread\.(?:v2|tacv2|skype)|unq\.gbl\.spaces)/;
+const EDITED_SEL = '[data-tid="message-edited"], [data-tid*="edited" i], [aria-label="Edited"]';
+const DELETED_SEL = '[data-tid*="deleted" i], [data-tid="message-deleted"]';
+const ATTACHMENT_SEL = '[data-tid*="attachment" i], [data-tid*="file-card" i], [data-tid*="file-name" i]';
+// The call surface holds the stage; a mini call bar over another chat does not.
+const STAGE_MARKERS = [...STAGE_SELECTORS, '[data-tid="modern-stage-wrapper"]'];
+const CALL_SURFACE_MAX_DEPTH = 6;
+
 /**
- * Extract { id, author, text, ts, images } from a chat message body, or null
- * for system messages ("X joined") and empty ones. Teams renders each message
- * body as id="message-body-<mid>" data-mid="<mid>" where <mid> is the send time
- * in epoch ms; system messages carry data-tid="control-message-renderer".
+ * The Teams conversation id (19:...@thread.v2 etc.) an element belongs to,
+ * from its own or an ancestor's attributes, else from the page URL. Where
+ * Teams puts it is UNVERIFIED against a live client; every caller treats
+ * "unknown" as "do not trust", never as "match".
  */
-function parseChatMessage(bodyEl) {
+function findThreadId(el, doc) {
+	for (let n = el, depth = 0; n && depth < 30; n = n.parentElement, depth++) {
+		for (const value of Object.values(n.attrs ?? attributeMap(n))) {
+			const m = THREAD_ID_RE.exec(String(value));
+			if (m) return m[0];
+		}
+	}
+	const url = doc?.location?.href ?? doc?.defaultView?.location?.href ?? "";
+	const m = THREAD_ID_RE.exec(decodeURIComponent(String(url)));
+	return m ? m[0] : "";
+}
+
+function attributeMap(el) {
+	const out = {};
+	for (const a of el.attributes ?? []) out[a.name] = a.value;
+	return out;
+}
+
+/**
+ * The call surface of `el`: its nearest ancestor (a few levels up) that also
+ * holds a visible call stage, or null. A chat opened over a call, with the call
+ * shrunk to a bar, has none.
+ */
+function callSurfaceOf(el) {
+	let n = el;
+	for (let depth = 0; n && depth <= CALL_SURFACE_MAX_DEPTH; depth++, n = n.parentElement) {
+		for (const sel of STAGE_MARKERS) {
+			const stage = queryOne(n, sel);
+			if (stage && isElementVisible(stage)) return n;
+		}
+	}
+	return null;
+}
+
+function inCallSurface(el) {
+	return callSurfaceOf(el) !== null;
+}
+
+function depthOf(el) {
+	let d = 0;
+	for (let n = el; n?.parentElement; n = n.parentElement) d++;
+	return d;
+}
+
+/**
+ * Message bodies of the meeting chat only. They must sit inside the call
+ * surface; when several surfaces qualify (a wide ancestor also holds a second
+ * chat) the innermost one wins; and once the call's thread id is known only
+ * that thread counts.
+ */
+function meetingChatBodies(doc, targetThreadId = "") {
+	const candidates = queryAll(doc, CHAT_MSG_SEL)
+		.map((body) => ({ body, surface: callSurfaceOf(body), id: findThreadId(body, doc) }))
+		.filter((x) => x.surface);
+	const deepest = Math.max(-1, ...candidates.map((x) => depthOf(x.surface)));
+	const inSurface = candidates.filter((x) => depthOf(x.surface) === deepest);
+	if (!targetThreadId) {
+		// Not bound yet: if panes of different conversations share the surface we
+		// cannot tell which is the call's, so bind to none of them.
+		const ids = new Set(inSurface.map((x) => x.id).filter(Boolean));
+		return ids.size > 1 ? [] : inSurface.map((x) => x.body);
+	}
+	return inSurface.filter((x) => !x.id || x.id === targetThreadId).map((x) => x.body);
+}
+
+function linksIn(scope) {
+	const out = [];
+	for (const a of queryAll(scope, "a[href]")) {
+		const href = a.getAttribute("href") || "";
+		if (/^https?:/i.test(href) && !(scope.textContent || "").includes(href)) out.push(href);
+	}
+	return out;
+}
+
+/**
+ * Extract { id, author, text, ts, images, links, attachments, edited, deleted,
+ * threadId } from a chat message body, or null for system messages ("X
+ * joined") and empty ones. Teams renders each message body as
+ * id="message-body-<mid>" data-mid="<mid>" where <mid> is the send time in
+ * epoch ms; system messages carry data-tid="control-message-renderer".
+ */
+function parseChatMessage(bodyEl, doc) {
 	if (!bodyEl) return null;
 	if (bodyEl.getAttribute("data-tid") === "control-message-renderer") return null;
 	if (queryOne(bodyEl, '[data-tid="control-message-renderer"]')) return null;
 	const id = bodyEl.getAttribute("data-mid") || (bodyEl.id || "").replace(/^message-body-/, "");
 	const contentEl = queryOne(bodyEl, '[id^="content-"]') || queryOne(bodyEl, "[data-message-content]");
-	const text = contentEl ? (contentEl.getAttribute("aria-label") || contentEl.textContent || "").trim() : "";
+	let text = contentEl ? (contentEl.getAttribute("aria-label") || contentEl.textContent || "").trim() : "";
+	const deleted = Boolean(queryOne(bodyEl, DELETED_SEL));
+	const links = contentEl ? linksIn(contentEl) : [];
+	if (links.length > 0) text = `${text} ${links.map((l) => `<${l}>`).join(" ")}`.trim();
+	const attachments = queryAll(bodyEl, ATTACHMENT_SEL)
+		.map((a) => (a.textContent || "").trim())
+		.filter(Boolean)
+		.slice(0, 20);
 	const images = chatImages(contentEl || bodyEl);
 
 	const msg =
@@ -221,8 +319,12 @@ function parseChatMessage(bodyEl) {
 		if (!Number.isNaN(d.getTime())) ts = d.getTime();
 	}
 	if (ts == null && /^\d{13}$/.test(id)) ts = Number.parseInt(id, 10);
-	if (!id || (!text && images.length === 0)) return null;
-	return { id, author, text, ts, images };
+	if (!id || (!text && images.length === 0 && attachments.length === 0 && !deleted)) return null;
+	return {
+		id, author, text, ts, images, attachments, deleted,
+		edited: Boolean(queryOne(bodyEl, EDITED_SEL)),
+		threadId: findThreadId(bodyEl, doc),
+	};
 }
 
 /** On-screen rect (CSS px) of the main stage, or null when not confidently found. */
@@ -255,11 +357,13 @@ function findStageRect(doc) {
 class CaptionRecorder {
 	#ipc = null;
 	#doc = null;
-	#merger = new CaptionMerger();
 	#active = false;
-	#startTime = 0;
 	#hasRecordedBefore = false;
-	#seenChatIds = new Set();
+	#sentRows = new Set(); // author|text of every row sent, so only changes cross IPC
+	#chatState = new Map(); // message id -> fingerprint, to spot edits and deletions
+	#meetingThreadId = "";
+	#captureChat = true;
+	#lastTargetStatus = "";
 	#meetingName = "";
 	#lastStageKey = "";
 	#observer = null;
@@ -268,32 +372,77 @@ class CaptionRecorder {
 	#activeSince = 0;
 	#watchdogTimer = null;
 	#chatTimer = null;
-	#meetingTimer = null;
-	// Meeting watcher state (debounced so a transient DOM swap is not a meeting edge).
-	#meetingActive = false;
-	#presentChecks = 0;
-	#absentChecks = 0;
+	#signalTimer = null;
+	#peers = new Set();
+	#closedSeen = false;
+	#lastSignalKey = "";
+	#lastSignalAt = 0;
 
-	init(config, ipcRenderer, doc = globalThis.document) {
+	init(config, ipcRenderer, doc = globalThis.document, env = globalThis) {
 		if (!config?.recorder?.enabled) {
 			console.debug("[CaptionRecorder] Disabled");
 			return;
 		}
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
+		this.#captureChat = config.recorder.captureMeetingChat !== false;
+		this.#patchPeerConnection(env);
 		ipcRenderer.on("recorder:command", (_event, command) => this.#onCommand(command));
-		// Tell main this renderer exists; if a recording is already running (page
-		// reload) main answers with a resume command carrying the transcript so far.
+		// Tell main this renderer exists. If a recording is running (a pop-out
+		// window opened, or the page navigated) main answers with a start command.
 		ipcRenderer.send("recorder:register");
-		this.#meetingTimer = setInterval(() => this.#meetingWatchTick(), MEETING_WATCH_MS);
+		this.#signalTimer = setInterval(() => this.reportSignal(), SIGNAL_MS);
 		console.info("[CaptionRecorder] Ready");
+	}
+
+	// Track this page's peer connections: a connected one is the strongest sign
+	// a call is live in this window, a closed one is evidence it ended.
+	#patchPeerConnection(env) {
+		const Orig = env.RTCPeerConnection;
+		if (!Orig) return;
+		const peers = this.#peers;
+		const onState = (pc) => {
+			if (CLOSED_STATES.has(pc.connectionState)) {
+				this.#closedSeen = true;
+				if (pc.connectionState !== "disconnected") peers.delete(pc);
+				this.reportSignal();
+			}
+		};
+		function PatchedRTC(...args) {
+			const pc = new Orig(...args);
+			peers.add(pc);
+			pc.addEventListener("connectionstatechange", () => onState(pc));
+			return pc;
+		}
+		PatchedRTC.prototype = Orig.prototype;
+		Object.setPrototypeOf(PatchedRTC, Orig);
+		env.RTCPeerConnection = PatchedRTC;
+	}
+
+	/**
+	 * Report whether a call is live in THIS window. Sent on change and as a
+	 * heartbeat; main turns the reports of every window into one call state.
+	 * Exposed for tests.
+	 */
+	reportSignal(now = Date.now()) {
+		if (!this.#ipc) return;
+		let connected = 0;
+		for (const pc of this.#peers) if (pc.connectionState === "connected") connected++;
+		const inCall = anyVisible(this.#doc, MEETING_SELECTORS) && anyVisible(this.#doc, ROSTER_SELECTORS);
+		const closed = this.#closedSeen;
+		this.#closedSeen = false;
+		const key = `${inCall}|${connected}|${closed}`;
+		if (key === this.#lastSignalKey && now - this.#lastSignalAt < SIGNAL_HEARTBEAT_MS) return;
+		this.#lastSignalKey = key;
+		this.#lastSignalAt = now;
+		this.#ipc.send("recorder:call-signal", { inCall, connected, closed });
 	}
 
 	/** Stop all timers and observers (used by tests). */
 	dispose() {
 		this.#teardown();
-		clearInterval(this.#meetingTimer);
-		this.#meetingTimer = null;
+		clearInterval(this.#signalTimer);
+		this.#signalTimer = null;
 	}
 
 	#onCommand(command) {
@@ -301,13 +450,14 @@ class CaptionRecorder {
 		else if (command?.action === "stop") this.#end();
 	}
 
-	#begin({ startTime, transcript, resume }) {
+	#begin({ resume }) {
 		if (this.#active) this.#teardown();
 		this.#active = true;
 		this.#activeSince = Date.now();
-		this.#startTime = Number(startTime) || Date.now();
-		this.#merger.restore(transcript);
-		this.#seenChatIds.clear();
+		this.#sentRows.clear();
+		this.#chatState.clear();
+		this.#meetingThreadId = "";
+		this.#lastTargetStatus = "";
 		this.#warnedNoCaptions = false;
 
 		// A second recording on this page must not scrape the previous meeting's
@@ -344,9 +494,10 @@ class CaptionRecorder {
 		const root = findFirst(this.#doc, ROOT_SELECTORS);
 		if (!root) return; // the watchdog retries until Live Captions appear
 		if (seedExisting) {
-			this.#merger.seed(readCaptionRows(this.#doc));
-			// The seeded rows are marked seen; later growth of those rows is still
-			// folded in by ingest, which only skips text identical to the seed.
+			// Main marks these as already seen, so the previous meeting's leftovers are not captured.
+			const rows = readCaptionRows(root);
+			for (const r of rows) this.#sentRows.add(`${r.author}\u0000${r.text}`);
+			this.#ipc.send("recorder:captions", { seed: true, rows });
 		} else {
 			this.extract();
 		}
@@ -371,39 +522,55 @@ class CaptionRecorder {
 		this.#reportMeta();
 	}
 
-	#send(event) {
-		if (event) this.#ipc.send("recorder:caption", event);
+	/** Read the caption rows and send the ones that changed. Exposed for tests. */
+	extract() {
+		if (!this.#active) return;
+		const rows = [];
+		// Only the captions container: never a chat pane, whatever else is on screen.
+		const root = findFirst(this.#doc, ROOT_SELECTORS);
+		if (!root) return;
+		for (const row of readCaptionRows(root)) {
+			const key = `${row.author}\u0000${row.text}`;
+			if (this.#sentRows.has(key)) continue; // unchanged since last send
+			if (this.#sentRows.size > 10000) this.#sentRows.clear();
+			this.#sentRows.add(key);
+			rows.push(row);
+		}
+		if (rows.length > 0) this.#ipc.send("recorder:captions", { rows });
 	}
 
-	/** Read the caption rows and send whatever changed. Exposed for tests. */
-	extract(now = Date.now()) {
-		if (!this.#active) return;
-		const elapsed = now - this.#startTime;
-		for (const { author, text } of readCaptionRows(this.#doc)) {
-			this.#send(this.#merger.ingest(author, text, elapsed));
+	/**
+	 * Meeting chat. Bound to the CALL, not to whichever chat is on screen: only
+	 * message bodies inside the call surface count, and once the call's thread id
+	 * is known only that thread. Opening another chat mid-call changes nothing.
+	 * Exposed for tests.
+	 */
+	scanChat() {
+		if (!this.#active || !this.#captureChat) return;
+		const bodies = meetingChatBodies(this.#doc, this.#meetingThreadId);
+		if (bodies.length === 0) {
+			this.#reportTarget(this.#meetingThreadId ? "waiting" : "no-chat-pane");
+			return;
 		}
+		const messages = [];
+		for (const bodyEl of bodies) {
+			const m = parseChatMessage(bodyEl, this.#doc);
+			if (!m) continue;
+			if (!this.#meetingThreadId && m.threadId) this.#meetingThreadId = m.threadId;
+			const known = this.#chatState.get(m.id);
+			const fingerprint = `${m.text}|${m.edited}|${m.deleted}`;
+			if (known === fingerprint) continue;
+			this.#chatState.set(m.id, fingerprint);
+			messages.push({ ...m, revision: known !== undefined });
+		}
+		this.#reportTarget("capturing");
+		if (messages.length > 0) this.#ipc.send("recorder:chat", { messages, threadId: this.#meetingThreadId });
 	}
 
-	scanChat(now = Date.now()) {
-		if (!this.#active) return;
-		for (const bodyEl of queryAll(this.#doc, CHAT_MSG_SEL)) {
-			// Cheap id check before the costlier parse, so a long chat is not re-parsed every tick.
-			const quickId = bodyEl.getAttribute("data-mid") || (bodyEl.id || "").replace(/^message-body-/, "");
-			if (quickId && this.#seenChatIds.has(quickId)) continue;
-			const m = parseChatMessage(bodyEl);
-			if (!m) {
-				if (quickId) this.#seenChatIds.add(quickId); // system message: do not re-evaluate
-				continue;
-			}
-			if (this.#seenChatIds.has(m.id)) continue;
-			this.#seenChatIds.add(m.id);
-			const elapsed = m.ts == null ? now - this.#startTime : m.ts - this.#startTime;
-			if (m.ts != null && elapsed < -60000) continue; // history from before this recording
-			const clamped = Math.max(0, elapsed);
-			const entry = { elapsed: msToTimestamp(clamped), timestamp: clamped, author: m.author, text: m.text, source: "chat" };
-			if (m.images.length > 0) entry.images = m.images;
-			this.#send(this.#merger.addChat(entry));
-		}
+	#reportTarget(status) {
+		if (status === this.#lastTargetStatus) return;
+		this.#lastTargetStatus = status;
+		this.#ipc.send("recorder:target-status", { status, threadId: this.#meetingThreadId });
 	}
 
 	#reportMeta() {
@@ -423,33 +590,6 @@ class CaptionRecorder {
 		}
 		if (Object.keys(meta).length > 0) this.#ipc.send("recorder:meta", meta);
 	}
-
-	#meetingWatchTick() {
-		const inMeeting = anyVisible(this.#doc, MEETING_SELECTORS);
-		if (inMeeting) {
-			this.#absentChecks = 0;
-			if (!this.#meetingActive) {
-				// Confirm with a second signal for 2 consecutive ticks before reporting.
-				if (anyVisible(this.#doc, ROSTER_SELECTORS)) {
-					if (++this.#presentChecks >= 2) {
-						this.#meetingActive = true;
-						this.#presentChecks = 0;
-						this.#ipc.send("recorder:meeting-state", { inMeeting: true });
-					}
-				} else {
-					this.#presentChecks = 0;
-				}
-			}
-		} else if (this.#meetingActive) {
-			this.#presentChecks = 0;
-			if (++this.#absentChecks >= 2) {
-				this.#meetingActive = false;
-				this.#absentChecks = 0;
-				this.#meetingName = "";
-				this.#ipc.send("recorder:meeting-state", { inMeeting: false });
-			}
-		}
-	}
 }
 
 const instance = new CaptionRecorder();
@@ -458,6 +598,9 @@ module.exports = instance;
 module.exports.helpers = {
 	readCaptionRows,
 	parseChatMessage,
+	findThreadId,
+	inCallSurface,
+	meetingChatBodies,
 	detectMeetingName,
 	normalizeMeetingName,
 	findFirst,

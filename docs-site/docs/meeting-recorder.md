@@ -36,6 +36,8 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshots` | `boolean` | `false` | Save a screenshot every `screenshotIntervalSec` seconds |
 | `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1) |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
+| `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
+| `recorder.endGraceSec` | `number` | `20` | Seconds with no live call anywhere before the recording stops by itself |
 | `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
 | `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
 | `recorder.transcribe.model` | `string` | `"whisper-1"` | Model name sent to that server |
@@ -80,6 +82,24 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
+
+## Following the call, not a window
+
+A recording follows the **call**. When you click a notification during a call, Teams can move the call into a small separate window or a picture-in-picture window; the recorder keeps going and reads the captions from wherever they are now. Lines seen by two windows at once are merged into one.
+
+The recording ends on its own (when started automatically, or when the call really ends) only when all of these have held for `recorder.endGraceSec` seconds:
+
+1. no window has a live call (a connected call connection or the in-call screen),
+2. a connection was seen to close, or its window was lost, since the call began, and
+3. no call window still exists.
+
+Closing, resizing, hiding or navigating a window, or the caption panel disappearing while the call is live, never ends it. If you rejoin inside the grace period, the same recording continues. As a last resort a call whose signals vanished without any sign of ending is closed after 5 minutes. The tray tooltip shows "In a call (meeting window)" or "Call ending in 12s", and `meta.json` keeps the state and the start/resume/end events.
+
+## Meeting chat
+
+With `recorder.captureMeetingChat` (on by default), messages typed in the meeting's own chat appear in the transcript in time order, marked `[chat]`, with links and attachment names. A message that is edited or deleted is updated in place and marked `(edited)` or `(deleted)`, never added twice. Messages sent more than 60 seconds before the recording began are older history and are skipped.
+
+The chat is read only from the chat pane inside the call screen, and (once known) only from the call's conversation. Opening another chat while on a call does not change what is recorded; the recorder shows "waiting for the call's chat pane" in the tray tooltip if it cannot find it. Each chat line keeps its conversation id (`threadId`) in `meta.json`.
 
 ## Audio
 

@@ -4,12 +4,14 @@ const { msToTimestamp } = require("./format");
 
 /** One transcript line: **[mm:ss]** **Author:** text, with chat and ASR markers. */
 function formatEntryLine(e) {
-  const marker = e.source === "chat" ? "💬 " : e.source === "asr" ? "🎙 " : "";
-  const head = `**[${e.elapsed}]** ${marker}**${e.author}:**`;
+  const tag = e.source === "chat" ? "[chat] " : e.source === "asr" ? "🎙 " : "";
+  const state = e.deleted ? " _(deleted)_" : e.edited ? " _(edited)_" : "";
+  const head = `**[${e.elapsed}]** ${tag}**${e.author}:**`;
+  const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? `📎 ${e.attachments.join(", ")}` : "";
   const imgs = Array.isArray(e.images)
     ? e.images.map((im) => `🖼 [image${im.alt ? ": " + im.alt : ""}]`).join(" ")
     : "";
-  return `${head} ${[e.text, imgs].filter(Boolean).join(" ")}`.trimEnd();
+  return `${head} ${[e.text, imgs, files].filter(Boolean).join(" ")}${state}`.trimEnd();
 }
 
 /**

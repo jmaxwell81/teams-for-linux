@@ -67,6 +67,7 @@ class RecorderSession {
   #dir = null;
   #hasAudio = false;
   #audioOffsetMs = 0;
+  #call = null;
   #summaryFile = null;
   #openedWithTitle = false;
 
@@ -119,6 +120,13 @@ class RecorderSession {
       text: e.text.slice(0, 20000),
     };
     if (e.source === "chat" || e.source === "asr") entry.source = e.source;
+    if (e.source === "chat") {
+      // Where the message came from, so a message of another thread can be told apart.
+      for (const key of ["id", "threadId"]) if (typeof e[key] === "string") entry[key] = e[key].slice(0, 200);
+      if (e.edited === true) entry.edited = true;
+      if (e.deleted === true) entry.deleted = true;
+      if (Array.isArray(e.attachments) && e.attachments.length > 0) entry.attachments = e.attachments.slice(0, 20).map((a) => String(a).slice(0, 300));
+    }
     if (Array.isArray(e.images)) {
       entry.images = e.images
         .slice(0, 20)
@@ -135,6 +143,11 @@ class RecorderSession {
     return true;
   }
 
+  /** The call state (and which window carries it), recorded in meta.json. */
+  setCall(call) {
+    this.#call = call;
+  }
+
   /** Add speech-to-text rows (source "asr"). */
   addAsr(entries) {
     this.#asr.push(...entries);
@@ -142,7 +155,6 @@ class RecorderSession {
 
   /** Captions, chat and speech-to-text rows in time order, as written to disk. */
   merged() {
-    if (this.#asr.length === 0) return this.#transcript;
     return [...this.#transcript, ...this.#asr].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
@@ -204,6 +216,8 @@ class RecorderSession {
       audioOffsetMs: this.#audioOffsetMs,
       summary: this.#summaryFile,
       hasAsr,
+      call: this.#call,
+      threads: [...new Set(this.#transcript.map((e) => e.threadId).filter(Boolean))],
       transcript: this.merged(),
     };
   }
