@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
         'custom-backgrounds',
         'mqtt-integration',
         'meeting-recorder',
+        'keep-alive',
         'certificate',
         'troubleshooting',
       ],

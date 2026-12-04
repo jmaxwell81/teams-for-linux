@@ -809,6 +809,22 @@ class Menus {
     this.recorderViewer = recorderViewer;
   }
 
+  setKeepAlive(keepAlive) {
+    this.keepAlive = keepAlive;
+  }
+
+  isKeepAliveEnabled() {
+    return this.keepAlive?.isEnabled() === true;
+  }
+
+  isKeepAliveOn() {
+    return this.keepAlive?.isOn() === true;
+  }
+
+  keepAliveCommand(command) {
+    this.keepAlive?.handle(command);
+  }
+
   archiveChat(range) {
     this.recorderManager?.archiveChat(range);
   }

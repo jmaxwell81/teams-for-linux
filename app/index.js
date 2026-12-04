@@ -32,6 +32,8 @@ const QuickChatManager = require("./quickChat");
 const RecorderManager = require("./recorder");
 const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
+const KeepAlive = require("./keepAlive");
+const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
@@ -156,6 +158,7 @@ let teamsControlService = null;
 let quickChatManager = null;
 let recorderManager = null;
 let recorderViewer = null;
+let keepAlive = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -401,6 +404,15 @@ if (gotTheLock) {
   });
 } else {
   console.info("App already running");
+  // `--keep-alive status` is answered here: this process is about to exit, and the
+  // running instance mirrors its state into a file for exactly this.
+  if (parseCliCommands(process.argv).some((c) => c.type === "keep-alive" && c.action === "status")) {
+    try {
+      process.stdout.write(`${describeSavedStatus(JSON.parse(require("node:fs").readFileSync(keepAliveStatusFile(), "utf8")))}\n`);
+    } catch {
+      process.stdout.write("unknown (keep-alive is not enabled in the running instance)\n");
+    }
+  }
   app.quit();
 }
 
@@ -709,9 +721,30 @@ function initializeRecorder() {
   mainAppWindow.setCliCommandHandler(handleCliCommands);
 }
 
+function keepAliveStatusFile() {
+  return path.join(app.getPath("userData"), "keep-alive-status.json");
+}
+
+function initializeKeepAlive() {
+  keepAlive = new KeepAlive({
+    config: config.keepAlive,
+    getTarget: () => mainAppWindow.getWindow()?.webContents ?? null,
+    isCallActive: () => recorderManager?.isInCall() === true,
+    statusFile: keepAliveStatusFile(),
+    onChange: () => mainAppWindow.refreshMenu(),
+  });
+  keepAlive.initialize();
+  mainAppWindow.setKeepAlive(keepAlive);
+}
+
 // Commands for this running instance, from its own argv or a second launch's.
 function handleCliCommands(argv) {
   for (const command of parseCliCommands(argv)) {
+    if (command.type === "keep-alive") {
+      const result = keepAlive?.handle(command) ?? "disabled";
+      console.info(`[CLI] keep-alive: ${result}`);
+      continue;
+    }
     if (command.type === "archive-chat") {
       if (!recorderManager?.archiveChat(command.range)) console.warn("[CLI] --archive-chat needs recorder.enabled and an open chat");
     }
@@ -895,6 +928,7 @@ async function handleAppReady() {
     }
     initializeQuickChat();
     initializeRecorder();
+    initializeKeepAlive();
     registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();

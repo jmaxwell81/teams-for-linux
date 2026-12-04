@@ -29,6 +29,19 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
+    ...(Menus.configGroup.startupConfig.keepAlive?.enabled && Menus.isKeepAliveEnabled()
+      ? [
+          {
+            label: Menus.isKeepAliveOn() ? "Keep alive: on" : "Keep alive: off",
+            submenu: [
+              { label: "Toggle", type: "checkbox", checked: Menus.isKeepAliveOn(), click: () => Menus.keepAliveCommand({ action: "toggle" }) },
+              { label: "On for 30 minutes", click: () => Menus.keepAliveCommand({ action: "for", ms: 30 * 60000 }) },
+              { label: "On for 1 hour", click: () => Menus.keepAliveCommand({ action: "for", ms: 60 * 60000 }) },
+              { label: "On for 2 hours", click: () => Menus.keepAliveCommand({ action: "for", ms: 120 * 60000 }) },
+            ],
+          },
+        ]
+      : []),
     ...(Menus.configGroup.startupConfig.recorder?.enabled
       ? [
           {

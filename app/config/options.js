@@ -1160,6 +1160,48 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      keepAlive: {
+        default: {
+          enabled: false,
+          startOnLaunch: false,
+          nudgeIntervalSec: 60,
+          schedule: { enabled: false, days: [1, 2, 3, 4, 5], startHour: 8, endHour: 17 },
+        },
+        describe:
+          "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
+        type: "object",
+        fields: {
+          "enabled": {
+            type: "boolean",
+            describe: "Enable keep-alive and its tray submenu. Off by default.",
+          },
+          "startOnLaunch": {
+            type: "boolean",
+            describe: "Start with keep-alive on. With schedule.enabled it only nudges inside the working hours.",
+          },
+          "nudgeIntervalSec": {
+            type: "number",
+            describe: "Seconds between nudges (minimum 5). Default 60.",
+          },
+          "schedule.enabled": {
+            type: "boolean",
+            describe: "Limit a launch-time keep-alive to the working hours below. Turning it on by hand always nudges.",
+          },
+          "schedule.days": {
+            type: "array",
+            describe: "Working days, 1 = Monday ... 7 = Sunday. Default [1,2,3,4,5].",
+          },
+          "schedule.startHour": {
+            type: "number",
+            describe: "Hour the working day starts, 0-23 local time. Default 8.",
+          },
+          "schedule.endHour": {
+            type: "number",
+            describe: "Hour the working day ends (exclusive), 0-24 local time. Default 17.",
+          },
+        },
+        applyMode: "restart",
+      },
       recorder: {
         default: {
           enabled: false,

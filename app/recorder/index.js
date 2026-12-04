@@ -97,6 +97,11 @@ class RecorderManager {
     return summarizeFolder(folder, this.#config.summary);
   }
 
+  /** True while a call is live or ending in any window (see callState.js). */
+  isInCall() {
+    return this.#tracker.state !== "idle";
+  }
+
   /** Archive the open chat over a range ("today" | "week" | "all"). */
   archiveChat(range) {
     if (!this.isEnabled()) return false;

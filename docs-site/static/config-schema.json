@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 86,
+  "optionCount": 87,
   "options": [
     {
       "name": "dbusControl",
@@ -1336,6 +1336,79 @@
           "path": "shortcut",
           "type": "string",
           "description": "Keyboard shortcut to toggle the Quick Chat modal (e.g. CommandOrControl+Alt+Q); unset by default."
+        }
+      ]
+    },
+    {
+      "name": "keepAlive",
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "startOnLaunch": false,
+        "nudgeIntervalSec": 60,
+        "schedule": {
+          "enabled": false,
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startHour": 8,
+          "endHour": 17
+        }
+      },
+      "description": "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Enable keep-alive and its tray submenu. Off by default."
+        },
+        {
+          "path": "startOnLaunch",
+          "type": "boolean",
+          "default": false,
+          "description": "Start with keep-alive on. With schedule.enabled it only nudges inside the working hours."
+        },
+        {
+          "path": "nudgeIntervalSec",
+          "type": "number",
+          "default": 60,
+          "description": "Seconds between nudges (minimum 5). Default 60."
+        },
+        {
+          "path": "schedule.enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Limit a launch-time keep-alive to the working hours below. Turning it on by hand always nudges."
+        },
+        {
+          "path": "schedule.days",
+          "type": "array",
+          "default": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "description": "Working days, 1 = Monday ... 7 = Sunday. Default [1,2,3,4,5]."
+        },
+        {
+          "path": "schedule.startHour",
+          "type": "number",
+          "default": 8,
+          "description": "Hour the working day starts, 0-23 local time. Default 8."
+        },
+        {
+          "path": "schedule.endHour",
+          "type": "number",
+          "default": 17,
+          "description": "Hour the working day ends (exclusive), 0-24 local time. Default 17."
         }
       ]
     },
