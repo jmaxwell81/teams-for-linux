@@ -334,7 +334,7 @@ function goto(id) {
 }
 
 function allFields() {
-  return model.schema.flatMap((s) => s.groups.flatMap((g) => g.fields));
+  return [...model.schema, ...(model.pluginSections ?? [])].flatMap((s) => s.groups.flatMap((g) => g.fields));
 }
 
 // Picking a preset sets the user agent and the emulate toggle together; "Linux" resets both to their defaults.
@@ -444,9 +444,12 @@ function rerender() {
   errorBoxes.clear();
   inputs.clear();
   const main = $("main");
-  main.replaceChildren(...model.schema.map(sectionCard));
+  // plugins.js adds the Plugins card (installed plugins and their generated settings) after the core sections.
+  window.teams2Ui = { el, api, goto, rerender, fieldRow, model };
+  const plugins = typeof window.pluginsCard === "function" ? window.pluginsCard() : null;
+  main.replaceChildren(...model.schema.map(sectionCard), ...(plugins ? [plugins] : []));
   const nav = $("nav");
-  nav.replaceChildren(...model.schema.map((s) => el("a", { href: `#s-${s.id}`, text: s.title })));
+  nav.replaceChildren(...model.schema.map((s) => el("a", { href: `#s-${s.id}`, text: s.title })), ...(plugins ? [el("a", { href: "#s-plugins", text: "Plugins" })] : []));
   $("file-note").textContent = `Saved to ${model.configFile}. Other keys in the file are left alone.` +
     (model.relaunchesOnSave ? " watchConfigFile is on, so the app relaunches after every save." : "");
 }

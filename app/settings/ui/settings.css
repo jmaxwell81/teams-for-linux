@@ -115,3 +115,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 0 4px;
 .secret-row label { min-width: 150px; font-weight: 600; }
 .secret-row input { flex: 1; min-width: 160px; }
 .auth .help { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.plugin { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.offer { border: 2px solid var(--accent); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.perms { margin: 4px 0 8px 18px; padding: 0; }
+.plugin details { margin: 4px 0; }

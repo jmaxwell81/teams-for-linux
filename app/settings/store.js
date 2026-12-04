@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { fieldIndex, readPath } = require("./schema");
-const { parseInstanceInput, filterTarget, LINK_TYPES } = require("../servicenow/config");
+const { parseInstanceInput, filterTarget, LINK_TYPES } = require("../plugins/servicenow/config");
 
 const MAX_FILTERS = 50;
 const FIELD_NAME = /^[\w.]{1,80}$/;

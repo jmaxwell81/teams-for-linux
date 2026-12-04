@@ -1,12 +1,13 @@
-const { BrowserWindow, dialog, ipcMain, net } = require("electron");
+const { BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildSchema, fieldIndex, readPath } = require("./schema");
+const { buildSchema, fieldIndex, pluginSections, readPath } = require("./schema");
 const { saveChanges, readConfigFile, validateChanges } = require("./store");
-const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../servicenow/config");
-const { probeInstance } = require("../servicenow/probe");
+const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../plugins/servicenow/config");
+const { probeInstance } = require("../plugins/servicenow/probe");
 const { migrateImportFile, pendingSkipped } = require("./migrate");
 const { applyLive } = require("./live");
+const { registerPluginsIpc } = require("./pluginsIpc");
 const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("./presets");
 
 const UI_DIR = path.join(__dirname, "ui");
@@ -27,7 +28,7 @@ class TeamsIISettings {
   #restart;
   #onChange;
   #window = null;
-  #index = fieldIndex();
+  #plugins;
   #ipcRegistered = false;
   #section = null;
 
@@ -39,9 +40,11 @@ class TeamsIISettings {
    * @param {() => {recorder?: object, keepAlive?: object, reminders?: object}} o.getModules
    * @param {() => void} o.restart
    * @param {() => void} [o.onChange] - menu refresh
-   * @param {import("../servicenow/authService").AuthService} [o.authService] - ServiceNow credentials (secrets never pass through here)
+   * @param {import("../plugins/servicenow/authService").AuthService} [o.authService] - ServiceNow credentials (secrets never pass through here)
+   * @param {object} [o.plugins] - the plugin system ({manager, service}); its options join the form
    */
-  constructor({ config, configFile, isWatching = () => false, getModules, restart, onChange = () => {}, authService = null }) {
+  constructor({ config, configFile, isWatching = () => false, getModules, restart, onChange = () => {}, authService = null, plugins = null }) {
+    this.#plugins = plugins;
     this.#authService = authService;
     this.#config = config;
     this.#configFile = configFile;
@@ -49,6 +52,22 @@ class TeamsIISettings {
     this.#getModules = getModules;
     this.#restart = restart;
     this.#onChange = onChange;
+  }
+
+  /** Core fields plus the options of every valid plugin (their paths are plugins.<id>.<key>). */
+  #idx() {
+    const index = fieldIndex();
+    for (const section of this.#pluginSections()) {
+      if (section.toggle) index.set(section.toggle.path, section.toggle);
+      for (const group of section.groups) for (const field of group.fields) index.set(field.path, field);
+    }
+    return index;
+  }
+
+  #pluginSections() {
+    const manager = this.#plugins?.manager;
+    if (!manager) return [];
+    return pluginSections(manager.optionDefs(), new Map(manager.list().map((p) => [p.id, p.name])));
   }
 
   /** Current running value of a setting (what the tray checkmarks show). */
@@ -66,14 +85,14 @@ class TeamsIISettings {
   /** Validate, write, and apply what can be applied live. Never throws. */
   save(changes) {
     try {
-      const saved = saveChanges(this.#configFile, changes, this.#index);
+      const saved = saveChanges(this.#configFile, changes, this.#idx());
       if (!saved.ok) return saved;
       const applied = applyLive({
         config: this.#config,
         clean: saved.clean,
         written: saved.written,
         modules: this.#getModules(),
-        index: this.#index,
+        index: this.#idx(),
       });
       this.#onChange();
       return { ok: true, ...applied, relaunching: saved.written.length > 0 && this.#isWatching() };
@@ -89,7 +108,7 @@ class TeamsIISettings {
     const file = readConfigFile(this.#configFile);
     const values = {};
     const pendingRestart = [];
-    for (const [p, field] of this.#index) {
+    for (const [p, field] of this.#idx()) {
       const saved = readPath(file, p);
       values[p] = saved === undefined ? (field.default ?? null) : saved;
       const running = readPath(this.#config, p) ?? field.default ?? null;
@@ -97,11 +116,13 @@ class TeamsIISettings {
     }
     const version = process.versions.chrome;
     const preset = detectPreset(
-      { ua: values[UA_KEY], emulate: values[EMULATE_KEY], defaultUa: this.#index.get(UA_KEY)?.default },
+      { ua: values[UA_KEY], emulate: values[EMULATE_KEY], defaultUa: this.#idx().get(UA_KEY)?.default },
       version
     );
     return {
       schema: buildSchema(),
+      pluginSections: this.#pluginSections(),
+      plugins: this.#plugins?.manager.list() ?? [],
       presets: platformPresets(version),
       preset,
       values,
@@ -183,7 +204,7 @@ class TeamsIISettings {
     // Export: write the form's current ServiceNow values in the Ticket Monitor's file format.
     ipcMain.handle("teams2-settings:export-monitor", async (event, values) => {
       if (!fromWindow(event)) return { ok: false, message: "refused" };
-      const { errors, clean } = validateChanges(values ?? {}, this.#index);
+      const { errors, clean } = validateChanges(values ?? {}, this.#idx());
       if (Object.keys(errors).length > 0) return { ok: false, message: "Fix the highlighted ServiceNow values first.", errors };
       const picked = await dialog.showSaveDialog(this.#window, {
         title: "Export Ticket Monitor config",
@@ -192,7 +213,7 @@ class TeamsIISettings {
       });
       if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
       try {
-        const get = (p) => clean[p] ?? this.#index.get(p)?.default;
+        const get = (p) => clean[p] ?? this.#idx().get(p)?.default;
         const data = exportMonitorConfig({
           instance: get("servicenow.instance"),
           pollSec: get("servicenow.pollSec"),
@@ -226,6 +247,7 @@ class TeamsIISettings {
     ipcMain.handle("teams2-settings:oauth-signout", (event) => guard(event, () => ({ ...this.#authService.signOut(), status: this.#authService.status(saved()) })));
     // One authenticated GET with the saved sign-in settings.
     ipcMain.handle("teams2-settings:test-auth", async (event) => (guard(event, () => true) === true ? this.#authService.test(saved()) : { ok: false, message: "refused" }));
+    registerPluginsIpc({ ipcMain, dialog, shell, service: this.#plugins?.service, fromWindow, getWindow: () => this.#window, afterChange: () => { this.#plugins?.mirror(); this.#onChange(); } });
     // The settings page asks for a relaunch to apply the restart-only changes.
     ipcMain.on("teams2-settings:restart", (event) => {
       if (fromWindow(event)) this.#restart();

@@ -175,7 +175,8 @@ function describeField(fullPath, optionDefs = options) {
   const leaf = rest.join(".");
   const fieldDef = def?.fields?.[leaf];
   if (!fieldDef) return null;
-  const extra = LIMITS[fullPath] ?? {};
+  // A plugin option carries its own limits in `ui`; core options use LIMITS.
+  const extra = LIMITS[fullPath] ?? fieldDef.ui ?? {};
   const choices = extra.choices ?? fieldDef.choices;
   const widget =
     extra.widget ??
@@ -195,7 +196,7 @@ function describeField(fullPath, optionDefs = options) {
     integer: extra.integer === true,
     noColon: extra.noColon === true,
     allowEmpty: extra.allowEmpty ?? fieldDef.type === "string",
-    apply: LIVE_PATHS.has(fullPath) ? "live" : "restart",
+    apply: LIVE_PATHS.has(fullPath) || fieldDef.applyMode === "live" ? "live" : "restart",
   };
 }
 
@@ -215,6 +216,28 @@ function buildSchema(optionDefs = options) {
   }));
 }
 
+/**
+ * Settings sections for plugins: one per plugin that declares options, built from the plugin manager's
+ * option definitions (`plugins.<id>.<key>`), so they get the same widgets, validation and apply modes.
+ * @param {{default: object, fields: object}} pluginDefs - PluginManager.optionDefs()
+ * @param {Map<string,string>} titles - id -> plugin name
+ */
+function pluginSections(pluginDefs, titles = new Map()) {
+  const defs = { ...options, plugins: pluginDefs };
+  return Object.keys(pluginDefs.default).map((id) => {
+    const prefix = `plugins.${id}.`;
+    const paths = Object.keys(pluginDefs.fields).filter((k) => k.startsWith(`${id}.`)).map((k) => `plugins.${k}`);
+    return {
+      id: `plugin-${id}`,
+      title: titles.get(id) ?? id,
+      preset: false,
+      note: null,
+      toggle: describeField(`${prefix}enabled`, defs),
+      groups: [{ title: "Options", extra: null, fields: paths.filter((p) => p !== `${prefix}enabled`).map((p) => describeField(p, defs)).filter(Boolean) }],
+    };
+  });
+}
+
 /** Flat map path -> field, for validation and for the allow-list of writable keys. */
 function fieldIndex(optionDefs = options) {
   const index = new Map();
@@ -225,4 +248,4 @@ function fieldIndex(optionDefs = options) {
   return index;
 }
 
-module.exports = { SECTIONS, LIVE_PATHS, LIMITS, DAYS, REMINDER_EVENTS, buildSchema, describeField, fieldIndex, readPath };
+module.exports = { pluginSections, SECTIONS, LIVE_PATHS, LIMITS, DAYS, REMINDER_EVENTS, buildSchema, describeField, fieldIndex, readPath };
