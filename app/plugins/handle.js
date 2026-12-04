@@ -14,10 +14,11 @@ function handleVisible({ enabled, handle, panelVisible, windowKind, windowVisibl
   return enabled === true && handle !== false && panelVisible !== true && windowKind === "main" && windowVisible !== false;
 }
 
-/** Position of the handle: on the right edge, vertically centred. */
-function handleBounds({ width, height }) {
+/** Position of the handle: on the right edge, vertically centred; slot `index` of `count` handles stacks them so none covers another. */
+function handleBounds({ width, height }, index = 0, count = 1) {
   const h = Math.min(HANDLE_HEIGHT, Math.max(40, height));
-  return { x: Math.max(0, width - HANDLE_WIDTH), y: Math.max(0, Math.round((height - h) / 2)), width: HANDLE_WIDTH, height: h };
+  const centred = (height - h) / 2 + (index - (count - 1) / 2) * (h + 8);
+  return { x: Math.max(0, width - HANDLE_WIDTH), y: Math.max(0, Math.min(Math.round(centred), height - h)), width: HANDLE_WIDTH, height: h };
 }
 
 const norm = (accelerator) => String(accelerator ?? "").toLowerCase().replace(/commandorcontrol|cmdorctrl|control|command|cmd/g, "ctrl").split("+").map((p) => p.trim()).sort().join("+");

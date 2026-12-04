@@ -16,6 +16,9 @@ const DEFAULT_WIDTH = 380;
  *
  * Unpinned: the panel hides when it loses focus. Pinned: it also makes room by shrinking the Teams page.
  */
+// Every live panel shares the Teams window's right edge: one shows at a time and their handles stack.
+const hosts = [];
+
 class PanelHost {
   #o;
   #view = null;
@@ -49,6 +52,7 @@ class PanelHost {
    */
   constructor(o) {
     this.#o = { onChange: () => {}, reservedShortcuts: () => [], getPanelConfig: () => ({}), isEnabled: () => true, getHandleState: () => ({ label: this.#badge }), stateEvent: "state", handleEvent: "handle-state", ...o };
+    hosts.push(this);
   }
 
   isVisible() {
@@ -79,6 +83,7 @@ class PanelHost {
     if (!registered.ok && registered.reason !== "disabled") this.#o.onShortcutProblem?.(registered.reason);
     this.#registeredShortcut = registered.ok ? shortcut : null;
     this.syncHandle();
+    for (const other of hosts) if (other !== this) other.syncHandle(); // the handles re-stack for the new count
     if (this.#prefs.pinned) this.show();
   }
   #registeredShortcut = null;
@@ -87,6 +92,7 @@ class PanelHost {
     const win = this.#o.getWindow();
     if (this.#disposed || !win || win.isDestroyed()) return;
     if (!this.#view) this.#createView(win);
+    for (const other of hosts) if (other !== this && other.isVisible()) other.hide();
     this.#visible = true;
     this.#view.setVisible(true);
     this.#layout();
@@ -211,7 +217,7 @@ class PanelHost {
     const visible = handleVisible({ enabled: this.isEnabled(), handle: this.#o.getPanelConfig().handle, panelVisible: this.#visible, windowKind: "main", windowVisible: win.isVisible() });
     if (!visible && !this.#handleView) return;
     if (!this.#handleView) this.#createHandle(win);
-    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds()));
+    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds(), Math.max(0, hosts.indexOf(this)), hosts.length));
     this.#handleView.setVisible(visible);
     if (visible) this.pushHandle();
   }
@@ -236,6 +242,9 @@ class PanelHost {
   /** Remove the views, listeners and shortcut. */
   dispose() {
     this.#disposed = true;
+    const at = hosts.indexOf(this);
+    if (at >= 0) hosts.splice(at, 1);
+    for (const other of hosts) other.syncHandle();
     if (this.#registeredShortcut) {
       try {
         globalShortcut.unregister(this.#registeredShortcut);

@@ -70,3 +70,12 @@ describe('panel shortcut registration', () => {
 		assert.strictEqual(registerPanelShortcut({ globalShortcut: gs(new Error('bad accelerator')), accelerator: 'Nonsense', onTrigger() {} }).reason, 'invalid');
 	});
 });
+
+describe('stacked handles', () => {
+	it('puts two handles side by side vertically, centred as a pair, never overlapping', () => {
+		const a = handleBounds({ width: 1000, height: 800 }, 0, 2);
+		const b = handleBounds({ width: 1000, height: 800 }, 1, 2);
+		assert.ok(b.y >= a.y + a.height);
+		assert.strictEqual(handleBounds({ width: 1000, height: 800 }, 0, 1).y, 352);
+	});
+});
