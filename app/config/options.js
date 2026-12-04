@@ -1148,6 +1148,50 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      recorder: {
+        default: {
+          enabled: false,
+          saveDir: "~/Documents/Teams Recordings",
+          screenshots: false,
+          screenshotIntervalSec: 5,
+          autoStartOnMeeting: false,
+        },
+        describe: "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
+        type: "object",
+        fields: {
+          "enabled": {
+            type: "boolean",
+            describe:
+              "Enable the meeting recorder. Adds a Start/Stop meeting recording item to the app and tray menu. Live Captions must be turned on in the Teams meeting.",
+          },
+          "saveDir": {
+            type: "string",
+            describe:
+              "Folder the recordings are written to; one subfolder per meeting. A leading ~ is expanded to your home directory.",
+          },
+          "screenshots": {
+            type: "boolean",
+            describe:
+              "Also capture a screenshot of the Teams window every screenshotIntervalSec seconds while recording.",
+          },
+          "screenshotIntervalSec": {
+            type: "number",
+            describe:
+              "Seconds between screenshots when recorder.screenshots is on (minimum 1).",
+          },
+          "autoStartOnMeeting": {
+            type: "boolean",
+            describe:
+              "Start recording automatically when a call is detected, and stop and open the viewer when it ends.",
+          },
+          "shortcut": {
+            type: "string",
+            describe:
+              "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default.",
+          },
+        },
+        applyMode: "restart",
+      },
       graphApi: {
         default: {
           enabled: false,

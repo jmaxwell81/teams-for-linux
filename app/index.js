@@ -29,6 +29,7 @@ const NotificationService = require("./notifications/service");
 const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
+const RecorderManager = require("./recorder");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
@@ -150,6 +151,7 @@ let graphApiClient = null;
 let teamsStateService = null;
 let teamsControlService = null;
 let quickChatManager = null;
+let recorderManager = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -685,6 +687,14 @@ function initializeQuickChat() {
   }
 }
 
+function initializeRecorder() {
+  recorderManager = new RecorderManager(config, {
+    onStateChange: () => mainAppWindow.refreshMenu(),
+  });
+  recorderManager.initialize();
+  mainAppWindow.setRecorderManager(recorderManager);
+}
+
 function initializeCacheManagement() {
   if (!config.cacheManagement?.enabled) return;
 
@@ -861,6 +871,7 @@ async function handleAppReady() {
       profilesManager.on("switch", () => setImmediate(() => teamsControlService.refreshState()));
     }
     initializeQuickChat();
+    initializeRecorder();
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();
 

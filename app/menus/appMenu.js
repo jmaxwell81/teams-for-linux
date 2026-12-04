@@ -29,6 +29,14 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
+    ...(Menus.configGroup.startupConfig.recorder?.enabled
+      ? [
+          {
+            label: Menus.getRecorderMenuLabel(),
+            click: () => Menus.toggleRecorder(),
+          },
+        ]
+      : []),
     {
       label: "Refresh",
       accelerator: "ctrl+R",

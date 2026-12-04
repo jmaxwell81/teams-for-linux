@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 85,
+  "optionCount": 86,
   "options": [
     {
       "name": "dbusControl",
@@ -1318,6 +1318,56 @@
           "path": "shortcut",
           "type": "string",
           "description": "Keyboard shortcut to toggle the Quick Chat modal (e.g. CommandOrControl+Alt+Q); unset by default."
+        }
+      ]
+    },
+    {
+      "name": "recorder",
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "saveDir": "~/Documents/Teams Recordings",
+        "screenshots": false,
+        "screenshotIntervalSec": 5,
+        "autoStartOnMeeting": false
+      },
+      "description": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the meeting recorder. Adds a Start/Stop meeting recording item to the app and tray menu. Live Captions must be turned on in the Teams meeting."
+        },
+        {
+          "path": "saveDir",
+          "type": "string",
+          "default": "~/Documents/Teams Recordings",
+          "description": "Folder the recordings are written to; one subfolder per meeting. A leading ~ is expanded to your home directory."
+        },
+        {
+          "path": "screenshots",
+          "type": "boolean",
+          "default": false,
+          "description": "Also capture a screenshot of the Teams window every screenshotIntervalSec seconds while recording."
+        },
+        {
+          "path": "screenshotIntervalSec",
+          "type": "number",
+          "default": 5,
+          "description": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
+        },
+        {
+          "path": "autoStartOnMeeting",
+          "type": "boolean",
+          "default": false,
+          "description": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
+        },
+        {
+          "path": "shortcut",
+          "type": "string",
+          "description": "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default."
         }
       ]
     },

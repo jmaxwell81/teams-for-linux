@@ -1019,6 +1019,18 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+exports.setRecorderManager = function (recorderManager) {
+  if (menus) {
+    menus.setRecorderManager(recorderManager);
+  }
+};
+
+// Rebuild the app and tray menus so state-dependent labels (the recorder's
+// Start/Stop item) reflect the current state.
+exports.refreshMenu = function () {
+  menus?.updateMenu();
+};
+
 exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
   if (window && !window.isDestroyed()) {

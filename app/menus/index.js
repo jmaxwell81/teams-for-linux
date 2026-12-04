@@ -804,6 +804,20 @@ class Menus {
     }
   }
 
+  setRecorderManager(recorderManager) {
+    this.recorderManager = recorderManager;
+  }
+
+  getRecorderMenuLabel() {
+    return this.recorderManager?.isRecording()
+      ? "Stop meeting recording"
+      : "Start meeting recording";
+  }
+
+  toggleRecorder() {
+    this.recorderManager?.toggle();
+  }
+
   checkForUpdates() {
     autoUpdaterModule.checkForUpdates();
   }

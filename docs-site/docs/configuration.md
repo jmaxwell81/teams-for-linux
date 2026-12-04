@@ -32,6 +32,7 @@ For a complete, always-up-to-date list of every option generated directly from t
   - [MQTT Integration](#mqtt-integration)
   - [Microsoft Graph API](#microsoft-graph-api)
   - [Quick Chat](#quick-chat)
+  - [Meeting Recorder](#meeting-recorder)
   - [Performance & Hardware](#performance--hardware)
   - [Wayland](#wayland)
   - [Cache & Storage](#cache--storage)
@@ -979,6 +980,31 @@ All topics except `incoming-call/caller` use retained messages, ensuring subscri
 
 > [!NOTE]
 > Quick Chat requires Graph API to be enabled (`graphApi.enabled: true`) for contact search and inline messaging. The modal allows you to search for contacts, click to compose a message, and send it directly without leaving your current context. The keyboard shortcut uses Electron accelerator format. No shortcut is registered by default; you must provide one explicitly.
+
+### Meeting Recorder
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `recorder.enabled` | `boolean` | `false` | Enable the meeting recorder. Adds a **Start/Stop meeting recording** item to the app and tray menu |
+| `recorder.saveDir` | `string` | `"~/Documents/Teams Recordings"` | Folder recordings are written to, one subfolder per meeting. A leading `~` expands to your home directory |
+| `recorder.screenshots` | `boolean` | `false` | Also save a screenshot of the Teams window every `recorder.screenshotIntervalSec` seconds |
+| `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1) |
+| `recorder.autoStartOnMeeting` | `boolean` | `false` | Start recording when a call is detected; stop and open the viewer when it ends |
+| `recorder.shortcut` | `string` | none | Global shortcut to start or stop recording (e.g., `"CommandOrControl+Alt+R"`). No shortcut is registered by default |
+
+```json title="Example Configuration"
+{
+  "recorder": {
+    "enabled": true,
+    "screenshots": true,
+    "screenshotIntervalSec": 10,
+    "shortcut": "CommandOrControl+Alt+R"
+  }
+}
+```
+
+> [!NOTE]
+> Live Captions must be turned on in the Teams meeting; the recorder reads the caption text from the Teams page. See [Meeting Recorder](meeting-recorder.md) for the output layout and the viewer.
 
 ### Performance & Hardware
 
