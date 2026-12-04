@@ -910,6 +910,7 @@ module.exports = {
             speakingIndicator: false,
             ignoreSystemMute: false,
             overrideConstraints: { enabled: false },
+            noiseSuppression: "auto",
           },
           camera: {
             resolution: { enabled: false, mode: "remove" },
@@ -925,6 +926,17 @@ module.exports = {
           "Media settings for microphone, camera, and video. showStatusOnDockIcon: overlay the user presence status on the app icon (the Dock on macOS, the tray icon elsewhere). macPerformanceMode: on macOS, force-enable native hardware/rendering optimizations (Metal ANGLE, GPU rasterization, hardware WebRTC codecs) at startup; defaults to true, set false to opt out without disabling the GPU entirely. preventDeviceSwitching: prevent automatic audio/video device switching by blocking device change notifications. documentPictureInPicture: replace Electron's non-functional Document Picture-in-Picture API so Teams can show its floating call controls (Call Monitor) in a small always-on-top window; defaults to true, set false to fall back to Electron's native (broken) API.",
         type: "object",
         fields: {
+          "microphone.noiseSuppression": {
+            type: "string",
+            choices: ["auto", "device", "builtin", "off"],
+            describe:
+              "How Teams' microphone is noise-filtered: auto (default) uses a system-level filtered input such as OpenKrisp, NoiseTorch or an RNNoise PipeWire filter if one is present and otherwise Chromium's built-in suppression, device forces the filtered input, builtin forces Chromium's suppression, off does nothing. A microphone you picked in Teams is respected in auto mode.",
+          },
+          "microphone.preferredDevicePattern": {
+            type: "string",
+            describe:
+              "Case-insensitive regular expression matched against audio input labels to find the filtered microphone. Unset uses openkrisp|krisp|noisetorch|rnnoise|denois|nois.*(cancel|suppress).",
+          },
           "microphone.disableAutogain": {
             type: "boolean",
             describe:

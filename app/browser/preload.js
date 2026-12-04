@@ -488,6 +488,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "trayIconRenderer", path: "./tools/trayIconRenderer", ipc: true },
       { name: "mqttStatusMonitor", path: "./tools/mqttStatusMonitor", ipc: true },
       { name: "meetingStartDetector", path: "./tools/meetingStartDetector", ipc: true },
+      { name: "microphoneFilter", path: "./tools/microphoneFilter", ipc: true },
       { name: "overrideMicConstraints", path: "./tools/overrideMicConstraints", ipc: false },
       { name: "disableAutogain", path: "./tools/disableAutogain", ipc: false },
       { name: "ignoreSystemMute", path: "./tools/ignoreSystemMute", ipc: false },

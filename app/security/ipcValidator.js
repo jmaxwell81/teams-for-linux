@@ -113,6 +113,9 @@ const allowedChannels = new Set([
   // Quick Chat modal
   'quick-chat:hide',
 
+  // Microphone filter tool: which noise-suppressed input it chose (tray tooltip).
+  'mic-filter-status',
+
   // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
   // registers itself and reports caption/chat rows, the meeting title and
   // call start/end; main answers with `recorder:command` (send direction, not

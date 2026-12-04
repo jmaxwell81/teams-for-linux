@@ -30,6 +30,7 @@ const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
 const RecorderManager = require("./recorder");
+const { registerMicFilterStatus } = require("./micFilter");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
@@ -879,6 +880,7 @@ async function handleAppReady() {
     }
     initializeQuickChat();
     initializeRecorder();
+    registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();
 

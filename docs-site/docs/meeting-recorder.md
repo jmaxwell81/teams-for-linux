@@ -70,6 +70,29 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
 
+## Microphone noise suppression
+
+This is a separate setting (`media.microphone.noiseSuppression`) that works with or without the recorder. It decides how the microphone Teams uses is noise-filtered, and because the recorder's microphone leg records the stream Teams actually uses, the saved audio is the filtered one.
+
+| Value | Behaviour |
+|-------|-----------|
+| `auto` (default) | Use a filtered system microphone if one is present. Otherwise turn on Chromium's built-in noise suppression, unless Teams asked for something specific |
+| `device` | Force the filtered microphone. Falls back to Chromium's suppression if none is found |
+| `builtin` | Always turn on Chromium's built-in noise suppression |
+| `off` | Do nothing |
+
+The app does not ship a noise filter. Krisp is closed source with no official Linux app, so it cannot be bundled in this GPL project. Instead the app looks for a **system-level filtered virtual microphone**, an audio input that already carries the cleaned signal. The names it looks for are `openkrisp`, `krisp`, `noisetorch`, `rnnoise`, `denois` and `nois...cancel/suppress`. Override that with `media.microphone.preferredDevicePattern`.
+
+Ways to get such a device (links only; nothing here installs them):
+
+- [OpenKrisp](https://github.com/OpenKrisp/OpenKrisp), a GPL-3.0 PipeWire noise filter. It is a **beta**, and its quality claims have not been verified by this project.
+- [NoiseTorch](https://github.com/noisetorch/NoiseTorch), a virtual microphone with RNNoise suppression for PipeWire and PulseAudio.
+- A [PipeWire filter-chain](https://docs.pipewire.org/page_module_filter_chain.html) with the [RNNoise plugin](https://github.com/werman/noise-suppression-for-voice).
+
+On a filtered device the app turns `echoCancellation` and `noiseSuppression` off, so the audio is not filtered twice. In `auto` mode a microphone you pick yourself in Teams is left alone; use `device` to always prefer the filtered input. With `media.preventDeviceSwitching` on, the choice is made when Teams opens the microphone and is not re-evaluated when devices change. A `media.microphone.overrideConstraints.noiseSuppression` value you set yourself always wins.
+
+The chosen device and mode are logged (`[MICROPHONE_FILTER]`) and shown in the tray tooltip.
+
 ## Limits
 
 - Live Captions have to be on. With them off the recorder captures nothing (it says so in the log after 12 seconds).
