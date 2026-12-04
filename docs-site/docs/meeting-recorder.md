@@ -37,6 +37,9 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1) |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
+| `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
+| `recorder.transcribe.model` | `string` | `"whisper-1"` | Model name sent to that server |
+| `recorder.transcribe.language` | `string` | none | Language code sent to that server |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 
 All options need a restart. See the [configuration reference](configuration.md#meeting-recorder).
@@ -84,6 +87,24 @@ With `recorder.audio` on, the recorder mixes everyone you hear and your own micr
 - The microphone leg is the stream Teams actually opened, so with [noise suppression](#microphone-noise-suppression) on, the saved audio is the filtered one.
 - You are told it is on: the start notification says audio is being recorded, and the tray tooltip reads "Recording meeting and audio".
 - If the Teams page reloads mid-meeting, recording resumes into `audio-2.webm`, `audio-3.webm` and so on. The viewer plays `audio.webm`.
+
+## Speech-to-text fallback
+
+When Live Captions are off or empty you can still get a transcript from a speech-to-text server **you run yourself**. Nothing is bundled and nothing is downloaded. Point `recorder.transcribe.endpoint` at any OpenAI-compatible `/v1/audio/transcriptions` server, for example the whisper.cpp server or faster-whisper-server:
+
+```json
+{
+  "recorder": {
+    "enabled": true,
+    "audio": true,
+    "transcribe": { "endpoint": "http://localhost:8080", "model": "whisper-1" }
+  }
+}
+```
+
+It needs `recorder.audio`. Every 30 seconds the mixed audio is sent as one file. If captions already cover that stretch of the meeting the chunk is skipped. Otherwise the text is added to the transcript under the speaker name **Speaker**, marked with a microphone symbol and `"source": "asr"` in `meta.json`, with timestamps from the audio.
+
+If the server is down the recorder logs a single warning and carries on without it; it never blocks the recording. The audio goes only to the address you configure, so use a server on your own machine unless you have cleared sending meeting audio elsewhere.
 
 ## Microphone noise suppression
 

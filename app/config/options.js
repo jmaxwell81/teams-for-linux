@@ -1168,6 +1168,7 @@ module.exports = {
           screenshotIntervalSec: 5,
           autoStartOnMeeting: false,
           audio: false,
+          transcribe: { endpoint: "", model: "whisper-1" },
         },
         describe: "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
         type: "object",
@@ -1201,6 +1202,19 @@ module.exports = {
             type: "boolean",
             describe:
               "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text.",
+          },
+          "transcribe.endpoint": {
+            type: "string",
+            describe:
+              "Speech-to-text fallback: URL of an OpenAI-compatible /v1/audio/transcriptions server you run yourself (whisper.cpp server, faster-whisper-server), e.g. http://localhost:8080. When captions are off or empty, 30-second audio chunks are sent there and the text is added to the transcript marked as speech-to-text. Needs recorder.audio. Empty (off) by default; nothing is bundled.",
+          },
+          "transcribe.model": {
+            type: "string",
+            describe: "Model name sent to the speech-to-text endpoint (many local servers ignore it).",
+          },
+          "transcribe.language": {
+            type: "string",
+            describe: "Language code sent to the speech-to-text endpoint (e.g. en); unset lets the server detect it.",
           },
           "shortcut": {
             type: "string",

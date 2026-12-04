@@ -60,6 +60,7 @@ class RecorderSession {
   #title = "";
   #settings;
   #transcript = [];
+  #asr = []; // speech-to-text rows, kept apart so renderer indices stay valid
   #shots = [];
   #endTime = null;
   #state = "recording";
@@ -134,10 +135,15 @@ class RecorderSession {
     return true;
   }
 
-  /** Append an entry produced in the main process (speech-to-text results). */
-  addEntry(entry) {
-    this.#transcript.push(entry);
-    return this.#transcript.length - 1;
+  /** Add speech-to-text rows (source "asr"). */
+  addAsr(entries) {
+    this.#asr.push(...entries);
+  }
+
+  /** Captions, chat and speech-to-text rows in time order, as written to disk. */
+  merged() {
+    if (this.#asr.length === 0) return this.#transcript;
+    return [...this.#transcript, ...this.#asr].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
   /** Save a screenshot; returns the file name relative to the session folder. */
@@ -182,6 +188,7 @@ class RecorderSession {
     const participants = [
       ...new Set(this.#transcript.filter((e) => e.source !== "asr").map((e) => e.author)),
     ].filter(Boolean);
+    const hasAsr = this.#asr.length > 0;
     return {
       version: 1,
       state: this.#state,
@@ -196,12 +203,13 @@ class RecorderSession {
       hasAudio: this.#hasAudio,
       audioOffsetMs: this.#audioOffsetMs,
       summary: this.#summaryFile,
-      transcript: this.#transcript,
+      hasAsr,
+      transcript: this.merged(),
     };
   }
 
   checkpoint() {
-    if (!this.#dir && this.#transcript.length === 0 && this.#shots.length === 0) return;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
     writeFileAtomic(path.join(this.#dir, "meta.json"), JSON.stringify(this.#meta(), null, 2));
@@ -209,7 +217,7 @@ class RecorderSession {
 
   #markdown() {
     return buildMarkdown({
-      transcript: this.#transcript,
+      transcript: this.merged(),
       title: this.#title,
       duration: this.#duration(),
       recordedAt: this.#startTime,
@@ -239,7 +247,7 @@ class RecorderSession {
     this.#transcript = consolidateCaptions(this.#transcript);
     this.#state = "complete";
     this.#renameForLateTitle();
-    if (!this.#dir && this.#transcript.length === 0 && this.#shots.length === 0) return null;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#shots.length === 0) return null;
     this.checkpoint();
     return this.#dir;
   }

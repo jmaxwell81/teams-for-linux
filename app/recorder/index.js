@@ -3,12 +3,15 @@ const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
+const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
 // The renderer reads the captions one last time when told to stop; give that
 // event a moment to arrive before the transcript is finalised.
 const STOP_GRACE_MS = 400;
 const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
+const ASR_CHUNK_SEC = 30;
+const ASR_DRAIN_TIMEOUT_MS = 60000;
 const DEFAULT_SAVE_DIR = "~/Documents/Teams Recordings";
 
 /**
@@ -31,6 +34,7 @@ class RecorderManager {
   #checkpointTimer = null;
   #screenshots = null;
   #stopping = false;
+  #asrQueue = null;
   #lastFolder = null;
 
   /**
@@ -124,6 +128,15 @@ class RecorderManager {
       }
     });
 
+    // A self-contained ~30s audio file for the speech-to-text endpoint (recorder.transcribe.endpoint).
+    ipcMain.on("recorder:asr-chunk", (event, payload) => {
+      if (!this.isRecording() || !this.#session || !this.#asrQueue) return;
+      const data = payload?.data;
+      if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;
+      const t0 = this.#session.startTime;
+      this.#asrQueue.push(data, Number(payload.startedAt) - t0, Number(payload.endedAt) - t0);
+    });
+
     // The renderer saw a call start or end (debounced); drives autoStartOnMeeting.
     ipcMain.on("recorder:meeting-state", (event, state) => {
       this.#trackSender(event.sender);
@@ -164,7 +177,11 @@ class RecorderManager {
 
   // 0 unless a speech-to-text endpoint is configured (and audio is on).
   #asrChunkSec() {
-    return 0;
+    return this.#asrEndpoint() && this.#config.audio === true ? ASR_CHUNK_SEC : 0;
+  }
+
+  #asrEndpoint() {
+    return normalizeEndpoint(this.#config.transcribe?.endpoint);
   }
 
   #broadcast(command) {
@@ -189,6 +206,7 @@ class RecorderManager {
       },
     });
     this.#stageRect = null;
+    this.#asrQueue = this.#createAsrQueue();
     this.#setState("recording");
     for (const sender of this.#senders) this.#sendStart(sender, false);
     if (this.#config.screenshots === true) this.#startScreenshots(interval);
@@ -207,6 +225,11 @@ class RecorderManager {
     this.#screenshots?.stop();
     this.#broadcast({ action: "stop" });
     await new Promise((resolve) => setTimeout(resolve, STOP_GRACE_MS));
+    // Let a speech-to-text request that is already running finish, but never wait long.
+    if (this.#asrQueue) {
+      await Promise.race([this.#asrQueue.idle(), new Promise((r) => setTimeout(r, ASR_DRAIN_TIMEOUT_MS))]);
+      this.#asrQueue = null;
+    }
     clearTimeout(this.#checkpointTimer);
     this.#checkpointTimer = null;
 
@@ -230,6 +253,27 @@ class RecorderManager {
       this.#notify("Meeting recording stopped", "Nothing was captured. Is Live Captions turned on?");
     }
     return true;
+  }
+
+  // Speech-to-text fallback: only when audio is on and an endpoint is configured.
+  #createAsrQueue() {
+    const endpoint = this.#asrEndpoint();
+    if (!endpoint) return null;
+    if (this.#config.audio !== true) {
+      console.warn("[Recorder] recorder.transcribe.endpoint is set but recorder.audio is off; speech-to-text needs the audio");
+      return null;
+    }
+    const session = this.#session;
+    return new TranscriptionQueue({
+      endpoint,
+      model: this.#config.transcribe?.model,
+      language: this.#config.transcribe?.language || undefined,
+      skip: (startMs, endMs) => windowHasCaptions(session.transcript, startMs, endMs),
+      onEntries: (entries) => {
+        session.addAsr(entries);
+        this.#scheduleCheckpoint();
+      },
+    });
   }
 
   #startScreenshots(intervalSec) {
