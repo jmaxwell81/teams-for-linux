@@ -55,6 +55,7 @@ class RecorderManager {
   #ipc = createIpcScope();
   #shortcut = null;
   #lastFolder = null;
+  #summaryState = { phase: "idle" };
   #applied = { screenshots: false, interval: 5, audio: false }; // what the running recording was started with
   #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
@@ -205,6 +206,7 @@ class RecorderManager {
       autoStartOnMeeting: c.autoStartOnMeeting === true,
     };
     const s = this.#session;
+    options.summary = this.#summaryState;
     if (s) {
       return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: windowRows(s.merged()), folder: s.dir, ...options };
     }
@@ -598,14 +600,27 @@ class RecorderManager {
     });
   }
 
+  // Summaries run on a local model and take a minute or two, so say that one has started, show it in the
+  // tray and the live panel, and say how it ended: a silent wait looks like nothing happened.
   async #summarizeInBackground(folder) {
+    console.info("[Recorder] Summarizing the recording");
+    this.#summaryState = { phase: "running", folder };
+    this.#hooks.setTrayStatus?.("Summarizing meeting...", "summary");
+    this.#notify("Summarizing the meeting", "summary.md will appear next to the transcript in a minute or two.");
+    this.#notifyLive();
     const result = await this.summarize(folder);
+    this.#hooks.setTrayStatus?.("", "summary");
     if (result.ok) {
+      console.info("[Recorder] Summary saved");
+      this.#summaryState = { phase: "done", folder };
       this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
       this.#hooks.onSummary?.(folder);
     } else {
-      this.#notify("Meeting summary failed", "The transcript was saved. Check the summary server in the log.");
+      console.warn(`[Recorder] Summary failed: ${result.error}`);
+      this.#summaryState = { phase: "failed", folder, error: String(result.error ?? "").slice(0, 200) };
+      this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
     }
+    this.#notifyLive.flush();
   }
 
   #startScreenshots(intervalSec) {
