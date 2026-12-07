@@ -7,5 +7,12 @@
   "author": "Teams II",
   "license": "GPL-3.0-or-later",
   "config": "configFragment.js",
-  "alwaysOn": true
+  "alwaysOn": true,
+  "settingsHost": "settings/host.js",
+  "settingsWidgets": [
+    {
+      "section": "platform",
+      "script": "settings/preset.js"
+    }
+  ]
 }

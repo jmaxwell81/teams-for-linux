@@ -356,6 +356,18 @@ class PluginManager {
     return out;
   }
 
+  /** Settings-window widgets of valid built-in plugins (active or not: the form still shows their fields): [{ id, dir, widgets: [{kind, key, script}], host }]. */
+  settingsWidgets() {
+    const out = [];
+    for (const id of this.#order) {
+      const rec = this.#records.get(id);
+      const m = rec?.manifest;
+      if (!rec?.builtin || !m || (m.settingsWidgets.length === 0 && !m.settingsHost)) continue;
+      out.push({ id, dir: rec.dir, widgets: m.settingsWidgets, host: m.settingsHost });
+    }
+    return out;
+  }
+
   /** Scripts of active plugins that hold renderer.inject, to run in the Teams page. */
   rendererScripts() {
     const out = [];

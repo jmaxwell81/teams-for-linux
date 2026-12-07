@@ -17,5 +17,32 @@
     "core"
   ],
   "configNamespace": "servicenow",
-  "config": "configFragment.js"
+  "config": "configFragment.js",
+  "settingsHost": "settings/host.js",
+  "settingsWidgets": [
+    {
+      "widget": "filters",
+      "script": "settings/filters.js"
+    },
+    {
+      "widget": "tablefields",
+      "script": "settings/fields.js"
+    },
+    {
+      "widget": "instance",
+      "script": "settings/fields.js"
+    },
+    {
+      "section": "servicenow",
+      "script": "settings/actions.js"
+    },
+    {
+      "extra": "auth",
+      "script": "settings/auth.js"
+    },
+    {
+      "path": "servicenow.auth.mode",
+      "script": "settings/auth.js"
+    }
+  ]
 }

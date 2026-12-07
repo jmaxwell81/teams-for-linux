@@ -214,7 +214,7 @@ describe('settings live apply', () => {
 });
 
 describe('settings IPC allow-list', () => {
-	for (const channel of ['plugin:teams2-settings:local-load', 'plugin:teams2-settings:local-save', 'plugin:teams2-settings:local-restart', 'plugin:teams2-settings:local-import-monitor', 'plugin:teams2-settings:local-export-monitor', 'plugin:teams2-settings:local-test-instance']) {
+	for (const channel of ['plugin:teams2-settings:local-load', 'plugin:teams2-settings:local-save', 'plugin:teams2-settings:local-restart', 'plugin:teams2-settings:local-widget-call']) {
 		it(`${channel} is allowlisted and app-page only`, () => {
 			setPluginActive('teams2-settings', true);
 			assert.ok(validateIpcChannel(channel));
@@ -225,7 +225,7 @@ describe('settings IPC allow-list', () => {
 	it('the preload exposes exactly the allowlisted channels', () => {
 		const src = fs.readFileSync(path.join(__dirname, '../../app/plugins/teams2-settings/ui/preload.js'), 'utf8');
 		const used = [...src.matchAll(/"(plugin:teams2-settings:local-[a-z-]+)"/g)].map((m) => m[1]).sort();
-		assert.ok(used.length >= 6);
+		assert.ok(used.includes('plugin:teams2-settings:local-widget-call') && used.length >= 6);
 		setPluginActive('teams2-settings', true);
 		for (const channel of used) assert.ok(validateIpcChannel(channel), `${channel} is not allowed`);
 	});

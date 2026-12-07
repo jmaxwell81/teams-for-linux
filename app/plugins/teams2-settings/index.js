@@ -1,15 +1,10 @@
 const { BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
-const fs = require("node:fs");
 const path = require("node:path");
 const { buildSchema, fieldIndex, pluginSections, readPath } = require("./schema");
 const { saveChanges, readConfigFile, validateChanges } = require("./store");
-const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../servicenow/config");
-const { probeInstance } = require("../servicenow/probe");
-const { migrateImportFile, pendingSkipped } = require("./migrate");
 const { applyLive } = require("./live");
-const { getAuthService } = require("../servicenow/authFactory");
 const { registerPluginsIpc } = require("./pluginsIpc");
-const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("../platform/presets");
+const { createWidgetHosts } = require("./widgets");
 
 const UI_DIR = path.join(__dirname, "ui");
 
@@ -30,6 +25,7 @@ class TeamsIISettings {
   #plugins;
   #ipcRegistered = false;
   #section = null;
+  #widgetHosts = null;
 
   /**
    * @param {object} o
@@ -47,6 +43,12 @@ class TeamsIISettings {
     this.#isWatching = isWatching;
     this.#restart = restart;
     this.#onChange = onChange;
+  }
+
+  /** The settings widgets of the plugins (their scripts, start-up data and button handlers), built on first use. */
+  #widgets() {
+    this.#widgetHosts ??= createWidgetHosts(this.#plugins?.manager?.settingsWidgets() ?? []);
+    return this.#widgetHosts;
   }
 
   /** Core fields plus the options of every valid plugin (their paths are plugins.<id>.<key>). */
@@ -99,7 +101,7 @@ class TeamsIISettings {
 
   /** What the window shows: schema, the saved values, and which restart-only values differ from the running ones. */
   load() {
-    migrateImportFile(this.#configFile, this.#config.servicenow);
+    this.#widgets().beforeLoad({ configFile: this.#configFile, config: this.#config });
     const file = readConfigFile(this.#configFile);
     const values = {};
     const pendingRestart = [];
@@ -109,20 +111,15 @@ class TeamsIISettings {
       const running = readPath(this.#config, p) ?? field.default ?? null;
       if (field.apply === "restart" && JSON.stringify(values[p]) !== JSON.stringify(running)) pendingRestart.push(p);
     }
-    const version = process.versions.chrome;
-    const preset = detectPreset(
-      { ua: values[UA_KEY], emulate: values[EMULATE_KEY], defaultUa: this.#idx().get(UA_KEY)?.default },
-      version
-    );
+    const widgetData = this.#widgets().data({ file, values, index: this.#idx() });
     return {
       schema: buildSchema(),
       pluginSections: this.#pluginSections(),
       plugins: this.#plugins?.manager.list() ?? [],
-      presets: platformPresets(version),
-      preset,
+      widgets: this.#widgets().scripts(),
+      widgetData,
       values,
       pendingRestart,
-      skippedQueues: pendingSkipped(file.servicenow, values["servicenow.filters"]),
       section: this.#section,
       configFile: this.#configFile,
       relaunchesOnSave: this.#isWatching(),
@@ -176,72 +173,18 @@ class TeamsIISettings {
     });
     // The settings page saves a map of changed settings; main validates it again and answers with errors or what applied.
     ipcMain.handle("plugin:teams2-settings:local-save", (event, changes) => (fromWindow(event) ? this.save(changes) : { ok: false, errors: { "": "refused" } }));
-    // Import: pick a Ticket Monitor config file; answers with proposed changes, nothing is saved here.
-    ipcMain.handle("plugin:teams2-settings:local-import-monitor", async (event, opts) => {
-      if (!fromWindow(event)) return { ok: false, message: "refused" };
-      const picked = await dialog.showOpenDialog(this.#window, {
-        title: "Import Ticket Monitor config",
-        properties: ["openFile"],
-        filters: [{ name: "JSON", extensions: ["json"] }],
+    // Buttons of the plugins' settings widgets (see widgets.js): { id, name, payload } to that plugin's settings host.
+    ipcMain.handle("plugin:teams2-settings:local-widget-call", (event, req) => {
+      if (!fromWindow(event) || !req || typeof req !== "object") return { ok: false, message: "refused" };
+      return this.#widgets().call(req.id, req.name, req.payload, {
+        window: this.#window,
+        dialog,
+        net,
+        readConfig: () => readConfigFile(this.#configFile),
+        validate: (values) => validateChanges(values, this.#idx()),
+        defaultOf: (p) => this.#idx().get(p)?.default,
       });
-      if (picked.canceled || picked.filePaths.length === 0) return { ok: false, canceled: true };
-      try {
-        const file = picked.filePaths[0];
-        if (fs.statSync(file).size > 5 * 1024 * 1024) throw new Error("the file is larger than 5 MB");
-        const parsed = monitorToChanges(JSON.parse(fs.readFileSync(file, "utf8")), readConfigFile(this.#configFile).servicenow?.instance);
-        // Merge by name here, so the form gets the final list; existing filters win unless the user asked to overwrite.
-        const merged = mergeFilters(Array.isArray(opts?.current) ? opts.current : [], parsed.filters, opts?.overwrite === true);
-        return { ok: true, ...parsed, ...merged };
-      } catch (error) {
-        return { ok: false, message: `Could not read that file (${error.message}).` };
-      }
     });
-    // Export: write the form's current ServiceNow values in the Ticket Monitor's file format.
-    ipcMain.handle("plugin:teams2-settings:local-export-monitor", async (event, values) => {
-      if (!fromWindow(event)) return { ok: false, message: "refused" };
-      const { errors, clean } = validateChanges(values ?? {}, this.#idx());
-      if (Object.keys(errors).length > 0) return { ok: false, message: "Fix the highlighted ServiceNow values first.", errors };
-      const picked = await dialog.showSaveDialog(this.#window, {
-        title: "Export Ticket Monitor config",
-        defaultPath: "servicenow-ticket-monitor-config.json",
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-      if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-      try {
-        const get = (p) => clean[p] ?? this.#idx().get(p)?.default;
-        const data = exportMonitorConfig({
-          instance: get("servicenow.instance"),
-          pollSec: get("servicenow.pollSec"),
-          additionalFields: get("servicenow.additionalFields"),
-          tableFields: get("servicenow.tableFields"),
-          colors: { red: get("servicenow.colors.red"), yellow: get("servicenow.colors.yellow"), green: get("servicenow.colors.green") },
-          debug: get("servicenow.debug"),
-          filters: get("servicenow.filters"),
-        });
-        fs.writeFileSync(picked.filePath, JSON.stringify(data, null, 2) + "\n");
-        return { ok: true, message: `Exported ${data.queues.length} queues.` };
-      } catch (error) {
-        return { ok: false, message: `Could not write the file (${error.message}).` };
-      }
-    });
-    // Test connection: one unauthenticated GET to the instance (a 401 means it is reachable).
-    ipcMain.handle("plugin:teams2-settings:local-test-instance", (event, input) => (fromWindow(event) ? probeInstance(String(input ?? ""), (url, init) => net.fetch(url, init)) : { ok: false, message: "refused" }));
-    // ServiceNow credentials. Replies carry yes/no and messages only, never a password, secret or token, and
-    // the saved values (not the unsaved form) are what sign-in and test use.
-    const saved = () => readConfigFile(this.#configFile).servicenow ?? {};
-    const guard = (event, fn) => (fromWindow(event) ? fn() : { ok: false, message: "refused" });
-    // What is stored (booleans), whether the keyring works, and the redirect URI to register.
-    ipcMain.handle("plugin:teams2-settings:local-auth-status", (event) => guard(event, () => ({ ok: true, ...getAuthService().status(saved()) })));
-    // Store the basic password or the OAuth client secret, encrypted. The value is never echoed back.
-    ipcMain.handle("plugin:teams2-settings:local-secret-set", (event, req) => guard(event, () => ({ ...getAuthService().setSecret(req?.name, req?.value), status: getAuthService().status(saved()) })));
-    // Delete a stored secret.
-    ipcMain.handle("plugin:teams2-settings:local-secret-clear", (event, name) => guard(event, () => ({ ...getAuthService().clearSecret(name), status: getAuthService().status(saved()) })));
-    // OAuth sign-in in a dedicated window.
-    ipcMain.handle("plugin:teams2-settings:local-oauth-signin", async (event) => (guard(event, () => true) === true ? { ...(await getAuthService().signIn(saved())), status: getAuthService().status(saved()) } : { ok: false, message: "refused" }));
-    // Forget the OAuth tokens.
-    ipcMain.handle("plugin:teams2-settings:local-oauth-signout", (event) => guard(event, () => ({ ...getAuthService().signOut(), status: getAuthService().status(saved()) })));
-    // One authenticated GET with the saved sign-in settings.
-    ipcMain.handle("plugin:teams2-settings:local-test-auth", async (event) => (guard(event, () => true) === true ? getAuthService().test(saved()) : { ok: false, message: "refused" }));
     registerPluginsIpc({ ipcMain, dialog, shell, service: this.#plugins?.service, fromWindow, getWindow: () => this.#window, afterChange: () => { this.#plugins?.mirror(); this.#onChange(); } });
     // The settings page asks for a relaunch to apply the restart-only changes.
     ipcMain.on("plugin:teams2-settings:local-restart", (event) => {

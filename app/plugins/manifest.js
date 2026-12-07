@@ -12,8 +12,10 @@ const OPTION_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,40}(?:\.[A-Za-z][A-Za-z0-9]{0,40})
 const NAMESPACE_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
 const RESERVED_KEYS = new Set(["enabled", "granted", "shortcut"]);
 const OPTION_TYPES = new Set(["boolean", "number", "string"]);
+// A settings widget entry names exactly one thing it draws: a field path, a widget name, a section id or a group "extra".
+const WIDGET_TARGETS = { path: /^[A-Za-z][A-Za-z0-9]{0,40}(?:\.[A-Za-z][A-Za-z0-9]{0,40}){0,4}$/, widget: /^[a-z][a-z0-9-]{0,30}$/, section: /^[a-z][a-z0-9-]{0,40}$/, extra: /^[a-z][a-z0-9-]{0,30}$/ };
 const WIDGETS = new Set(["toggle", "number", "select", "text", "url", "shortcut", "color"]);
-const KNOWN_KEYS = new Set(["id", "name", "version", "apiVersion", "description", "author", "license", "main", "ui", "renderer", "permissions", "network", "networkPost", "options", "configNamespace", "config", "alwaysOn", "rendererTools", "$schema"]);
+const KNOWN_KEYS = new Set(["id", "name", "version", "apiVersion", "description", "author", "license", "main", "ui", "renderer", "permissions", "network", "networkPost", "options", "configNamespace", "config", "alwaysOn", "rendererTools", "settingsWidgets", "settingsHost", "$schema"]);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -155,6 +157,29 @@ function validateManifest(raw, { dir, builtin = false }) {
       }
     }
   }
+  // Built-in only: renderer scripts for the Teams II settings window, each declaring what it draws (see
+  // teams2-settings/ui/registry.js), and an optional main-side module with their data and IPC handlers.
+  let settingsWidgets = [];
+  let settingsHost = null;
+  if (raw.settingsWidgets !== undefined || raw.settingsHost !== undefined) {
+    if (!builtin) errors.push("settingsWidgets and settingsHost are only allowed for built-in plugins");
+    else {
+      if (raw.settingsWidgets !== undefined) {
+        if (!Array.isArray(raw.settingsWidgets) || raw.settingsWidgets.length > 30) errors.push("settingsWidgets must be a list of up to 30 entries");
+        else for (const w of raw.settingsWidgets) {
+          const kinds = isObject(w) ? Object.keys(WIDGET_TARGETS).filter((k) => w[k] !== undefined) : [];
+          const problem = kinds.length !== 1 ? "needs exactly one of path, widget, section, extra" : !WIDGET_TARGETS[kinds[0]].test(String(w[kinds[0]])) ? `bad ${kinds[0]}` : checkEntryPath(dir, w.script, ".js");
+          if (problem) errors.push(`settingsWidgets ${String(isObject(w) ? w.script : w).slice(0, 60)}: ${problem}`);
+          else settingsWidgets.push({ kind: kinds[0], key: w[kinds[0]], script: w.script });
+        }
+      }
+      if (raw.settingsHost !== undefined) {
+        const problem = checkEntryPath(dir, raw.settingsHost, ".js");
+        if (problem) errors.push(`settingsHost: ${problem}`);
+        else settingsHost = raw.settingsHost;
+      }
+    }
+  }
   let options = {};
   if (raw.options !== undefined) {
     if (configNamespace) errors.push("options are defined in options.js when configNamespace is used");
@@ -170,7 +195,7 @@ function validateManifest(raw, { dir, builtin = false }) {
       author: raw.author, license: raw.license,
       main: raw.main ?? null, ui: raw.ui ?? null, renderer: raw.renderer ?? null,
       permissions: perms, network: [...network], networkPost: post.map((p) => ({ host: p.host, reason: p.reason })),
-      options, configNamespace, config, alwaysOn, rendererTools,
+      options, configNamespace, config, alwaysOn, rendererTools, settingsWidgets, settingsHost,
     },
   };
 }

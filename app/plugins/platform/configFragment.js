@@ -9,7 +9,6 @@ module.exports = {
       {
         "id": "platform",
         "title": "Platform / user agent",
-        "preset": true,
         "note": "Changes what Teams' web app is told about the client, so features can differ. It does not enable Windows-only native features.",
         "groups": [
           {

@@ -70,7 +70,6 @@ function buildSchema(optionDefs = options) {
   return SECTIONS.map((section) => ({
     id: section.id,
     title: section.title,
-    preset: section.preset === true,
     note: section.note ?? null,
     toggle: section.toggle ? describeField(section.toggle, optionDefs) : null,
     groups: section.groups.map((group) => ({
@@ -95,7 +94,6 @@ function pluginSections(pluginDefs, titles = new Map()) {
     return {
       id: `plugin-${id}`,
       title: titles.get(id) ?? id,
-      preset: false,
       note: null,
       toggle: describeField(`${prefix}enabled`, defs),
       groups: [{ title: "Options", extra: null, fields: paths.filter((p) => p !== `${prefix}enabled`).map((p) => describeField(p, defs)).filter(Boolean) }],

@@ -2,10 +2,10 @@
 // config.json is the single source of truth for filters; servicenow.importFile
 // stays only as the path the Import button opens. Pure Node, tested against a temp dir.
 const fs = require("node:fs");
-const { fieldIndex, readPath } = require("./schema");
-const { validateChanges, mergeChanges, readConfigFile, writeConfigFile } = require("./store");
-const { monitorToChanges } = require("../servicenow/config");
-const { setPath } = require("./live");
+const { fieldIndex, readPath } = require("../../teams2-settings/schema");
+const { validateChanges, mergeChanges, readConfigFile, writeConfigFile } = require("../../teams2-settings/store");
+const { monitorToChanges } = require("../config");
+const { setPath } = require("../../teams2-settings/live");
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 

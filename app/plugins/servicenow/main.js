@@ -2,7 +2,7 @@
 
 const ServiceNowPanel = require("./controller");
 const { getAuthService } = require("./authFactory");
-const { migrateImportFile } = require("../teams2-settings/migrate");
+const { migrateImportFile } = require("./settings/migrate");
 
 /**
  * Entry of the built-in ServiceNow plugin. The panel keeps its own request guard (guard.js: https, the
