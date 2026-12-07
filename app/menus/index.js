@@ -984,11 +984,30 @@ function assignContextMenuHandler(menus) {
 
     assignReplaceWordHandler(params, menu, menus);
     assignAddToDictionaryHandler(params, menu, menus);
+    assignSaveChatHandler(menu, menus);
 
     if (menu.items.length > 0) {
       menu.popup();
     }
   };
+}
+
+// Right-click "Save chat transcript": the quiet way to archive the open chat (recorder.chatSaveMenu), for
+// people who keep the in-page Save chat button off. Not offered over a call, where the recorder owns the chat.
+function assignSaveChatHandler(menu, menus) {
+  const recorder = menus.recorderManager;
+  if (!recorder?.isEnabled() || menus.configGroup.startupConfig.recorder?.chatSaveMenu === false || recorder.isInCall()) return;
+  if (menu.items.length > 0) menu.append(new MenuItem({ type: "separator" }));
+  menu.append(
+    new MenuItem({
+      label: "Save chat transcript",
+      submenu: [
+        { label: "Today", click: () => menus.archiveChat("today") },
+        { label: "This week", click: () => menus.archiveChat("week") },
+        { label: "All", click: () => menus.archiveChat("all") },
+      ],
+    })
+  );
 }
 
 function assignReplaceWordHandler(params, menu, menus) {

@@ -1338,7 +1338,8 @@ module.exports = {
           audio: false,
           captureMeetingChat: true,
           weekStart: 1,
-          chatSaveButton: true,
+          chatSaveButton: false,
+          chatSaveMenu: true,
           endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
@@ -1380,7 +1381,12 @@ module.exports = {
           "chatSaveButton": {
             type: "boolean",
             describe:
-              "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default on; applies at once.",
+              "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default off (use recorder.chatSaveMenu, the right-click item); applies at once.",
+          },
+          "chatSaveMenu": {
+            type: "boolean",
+            describe:
+              "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on.",
           },
           "weekStart": {
             type: "number",
