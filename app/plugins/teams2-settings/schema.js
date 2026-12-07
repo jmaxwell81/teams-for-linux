@@ -5,11 +5,11 @@
 // options.js does not carry numeric ranges, the grouping or the widget a field
 // wants, so those live in SECTIONS and LIMITS below. Everything else (type,
 // choices, describe, default) is read from options.js.
-const options = require("../config/options");
+const options = require("../../config/options");
 
 // Live-apply paths, field limits/widgets and the form sections of the built-in plugins come from their config
 // fragments (app/plugins/*/config.js); the window only knows how to render them.
-const parts = require("../plugins/builtinConfig").settingsParts();
+const parts = require("../builtinConfig").settingsParts();
 const LIVE_PATHS = new Set(parts.livePaths);
 const LIMITS = parts.limits;
 const SECTIONS = parts.sections;

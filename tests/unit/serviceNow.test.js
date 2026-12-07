@@ -373,8 +373,8 @@ describe('panel page and wiring (source-level)', () => {
 
 describe('group by', () => {
 	const { cleanGroupBy, groupQuery, groupListUrl, parseStats } = require('../../app/plugins/servicenow/groups');
-	const { moveItem } = require('../../app/settings/ui/order');
-	const { validateChanges } = require('../../app/settings/store');
+	const { moveItem } = require('../../app/plugins/teams2-settings/ui/order');
+	const { validateChanges } = require('../../app/plugins/teams2-settings/store');
 	const stats = {
 		result: [
 			{ stats: { count: '3' }, groupby_fields: [{ field: 'business_service', value: 'abc123', display_value: 'Payroll' }] },

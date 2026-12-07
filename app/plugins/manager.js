@@ -5,7 +5,7 @@ const path = require("node:path");
 const { readManifest } = require("./manifest");
 const { requiredTokens, missingTokens, describeTokens } = require("./permissions");
 const { createContext } = require("./context");
-const { readPath } = require("../settings/schema");
+const { readPath } = require("./teams2-settings/schema");
 const { resolveMenuItems } = require("./menu");
 const { flagValue } = require("../cliCommands");
 
@@ -289,8 +289,8 @@ class PluginManager {
       const active = rec.state === "active";
       if (!active && !rec.builtin) continue;
       const items = active ? resolveMenuItems(rec.menu, log) : [];
-      if (!rec.builtin && items.length === 0) continue;
-      if (rec.builtin) {
+      if ((!rec.builtin || rec.manifest.alwaysOn) && items.length === 0) continue;
+      if (rec.builtin && !rec.manifest.alwaysOn) {
         const name = rec.manifest.name;
         if (rec.state === "error") items.push({ label: `Failed to start: ${rec.error}`.slice(0, 80), enabled: false });
         if (items.length > 0) items.push({ type: "separator" });

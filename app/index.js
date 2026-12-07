@@ -32,7 +32,6 @@ const QuickChatManager = require("./quickChat");
 const { parseCliCommands } = require("./cliCommands");
 const { createPluginSystem } = require("./plugins");
 const { answerStatus } = require("./plugins/cliStatus");
-const TeamsIISettings = require("./settings");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
@@ -155,7 +154,6 @@ let teamsStateService = null;
 let teamsControlService = null;
 let quickChatManager = null;
 let pluginSystem = null;
-let teamsIISettings = null;
 
 const { createPlayer } = require("./audio/player");
 const player = createPlayer();
@@ -714,8 +712,8 @@ async function initializePlugins() {
     getWindow: () => mainAppWindow.getWindow(),
     getTray: () => mainAppWindow.getTray(),
     onChange: () => mainAppWindow.refreshMenu(),
-    openSettings: (section) => teamsIISettings?.show(section),
-    saveSettings: (changes) => teamsIISettings?.save(changes) ?? { ok: false },
+    restart: restartApp,
+    isWatching: () => appConfig.isWatchingConfigFile,
   });
   mainAppWindow.setPlugins(pluginSystem.manager);
   mainAppWindow.setCliCommandHandler(handleCliCommands);
@@ -723,20 +721,6 @@ async function initializePlugins() {
     pluginSystem.shutdown();
   });
   await pluginSystem.start();
-}
-
-// The Teams II settings window. Created after the plugin system, whose plugins it tells about live changes.
-function initializeSettings() {
-  const settings = teamsIISettings = new TeamsIISettings({
-    config,
-    configFile: appConfig.configFilePath,
-    isWatching: () => appConfig.isWatchingConfigFile,
-    plugins: pluginSystem,
-    restart: restartApp,
-    onChange: () => mainAppWindow.refreshMenu(),
-  });
-  mainAppWindow.setSettings(settings);
-  mainAppWindow.refreshMenu();
 }
 
 // Commands for this running instance, from its own argv or a second launch's: `--plugin ...`, then the flags
@@ -927,7 +911,6 @@ async function handleAppReady() {
     }
     initializeQuickChat();
     await initializePlugins();
-    initializeSettings();
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();
 

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseCliCommands } = require('../../app/cliCommands');
-const { validateIpcChannel, isSenderAllowed, registerPluginChannel, unregisterPluginChannel, appPageOnlyChannels } = require('../../app/security/ipcValidator');
+const { validateIpcChannel, isSenderAllowed, registerPluginChannel, unregisterPluginChannel } = require('../../app/security/ipcValidator');
 const { resolvePluginFile, fileResponse, CSP } = require('../../app/plugins/ui/protocol');
 const { tmp, writePlugin, manifest } = require('./helpers/pluginFixtures');
 
@@ -36,9 +36,9 @@ describe('plugin IPC channels', () => {
 		for (const bad of ['plugin:Clock:x', 'plugin:clock:', 'plugin:clock', 'plugin::x', 'plugin:clock:a:b', 'servicenow:x', 'plugin:../x:y']) assert.throws(() => registerPluginChannel(bad), /bad plugin channel/, bad);
 	});
 	it('keeps the Plugins tab channels to app pages only', () => {
-		for (const c of ['list', 'set-enabled', 'stage', 'commit', 'cancel', 'remove', 'reveal']) assert.ok(appPageOnlyChannels.has(`teams2-settings:plugins-${c}`), c);
-		assert.strictEqual(isSenderAllowed('teams2-settings:plugins-stage', { senderFrame: { url: 'plugin://clock/panel.html' } }), false);
-		assert.strictEqual(isSenderAllowed('teams2-settings:plugins-stage', { senderFrame: { url: 'https://teams.microsoft.com/' } }), false);
+		for (const c of ['list', 'set-enabled', 'stage', 'commit', 'cancel', 'remove', 'reveal']) assert.strictEqual(isSenderAllowed(`plugin:teams2-settings:local-plugins-${c}`, { senderFrame: { url: 'https://teams.microsoft.com/' } }), false, c);
+		assert.strictEqual(isSenderAllowed('plugin:teams2-settings:local-plugins-stage', { senderFrame: { url: 'plugin://clock/panel.html' } }), false);
+		assert.strictEqual(isSenderAllowed('plugin:teams2-settings:local-plugins-stage', { senderFrame: { url: 'https://teams.microsoft.com/' } }), false);
 	});
 });
 
@@ -107,5 +107,20 @@ describe('generic plugin channels and page tools', () => {
 		for (const key of ['recorder', 'servicenow', 'keepAlive', 'reminders']) assert.ok(options[key], key);
 		assert.ok(options.media.fields['microphone.noiseSuppression']);
 		assert.deepStrictEqual(fragments().map((f) => f.id), ['recorder', 'keepalive', 'reminders', 'servicenow', 'platform', 'microphone']);
+	});
+});
+
+describe('built-in plugin folders', () => {
+	it('every one under app/plugins has a valid built-in manifest', () => {
+		const { readManifest } = require('../../app/plugins/manifest');
+		const root = path.join(__dirname, '..', '..', 'app', 'plugins');
+		const ids = [];
+		for (const name of fs.readdirSync(root)) {
+			if (!fs.existsSync(path.join(root, name, 'plugin.json'))) continue;
+			const r = readManifest(path.join(root, name), { builtin: true });
+			assert.ok(r.ok, `${name}: ${r.errors}`);
+			ids.push(name);
+		}
+		for (const id of ['recorder', 'servicenow', 'keepalive', 'reminders', 'platform', 'microphone', 'teams2-settings']) assert.ok(ids.includes(id), id);
 	});
 });

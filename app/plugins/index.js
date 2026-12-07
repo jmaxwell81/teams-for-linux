@@ -12,8 +12,8 @@ const { createClipboard } = require("./clipboard");
 const { createTeamsBridge } = require("./teamsBridge");
 const { serveFolder, SCHEME } = require("./ui/protocol");
 const { registerPluginChannel, unregisterPluginChannel, setPluginActive } = require("../security/ipcValidator");
-const { readConfigFile, writeConfigFile, mergeChanges } = require("../settings/store");
-const { setPath } = require("../settings/live");
+const { readConfigFile, writeConfigFile, mergeChanges } = require("./teams2-settings/store");
+const { setPath } = require("./teams2-settings/live");
 
 const UI_DIR = path.join(__dirname, "ui");
 
@@ -27,10 +27,10 @@ const UI_DIR = path.join(__dirname, "ui");
  * @param {() => Electron.BrowserWindow | null} o.getWindow
  * @param {() => void} o.onChange - menu refresh
  * @param {() => ({setStatusLine(key: string, text: string): void} | null)} [o.getTray]
- * @param {(section?: string) => void} [o.openSettings] - opens the Teams II settings window on a section
- * @param {(changes: Record<string, unknown>) => ({ok: boolean})} [o.saveSettings] - the settings window's validate, write and live-apply path
+ * @param {() => void} [o.restart] - relaunch the app
+ * @param {() => boolean} [o.isWatching] - true when saving the config file relaunches the app (watchConfigFile)
  */
-function createPluginSystem({ config, configFile, getWindow, getTray = () => null, onChange, openSettings = () => {}, saveSettings = () => ({ ok: false }) }) {
+function createPluginSystem({ config, configFile, getWindow, getTray = () => null, onChange, restart = () => {}, isWatching = () => false }) {
   const userData = app.getPath("userData");
   const getTeams = () => getWindow()?.webContents ?? null;
   const panels = new Set();
@@ -71,6 +71,10 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
       onChange,
       openSettings,
       saveSettings,
+      restart,
+      isWatching,
+      /** The plugin system itself ({manager, service}), for the settings plugin's Plugins tab. */
+      pluginSystem: () => system,
       reservedShortcuts: () => reservedShortcuts(id),
       claimShortcuts(get) {
         claims.set(id, get);
@@ -98,6 +102,10 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
       },
     };
   };
+
+  // The Teams II settings window is the built-in teams2-settings plugin; its api is what its activate() returned.
+  const openSettings = (section) => manager.api("teams2-settings")?.show(section);
+  const saveSettings = (changes) => manager.api("teams2-settings")?.save(changes) ?? { ok: false };
 
   const teams = createTeamsBridge({ getTeams, clipboard: createClipboard({ clipboard, ClipboardItem }) });
 
@@ -200,7 +208,7 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
     cliNames = writeStatuses(userData, manager.cliStatus(), cliNames);
   }
 
-  return {
+  const system = {
     manager,
     service,
     /** Run the command-line flags active plugins registered (ctx.cli.flag). */
@@ -233,6 +241,7 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
       mirrorCli();
     },
   };
+  return system;
 }
 
 module.exports = { createPluginSystem };

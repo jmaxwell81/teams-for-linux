@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const { fieldIndex, readPath } = require("./schema");
 const { validateChanges, mergeChanges, readConfigFile, writeConfigFile } = require("./store");
-const { monitorToChanges } = require("../plugins/servicenow/config");
+const { monitorToChanges } = require("../servicenow/config");
 const { setPath } = require("./live");
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;

@@ -804,14 +804,6 @@ class Menus {
     }
   }
 
-  setSettings(settings) {
-    this.settings = settings;
-  }
-
-  showTeamsIISettings(section = null) {
-    this.settings?.show(section);
-  }
-
   setPlugins(manager) {
     this.pluginManager = manager;
   }

@@ -175,7 +175,7 @@ local pages (never a Teams page). Handlers still check their sender. The page-si
 channel `plugin-renderer:tools`, answered only to the Teams window.
 
 Not yet generic: a plugin cannot add widgets to the Teams II settings window. The ServiceNow queue cards, the filters
-editor, sign-in buttons and the platform preset picker are rendered by `app/settings/ui/settings.js` by widget name.
+editor, sign-in buttons and the platform preset picker are rendered by `app/plugins/teams2-settings/ui/settings.js` by widget name.
 
 ## Built-in features that are plugins
 
@@ -219,7 +219,7 @@ window.plugin = {
 
 ## Options and settings
 
-`options` entries are turned into settings fields by `app/settings/schema.js` (`describeField` accepts them as `plugins.<id>.<key>`), so the form, validation, defaults and "live / restart" behaviour are the ones the rest of Teams II settings use. Each plugin gets a card in the Plugins tab, and its enable switch is `plugins.<id>.enabled`. Values are written to `config.json` through the same atomic `saveChanges`. No plugin option is a secret; use `ctx.secrets`.
+`options` entries are turned into settings fields by `app/plugins/teams2-settings/schema.js` (`describeField` accepts them as `plugins.<id>.<key>`), so the form, validation, defaults and "live / restart" behaviour are the ones the rest of Teams II settings use. Each plugin gets a card in the Plugins tab, and its enable switch is `plugins.<id>.enabled`. Values are written to `config.json` through the same atomic `saveChanges`. No plugin option is a secret; use `ctx.secrets`.
 
 `config.json` shape:
 
@@ -343,7 +343,7 @@ What stayed ServiceNow's own, on purpose:
 - `guard.js` and the request path. The panel signs in with the instance's session cookies or OAuth, which `ctx.http` (cookie-less, hosts fixed in the manifest) cannot do, and the instance host is user data, not a manifest constant. Its guard is the same kind of choke point (https, the configured origin only, GET plus the one OAuth token POST) and has its own tests.
 - `secrets.js` and `authService.js`: existing encrypted files (`servicenow-*.enc`) that users already have; moving them to `plugin-secrets/` would lose stored passwords.
 - Its fixed `servicenow:*` IPC channels, which are in the static allow-list, and its own page and preload (`window.snPanel`). It does not use `window.plugin` or the `plugin://` protocol. It is a shipped file, loaded by `loadFile`, and a test pins its CSP.
-- The bespoke settings widgets (filters editor, sign-in panel) in `app/settings/`, and the option definitions in `app/config/options.js`.
+- The bespoke settings widgets (filters editor, sign-in panel) in `app/plugins/teams2-settings/`, and the option definitions in `app/config/options.js`.
 - The built-in plugin receives `ctx.core` (permission `core`: config file path, the window getters, `openSettings`). User plugins never do. Its credentials service now lives in `app/plugins/servicenow/authFactory.js`, shared with the settings window.
 
 ## Where the code is
@@ -357,7 +357,7 @@ What stayed ServiceNow's own, on purpose:
 | Plugin page: preload, `plugin://` protocol and CSP, generic handle | `app/plugins/ui/` |
 | Install, zip, checksum, remove | `app/plugins/service.js`, `installer.js`, `zip.js`, `scripts/plugin-pack.js` |
 | Wiring to Electron | `app/plugins/index.js` |
-| Plugins tab and its IPC | `app/settings/ui/plugins.js`, `app/settings/pluginsIpc.js`, `pluginSections` in `app/settings/schema.js` |
+| Plugins tab and its IPC | `app/plugins/teams2-settings/ui/plugins.js`, `app/plugins/teams2-settings/pluginsIpc.js`, `pluginSections` in `app/plugins/teams2-settings/schema.js` |
 | IPC allow-list | `registerPluginChannel` in `app/security/ipcValidator.js` |
 | CLI | `app/cliCommands.js`, `app/index.js` |
 | Menu items and validation | `app/plugins/menu.js` |

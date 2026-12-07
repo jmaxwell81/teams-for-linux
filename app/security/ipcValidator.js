@@ -129,31 +129,6 @@ const allowedChannels = new Set([
   // Page-side tool list: a Teams page asks which built-in plugin tools to load (answered only to the Teams window).
   'plugin-renderer:tools',
 
-  // Teams II settings window (app/settings): reads the option schema and saved
-  // values, saves validated changes to config.json, asks for a relaunch. App
-  // pages only: a Teams page must never be able to rewrite the config.
-  'teams2-settings:load',
-  'teams2-settings:save',
-  // main -> renderer only (scroll to a section); not gated, listed for the authoritative allowlist.
-  'teams2-settings:goto',
-  'teams2-settings:restart',
-  'teams2-settings:import-monitor',
-  'teams2-settings:export-monitor',
-  'teams2-settings:test-instance',
-  'teams2-settings:auth-status',
-  'teams2-settings:secret-set',
-  'teams2-settings:secret-clear',
-  'teams2-settings:oauth-signin',
-  'teams2-settings:oauth-signout',
-  'teams2-settings:test-auth',
-  'teams2-settings:plugins-list',
-  'teams2-settings:plugins-set-enabled',
-  'teams2-settings:plugins-stage',
-  'teams2-settings:plugins-commit',
-  'teams2-settings:plugins-cancel',
-  'teams2-settings:plugins-remove',
-  'teams2-settings:plugins-reveal',
-
   // Renderer-side error forwarding (registered in app/browser/preload.js)
   'unhandled-rejection',
   'window-error',
@@ -317,25 +292,6 @@ function unregisterPluginChannel(channel) {
 // with the preload on every start and is trusted for device permissions, and
 // the Graph channels send messages as the user (GHSA-58j7-22f8-6xqp).
 const appPageOnlyChannels = new Set([
-  'teams2-settings:load',
-  'teams2-settings:save',
-  'teams2-settings:restart',
-  'teams2-settings:import-monitor',
-  'teams2-settings:export-monitor',
-  'teams2-settings:test-instance',
-  'teams2-settings:auth-status',
-  'teams2-settings:secret-set',
-  'teams2-settings:secret-clear',
-  'teams2-settings:oauth-signin',
-  'teams2-settings:oauth-signout',
-  'teams2-settings:test-auth',
-  'teams2-settings:plugins-list',
-  'teams2-settings:plugins-set-enabled',
-  'teams2-settings:plugins-stage',
-  'teams2-settings:plugins-commit',
-  'teams2-settings:plugins-cancel',
-  'teams2-settings:plugins-remove',
-  'teams2-settings:plugins-reveal',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',

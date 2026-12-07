@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const { PermissionError } = require("./errors");
 const { createHttp } = require("./http");
 const { createSecrets } = require("./secrets");
-const { readPath } = require("../settings/schema");
+const { readPath } = require("./teams2-settings/schema");
 const { requiredTokens } = require("./permissions");
 const { validateMenuItem } = require("./menu");
 

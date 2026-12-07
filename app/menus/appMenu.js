@@ -3,18 +3,6 @@ const buildProfilesMenu = require("./profilesMenu");
 const buildThemesMenu = require("./themesMenu");
 const themeIcon = require("./themeIcon");
 
-// "Teams II": the settings window and quick toggles that reflect the running
-// state. A toggle goes through the same validate, write and live-apply path as
-// the window, so tray and window cannot disagree.
-function buildTeamsIIMenu(Menus) {
-  return {
-    label: "Teams II",
-    submenu: [
-      { label: "Teams II settings...", click: () => Menus.showTeamsIISettings() },
-    ],
-  };
-}
-
 // Plugins > <plugin name>: each plugin's own entries (ctx.ui.menuItem), the same on the app menu and the tray.
 // Nothing here knows any plugin; see PluginManager.menuGroups.
 function buildPluginsMenu(Menus) {
@@ -48,7 +36,6 @@ exports = module.exports = (Menus) => ({
           },
         ]
       : []),
-    buildTeamsIIMenu(Menus),
     buildPluginsMenu(Menus),
     {
       label: "Refresh",

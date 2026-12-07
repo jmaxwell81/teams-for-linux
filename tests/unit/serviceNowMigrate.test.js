@@ -5,8 +5,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { migrateImportFile, pendingSkipped } = require('../../app/settings/migrate');
-const { saveChanges, readConfigFile } = require('../../app/settings/store');
+const { migrateImportFile, pendingSkipped } = require('../../app/plugins/teams2-settings/migrate');
+const { saveChanges, readConfigFile } = require('../../app/plugins/teams2-settings/store');
 const { mergeFilters, resolveConfig } = require('../../app/plugins/servicenow/config');
 
 const HOST = 'https://example.service-now.com';

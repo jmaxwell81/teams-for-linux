@@ -11,8 +11,8 @@ const { createAuth, authSettings, oauthSignIn } = require('../../app/plugins/ser
 const { createClient, UnauthenticatedError } = require('../../app/plugins/servicenow/api');
 const { guardedFetch } = require('../../app/plugins/servicenow/guard');
 const { AuthService } = require('../../app/plugins/servicenow/authService');
-const { buildSchema, fieldIndex } = require('../../app/settings/schema');
-const { validateChanges, saveChanges } = require('../../app/settings/store');
+const { buildSchema, fieldIndex } = require('../../app/plugins/teams2-settings/schema');
+const { validateChanges, saveChanges } = require('../../app/plugins/teams2-settings/store');
 
 const INSTANCE = 'https://example.service-now.com';
 const PASSWORD = 'pw-SECRET-123';

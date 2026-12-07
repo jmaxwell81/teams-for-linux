@@ -6,10 +6,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const options = require('../../app/config/options');
-const { buildSchema, fieldIndex, describeField, LIVE_PATHS, SECTIONS } = require('../../app/settings/schema');
-const { validateChanges, mergeChanges, saveChanges, readConfigFile } = require('../../app/settings/store');
-const { applyLive, classify } = require('../../app/settings/live');
-const { allowedChannels, appPageOnlyChannels } = require('../../app/security/ipcValidator');
+const { buildSchema, fieldIndex, describeField, LIVE_PATHS, SECTIONS } = require('../../app/plugins/teams2-settings/schema');
+const { validateChanges, mergeChanges, saveChanges, readConfigFile } = require('../../app/plugins/teams2-settings/store');
+const { applyLive, classify } = require('../../app/plugins/teams2-settings/live');
+const { validateIpcChannel, isSenderAllowed, setPluginActive } = require('../../app/security/ipcValidator');
 
 describe('settings schema', () => {
 	const index = fieldIndex();
@@ -214,18 +214,20 @@ describe('settings live apply', () => {
 });
 
 describe('settings IPC allow-list', () => {
-	for (const channel of ['teams2-settings:load', 'teams2-settings:save', 'teams2-settings:restart', 'teams2-settings:import-monitor', 'teams2-settings:export-monitor', 'teams2-settings:test-instance']) {
+	for (const channel of ['plugin:teams2-settings:local-load', 'plugin:teams2-settings:local-save', 'plugin:teams2-settings:local-restart', 'plugin:teams2-settings:local-import-monitor', 'plugin:teams2-settings:local-export-monitor', 'plugin:teams2-settings:local-test-instance']) {
 		it(`${channel} is allowlisted and app-page only`, () => {
-			assert.ok(allowedChannels.has(channel));
-			assert.ok(appPageOnlyChannels.has(channel));
+			setPluginActive('teams2-settings', true);
+			assert.ok(validateIpcChannel(channel));
+			assert.strictEqual(isSenderAllowed(channel, { senderFrame: { url: 'https://teams.microsoft.com/' } }), false);
 		});
 	}
 
 	it('the preload exposes exactly the allowlisted channels', () => {
-		const src = fs.readFileSync(path.join(__dirname, '../../app/settings/ui/preload.js'), 'utf8');
-		const used = [...src.matchAll(/"(teams2-settings:[a-z-]+)"/g)].map((m) => m[1]).sort();
+		const src = fs.readFileSync(path.join(__dirname, '../../app/plugins/teams2-settings/ui/preload.js'), 'utf8');
+		const used = [...src.matchAll(/"(plugin:teams2-settings:local-[a-z-]+)"/g)].map((m) => m[1]).sort();
 		assert.ok(used.length >= 6);
-		for (const channel of used) assert.ok(allowedChannels.has(channel), `${channel} is not allowlisted`);
+		setPluginActive('teams2-settings', true);
+		for (const channel of used) assert.ok(validateIpcChannel(channel), `${channel} is not allowed`);
 	});
 });
 
@@ -254,7 +256,7 @@ describe('KeepAlive.reconfigure', () => {
 
 describe('platform presets', () => {
 	const { platformPresets, presetToChanges, detectPreset } = require('../../app/plugins/platform/presets');
-	const { validateChanges } = require('../../app/settings/store');
+	const { validateChanges } = require('../../app/plugins/teams2-settings/store');
 	const V = '156.0.8078.109';
 	const defaultUa = 'Mozilla/5.0 (X11; Linux x86_64) default';
 

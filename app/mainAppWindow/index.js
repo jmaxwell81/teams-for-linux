@@ -1023,10 +1023,6 @@ exports.setPlugins = function (manager) {
   menus?.setPlugins(manager);
 };
 
-exports.setSettings = function (settings) {
-  menus?.setSettings(settings);
-};
-
 // Rebuild the app and tray menus so state-dependent labels (plugin entries) reflect the current state.
 exports.refreshMenu = function () {
   menus?.updateMenu();

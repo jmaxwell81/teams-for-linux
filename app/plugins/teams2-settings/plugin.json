@@ -1,0 +1,12 @@
+{
+  "id": "teams2-settings",
+  "name": "Teams II",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "The Teams II settings window: one form for the built-in plugins' options, the Plugins tab and the quick toggles.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": ["ui.tray", "core"],
+  "alwaysOn": true
+}

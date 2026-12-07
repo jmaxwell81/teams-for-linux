@@ -9,7 +9,7 @@ const path = require("node:path");
  *     options?: { <topLevelKey>: <option definition as in app/config/options.js> },
  *     extend?: { <existingKey>: { default?: object, fields?: object } },   // add nested keys to a core option
  *     settings?: { sections?: [...], limits?: { "<path>": {...} }, livePaths?: ["<path>"] } }   // Teams II settings window
- * app/config/options.js and app/settings/schema.js merge them, so no core file names a feature's options.
+ * app/config/options.js and app/plugins/teams2-settings/schema.js merge them, so no core file names a feature's options.
  * Read straight from disk (no Electron, no manifest validation) because the config is parsed before the app is ready.
  */
 let cache = null;

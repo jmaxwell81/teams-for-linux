@@ -3,13 +3,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { buildSchema, fieldIndex, pluginSections, readPath } = require("./schema");
 const { saveChanges, readConfigFile, validateChanges } = require("./store");
-const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../plugins/servicenow/config");
-const { probeInstance } = require("../plugins/servicenow/probe");
+const { monitorToChanges, exportMonitorConfig, mergeFilters } = require("../servicenow/config");
+const { probeInstance } = require("../servicenow/probe");
 const { migrateImportFile, pendingSkipped } = require("./migrate");
 const { applyLive } = require("./live");
-const { getAuthService } = require("../plugins/servicenow/authFactory");
+const { getAuthService } = require("../servicenow/authFactory");
 const { registerPluginsIpc } = require("./pluginsIpc");
-const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("../plugins/platform/presets");
+const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("../platform/presets");
 
 const UI_DIR = path.join(__dirname, "ui");
 
@@ -137,7 +137,7 @@ class TeamsIISettings {
       if (this.#window.isMinimized()) this.#window.restore();
       this.#window.show();
       this.#window.focus();
-      this.#window.webContents.send("teams2-settings:goto", this.#section);
+      this.#window.webContents.send("plugin:teams2-settings:local-goto", this.#section);
       return;
     }
     this.#window = new BrowserWindow({
@@ -166,7 +166,7 @@ class TeamsIISettings {
     this.#ipcRegistered = true;
     const fromWindow = (event) => this.#window && !this.#window.isDestroyed() && event.sender === this.#window.webContents;
     // The settings page asks for the schema and the saved values.
-    ipcMain.handle("teams2-settings:load", (event) => {
+    ipcMain.handle("plugin:teams2-settings:local-load", (event) => {
       if (!fromWindow(event)) return null;
       try {
         return this.load();
@@ -175,9 +175,9 @@ class TeamsIISettings {
       }
     });
     // The settings page saves a map of changed settings; main validates it again and answers with errors or what applied.
-    ipcMain.handle("teams2-settings:save", (event, changes) => (fromWindow(event) ? this.save(changes) : { ok: false, errors: { "": "refused" } }));
+    ipcMain.handle("plugin:teams2-settings:local-save", (event, changes) => (fromWindow(event) ? this.save(changes) : { ok: false, errors: { "": "refused" } }));
     // Import: pick a Ticket Monitor config file; answers with proposed changes, nothing is saved here.
-    ipcMain.handle("teams2-settings:import-monitor", async (event, opts) => {
+    ipcMain.handle("plugin:teams2-settings:local-import-monitor", async (event, opts) => {
       if (!fromWindow(event)) return { ok: false, message: "refused" };
       const picked = await dialog.showOpenDialog(this.#window, {
         title: "Import Ticket Monitor config",
@@ -197,7 +197,7 @@ class TeamsIISettings {
       }
     });
     // Export: write the form's current ServiceNow values in the Ticket Monitor's file format.
-    ipcMain.handle("teams2-settings:export-monitor", async (event, values) => {
+    ipcMain.handle("plugin:teams2-settings:local-export-monitor", async (event, values) => {
       if (!fromWindow(event)) return { ok: false, message: "refused" };
       const { errors, clean } = validateChanges(values ?? {}, this.#idx());
       if (Object.keys(errors).length > 0) return { ok: false, message: "Fix the highlighted ServiceNow values first.", errors };
@@ -225,26 +225,26 @@ class TeamsIISettings {
       }
     });
     // Test connection: one unauthenticated GET to the instance (a 401 means it is reachable).
-    ipcMain.handle("teams2-settings:test-instance", (event, input) => (fromWindow(event) ? probeInstance(String(input ?? ""), (url, init) => net.fetch(url, init)) : { ok: false, message: "refused" }));
+    ipcMain.handle("plugin:teams2-settings:local-test-instance", (event, input) => (fromWindow(event) ? probeInstance(String(input ?? ""), (url, init) => net.fetch(url, init)) : { ok: false, message: "refused" }));
     // ServiceNow credentials. Replies carry yes/no and messages only, never a password, secret or token, and
     // the saved values (not the unsaved form) are what sign-in and test use.
     const saved = () => readConfigFile(this.#configFile).servicenow ?? {};
     const guard = (event, fn) => (fromWindow(event) ? fn() : { ok: false, message: "refused" });
     // What is stored (booleans), whether the keyring works, and the redirect URI to register.
-    ipcMain.handle("teams2-settings:auth-status", (event) => guard(event, () => ({ ok: true, ...getAuthService().status(saved()) })));
+    ipcMain.handle("plugin:teams2-settings:local-auth-status", (event) => guard(event, () => ({ ok: true, ...getAuthService().status(saved()) })));
     // Store the basic password or the OAuth client secret, encrypted. The value is never echoed back.
-    ipcMain.handle("teams2-settings:secret-set", (event, req) => guard(event, () => ({ ...getAuthService().setSecret(req?.name, req?.value), status: getAuthService().status(saved()) })));
+    ipcMain.handle("plugin:teams2-settings:local-secret-set", (event, req) => guard(event, () => ({ ...getAuthService().setSecret(req?.name, req?.value), status: getAuthService().status(saved()) })));
     // Delete a stored secret.
-    ipcMain.handle("teams2-settings:secret-clear", (event, name) => guard(event, () => ({ ...getAuthService().clearSecret(name), status: getAuthService().status(saved()) })));
+    ipcMain.handle("plugin:teams2-settings:local-secret-clear", (event, name) => guard(event, () => ({ ...getAuthService().clearSecret(name), status: getAuthService().status(saved()) })));
     // OAuth sign-in in a dedicated window.
-    ipcMain.handle("teams2-settings:oauth-signin", async (event) => (guard(event, () => true) === true ? { ...(await getAuthService().signIn(saved())), status: getAuthService().status(saved()) } : { ok: false, message: "refused" }));
+    ipcMain.handle("plugin:teams2-settings:local-oauth-signin", async (event) => (guard(event, () => true) === true ? { ...(await getAuthService().signIn(saved())), status: getAuthService().status(saved()) } : { ok: false, message: "refused" }));
     // Forget the OAuth tokens.
-    ipcMain.handle("teams2-settings:oauth-signout", (event) => guard(event, () => ({ ...getAuthService().signOut(), status: getAuthService().status(saved()) })));
+    ipcMain.handle("plugin:teams2-settings:local-oauth-signout", (event) => guard(event, () => ({ ...getAuthService().signOut(), status: getAuthService().status(saved()) })));
     // One authenticated GET with the saved sign-in settings.
-    ipcMain.handle("teams2-settings:test-auth", async (event) => (guard(event, () => true) === true ? getAuthService().test(saved()) : { ok: false, message: "refused" }));
+    ipcMain.handle("plugin:teams2-settings:local-test-auth", async (event) => (guard(event, () => true) === true ? getAuthService().test(saved()) : { ok: false, message: "refused" }));
     registerPluginsIpc({ ipcMain, dialog, shell, service: this.#plugins?.service, fromWindow, getWindow: () => this.#window, afterChange: () => { this.#plugins?.mirror(); this.#onChange(); } });
     // The settings page asks for a relaunch to apply the restart-only changes.
-    ipcMain.on("teams2-settings:restart", (event) => {
+    ipcMain.on("plugin:teams2-settings:local-restart", (event) => {
       if (fromWindow(event)) this.#restart();
     });
   }
