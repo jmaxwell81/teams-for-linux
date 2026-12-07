@@ -18,6 +18,8 @@ function summarize(state) {
     total += f.count;
     if ((RANK[f.level] ?? 0) > RANK[worst]) worst = f.level;
   }
+  const alert = (state.filters ?? []).find((f) => f.alerting && f.alert);
+  if (alert && counted) return { label: total > 99 ? "99+" : String(total), level: "alert", color: alert.alert.color, title: `ServiceNow: ${total} tickets, ${alert.name} needs attention` };
   if (!counted) return { label: "SN", level: "none", color: colors.none, title: "ServiceNow" };
   return { label: total > 99 ? "99+" : String(total), level: worst, color: colors[worst], title: `ServiceNow: ${total} tickets` };
 }
@@ -31,7 +33,7 @@ function describe(state) {
   if (state.status === "signin") return { ...base, text: "ServiceNow: sign in needed", state: "warn" };
   if (state.status !== "ok" && state.status !== "paused") return { ...base, text: s.title, state: "critical" };
   if (s.level === "none") return { ...base, text: "ServiceNow: no queues counted", state: "idle" };
-  return { ...base, text: s.title, state: LEVEL_STATE[s.level] ?? "ok" };
+  return { ...base, text: s.title, state: s.level === "alert" ? "critical" : LEVEL_STATE[s.level] ?? "ok" };
 }
 
 module.exports = { DEFAULT_COLORS, summarize, describe };

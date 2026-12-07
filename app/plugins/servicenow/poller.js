@@ -70,7 +70,7 @@ class Poller {
     this.#now = now;
     this.#onUpdate = onUpdate;
     this.timers = timers;
-    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "", groupBy: f.groupBy ?? [], badge: f.badge !== false, groups: [], listUrl: "" }));
+    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "", groupBy: f.groupBy ?? [], alert: f.alert ?? null, alerting: false, badge: f.badge !== false, groups: [], listUrl: "" }));
   }
 
   start() {
@@ -141,7 +141,9 @@ class Poller {
         entry.listUrl = groupListUrl(this.#instance, filter.table, filter.query);
         for (const k of [...this.#groupCache.keys()]) if (k.startsWith(`${filter.id}\0`)) this.#groupCache.delete(k);
       }
+      const prev = entry.history.at(-1);
       entry.history = [...entry.history, count].slice(-HISTORY);
+      this.#alert(entry, count, prev);
       entry.count = count;
       entry.level = levelFor(count, filter.thresholds);
       entry.change = changeSince(entry.history);
@@ -153,6 +155,22 @@ class Poller {
       // One bad filter (a typo in its query) must not blank the others.
       entry.error = error.message;
     }
+  }
+
+  // Tab alert: "new" turns on when the count rises and stays on until the panel is opened; the others follow the count.
+  #alert(entry, count, prev) {
+    const a = entry.alert;
+    if (!a) return;
+    if (a.when === "new") entry.alerting = entry.alerting || (typeof prev === "number" && count > prev);
+    else entry.alerting = a.when === "any" ? count > 0 : count >= a.at;
+  }
+
+  /** The user looked: clear the "new" alerts. Returns true if any was on. */
+  acknowledge() {
+    let changed = false;
+    for (const e of this.state.filters) if (e.alert?.when === "new" && e.alerting) { e.alerting = false; changed = true; }
+    if (changed) this.#onUpdate();
+    return changed;
   }
 
   /** The tickets of one group of a grouped queue (named by the key a poll produced), read now unless cached. null: no such group. */

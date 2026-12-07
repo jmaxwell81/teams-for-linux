@@ -152,7 +152,10 @@ class ServiceNowPanel {
   // ── Visibility (layout, handle and shortcut live in PanelHost) ─────────────
 
   show() {
-    if (this.#poller) this.#host?.show();
+    if (this.#poller) {
+      this.#host?.show();
+      this.#poller.acknowledge();
+    }
   }
 
   hide() {

@@ -18,6 +18,16 @@ function cleanColors(colors) {
   return out;
 }
 
+const ALERT_WHEN = ["new", "atLeast", "any"];
+
+/** A queue's tab alert: { when: "new" | "atLeast" | "any", at?: number, color?: "#rrggbb" }, or null. */
+function cleanAlert(a) {
+  if (!a || !ALERT_WHEN.includes(a.when)) return null;
+  const out = { when: a.when, color: typeof a.color === "string" && HEX.test(a.color) ? a.color : "#d03a3a" };
+  if (a.when === "atLeast") out.at = Math.max(1, Math.floor(Number(a.at)) || 1);
+  return out;
+}
+
 /** https origin of the instance from "https://x.example.com", "x.example.com" or a full URL; null if unusable. */
 function normalizeInstance(value) {
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -190,6 +200,7 @@ function resolveConfig(raw, imported = null) {
     thresholds: { ...thresholds, ...(f.thresholds ?? {}) },
     groupBy: cleanGroupBy(f.groupBy),
     badge: f.badge !== false,
+    alert: cleanAlert(f.alert),
   }));
   const pollSec = Math.max(30, Number(cfg.pollSec) || imported?.pollSec || 300);
   return { instance, filters, pollSec, debug: cfg.debug === true, colors: cleanColors(cfg.colors), maxTickets: Math.min(100, Math.max(1, Number(cfg.maxTickets) || 25)) };

@@ -75,7 +75,7 @@ module.exports = {
         },
         "filters": {
           "type": "array",
-          "describe": "Queues, shown in this order: [{ name, table, query, enabled?, fields?, thresholds?, groupBy? }] (enabled: false keeps a queue in the file but not in the panel; badge: false leaves it out of the number on the edge tab, default true) where query is an encoded query such as active=true^priority=1 and table is e.g. incident. groupBy is up to two field names (e.g. business_service, category; any table, dot-walked names allowed): the tile then lists a counted group per distinct value (from the read-only Stats API, so counts cover every ticket, not just maxTickets) and a group opens to its tickets on click; each group and the tile also has Open all, which opens the ServiceNow list view of it."
+          "describe": "Queues, shown in this order: [{ name, table, query, enabled?, fields?, thresholds?, groupBy? }] (enabled: false keeps a queue in the file but not in the panel; badge: false leaves it out of the number on the edge tab, default true; alert: { when: 'new' | 'atLeast' | 'any', at?, color? } turns the edge tab that colour on a new ticket, or at N or more, or on any ticket; 'new' stays on until the panel is opened) where query is an encoded query such as active=true^priority=1 and table is e.g. incident. groupBy is up to two field names (e.g. business_service, category; any table, dot-walked names allowed): the tile then lists a counted group per distinct value (from the read-only Stats API, so counts cover every ticket, not just maxTickets) and a group opens to its tickets on click; each group and the tile also has Open all, which opens the ServiceNow list view of it."
         },
         "fields": {
           "type": "array",

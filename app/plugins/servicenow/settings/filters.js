@@ -64,6 +64,24 @@
           return input;
         };
 
+        // Tab alert: turn the edge tab a colour when this queue gets a new ticket, or holds at least N.
+        const alertRow = () => {
+          const a = row.alert ?? {};
+          const when = el("select", {}, ...[["", "Tab alert: off"], ["new", "Tab alert: a new ticket arrives (until I open the panel)"], ["atLeast", "Tab alert: at least N tickets"], ["any", "Tab alert: any ticket"]].map(([v, t]) => el("option", { value: v, text: t })));
+          when.value = a.when ?? "";
+          when.setAttribute("aria-label", label("tab alert"));
+          const at = el("input", { type: "number", min: "1", step: "1", value: a.at ?? "", placeholder: "N", hidden: a.when !== "atLeast" });
+          const color = el("input", { type: "color", value: a.color ?? "#d03a3a", hidden: !a.when });
+          const save = () => {
+            if (!when.value) delete row.alert;
+            else row.alert = { when: when.value, color: color.value, ...(when.value === "atLeast" ? { at: Number(at.value) || 1 } : {}) };
+            at.hidden = when.value !== "atLeast"; color.hidden = !when.value;
+            commit();
+          };
+          for (const n of [when, at, color]) n.addEventListener("change", save);
+          return el("span", { class: "query" }, when, at, color);
+        };
+
         // Group by: up to two fields; the queue then shows a counted list per value instead of its tickets.
         const groupBy = () => row.groupBy ?? [];
         const setGroupBy = (list) => { if (list.length) row.groupBy = list; else delete row.groupBy; commit(); render(); };
@@ -129,6 +147,7 @@
             el("span", { class: "query" }, linkType, text("id", "Id")),
             el("span", { class: "query" }, text("query", "Encoded query (optional when an address is set), e.g. active=true^priority=1")),
             groupEditor,
+            alertRow(),
             el("span", { class: "query" }, fields),
             el("span", { class: "query levels" }, level("warn", "Yellow at"), level("critical", "Red at"))));
         }
