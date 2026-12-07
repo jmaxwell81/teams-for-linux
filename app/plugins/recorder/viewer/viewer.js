@@ -253,6 +253,7 @@
     const mins = Math.round((meta.duration || 0) / 60000);
     $("meta-line").textContent = `${new Date(meta.recordedAt).toLocaleString()} · ${mins} min · ${meta.participants.length} participants`;
     $("btn-reveal").hidden = false;
+    $("btn-export").hidden = meta.shots.length === 0;
     $("btn-library").hidden = false;
     $("btn-summary").hidden = !data.canSummarize;
     buildTranscript();
@@ -308,6 +309,15 @@
   });
   $("btn-library").addEventListener("click", () => window.recorderViewer.home());
   $("btn-reveal").addEventListener("click", () => window.recorderViewer.reveal());
+  $("btn-export").addEventListener("click", async () => {
+    const b = $("btn-export");
+    const label = b.textContent;
+    b.disabled = true;
+    const r = await window.recorderViewer.exportShots().catch(() => ({ ok: false, error: "Export failed." }));
+    b.textContent = r.ok ? `Saved ${r.count} images` : r.canceled ? label : r.error || "Export failed.";
+    b.disabled = false;
+    if (!r.canceled) setTimeout(() => { b.textContent = label; }, 3000);
+  });
   $("btn-summary").addEventListener("click", async () => {
     const btn = $("btn-summary");
     btn.disabled = true;

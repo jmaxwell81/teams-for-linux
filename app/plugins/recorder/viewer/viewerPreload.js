@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   list: (query, limit) => ipcRenderer.invoke("plugin:recorder:local-viewer-list", String(query ?? ""), Number(limit) || 0),
   home: () => ipcRenderer.invoke("plugin:recorder:local-viewer-home"),
   open: (folder, index) => ipcRenderer.invoke("plugin:recorder:local-viewer-open", String(folder ?? ""), Number(index)),
+  exportShots: () => ipcRenderer.invoke("plugin:recorder:local-viewer-export-shots"),
   reveal: () => ipcRenderer.invoke("plugin:recorder:local-viewer-reveal"),
   summarize: () => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize"),
 });

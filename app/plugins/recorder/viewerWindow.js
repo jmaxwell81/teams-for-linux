@@ -1,8 +1,9 @@
-const { BrowserWindow, shell } = require("electron");
+const { BrowserWindow, dialog, shell } = require("electron");
 const { createIpcScope } = require("./ipcScope");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { buildShotsZip } = require("./shotsExport");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
@@ -104,6 +105,22 @@ class ViewerWindow {
       if (!fromViewer(event) || !this.#folder) return false;
       shell.showItemInFolder(path.join(this.#folder, "meta.json"));
       return true;
+    });
+
+    // Save the recording's screenshots, de-duplicated, as one zip chosen in a save dialog.
+    this.#ipc.handle("plugin:recorder:local-viewer-export-shots", async (event) => {
+      if (!fromViewer(event) || !this.#folder) return { ok: false, error: "unavailable" };
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(this.#folder, "meta.json"), "utf8"));
+        const { count, zip } = buildShotsZip(this.#folder, Array.isArray(meta.shots) ? meta.shots : []);
+        if (!count) return { ok: false, error: "This recording has no screenshots." };
+        const pick = await dialog.showSaveDialog(this.#window, { title: "Export screenshots", defaultPath: `${path.basename(this.#folder)} screenshots.zip`, filters: [{ name: "Zip", extensions: ["zip"] }] });
+        if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+        fs.writeFileSync(pick.filePath, zip);
+        return { ok: true, count, file: pick.filePath };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).
