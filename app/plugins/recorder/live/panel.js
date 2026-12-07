@@ -63,9 +63,20 @@
     $("elapsed").textContent = live.recording ? clock(Date.now() - live.startTime) : live.startTime ? clock(live.elapsed) : "";
   }
 
+  // A catch-up belongs to the meeting it was asked in: it closes out when that recording stops or another starts.
+  let catchFor = null;
+  function clearCatchUp() {
+    catchFor = null;
+    const out = $("catch-out");
+    out.hidden = true;
+    out.className = "catch-out";
+    out.replaceChildren();
+  }
+
   function render() {
     if (!state) return;
     const { live } = state;
+    if (catchFor !== null && (!live.recording || live.startTime !== catchFor)) clearCatchUp();
     document.documentElement.dataset.theme = state.dark ? "dark" : "light";
     $("btn-pin").setAttribute("aria-pressed", String(state.pinned));
     $("btn-pin").title = state.pinned ? "Unpin the panel" : "Pin the panel";
@@ -116,11 +127,14 @@
     const out = $("catch-out");
     const button = $("btn-catchup");
     button.disabled = true;
+    const meeting = state?.live?.startTime ?? null;
+    catchFor = meeting;
     out.hidden = false;
     out.className = "catch-out busy";
     out.textContent = "Summarizing...";
     try {
       const res = await api.catchUp($("catch-secs").value);
+      if (catchFor !== meeting) return; // the meeting ended or changed while the summary was running
       out.className = res.ok ? "catch-out" : "catch-out err";
       out.replaceChildren();
       if (res.ok) for (const line of res.text.split("\n").filter((l) => l.trim())) out.append(el("div", "catch-line", line.replace(/^\s*[-*\u2022]\s*/, "\u2022 ")));
