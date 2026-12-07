@@ -189,6 +189,7 @@ function resolveConfig(raw, imported = null) {
     fields: [...new Set(Array.isArray(f.fields) && f.fields.length > 0 ? f.fields : [...globalFields, ...extraFields, ...strings(tableFields[f.table])])].filter((x) => /^[\w.]+$/.test(x)),
     thresholds: { ...thresholds, ...(f.thresholds ?? {}) },
     groupBy: cleanGroupBy(f.groupBy),
+    badge: f.badge !== false,
   }));
   const pollSec = Math.max(30, Number(cfg.pollSec) || imported?.pollSec || 300);
   return { instance, filters, pollSec, debug: cfg.debug === true, colors: cleanColors(cfg.colors), maxTickets: Math.min(100, Math.max(1, Number(cfg.maxTickets) || 25)) };

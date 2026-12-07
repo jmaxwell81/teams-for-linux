@@ -70,7 +70,7 @@ class Poller {
     this.#now = now;
     this.#onUpdate = onUpdate;
     this.timers = timers;
-    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "", groupBy: f.groupBy ?? [], groups: [], listUrl: "" }));
+    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "", groupBy: f.groupBy ?? [], badge: f.badge !== false, groups: [], listUrl: "" }));
   }
 
   start() {

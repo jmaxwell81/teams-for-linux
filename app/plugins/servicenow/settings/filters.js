@@ -43,6 +43,9 @@
         linkType.value = row.link_type ?? "count";
         linkType.setAttribute("aria-label", label("type"));
         linkType.addEventListener("change", () => { row.link_type = linkType.value; commit(); });
+        const badge = el("input", { type: "checkbox", checked: row.badge !== false });
+        badge.setAttribute("aria-label", label("in tab count"));
+        badge.addEventListener("change", () => { if (badge.checked) delete row.badge; else row.badge = false; commit(); });
         const enabled = el("input", { type: "checkbox", checked: row.enabled !== false });
         enabled.setAttribute("aria-label", label("enabled"));
         enabled.addEventListener("change", () => { if (enabled.checked) delete row.enabled; else row.enabled = false; commit(); updateSummary(); });
@@ -114,6 +117,7 @@
         const head = el("div", { class: "card-head" },
           handle,
           el("label", { class: "inline" }, enabled, document.createTextNode("On")),
+          el("label", { class: "inline", title: "Count this queue in the number on the edge tab" }, badge, document.createTextNode("In tab count")),
           name, summary,
           el("span", { class: "actions" }, button("Up", () => reorder(i, i - 1), i === 0), button("Down", () => reorder(i, i + 1), i === rows.length - 1), button("Duplicate", duplicate), button("Remove", remove), toggle));
         card.append(head);

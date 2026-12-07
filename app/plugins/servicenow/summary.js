@@ -13,7 +13,7 @@ function summarize(state) {
   let worst = "ok";
   let counted = false;
   for (const f of state.filters ?? []) {
-    if (typeof f.count !== "number") continue;
+    if (typeof f.count !== "number" || f.badge === false) continue;
     counted = true;
     total += f.count;
     if ((RANK[f.level] ?? 0) > RANK[worst]) worst = f.level;
