@@ -1342,6 +1342,7 @@ module.exports = {
           endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
+          livePanel: { enabled: true, autoShow: true, shortcut: "Ctrl+Alt+T", handle: true },
         },
         describe: "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
         type: "object",
@@ -1431,6 +1432,25 @@ module.exports = {
             type: "string",
             describe:
               "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default.",
+          },
+          "livePanel.enabled": {
+            type: "boolean",
+            describe:
+              "Show the live transcript in a side panel docked on the right edge of the Teams window while you record, with switches for screenshots, audio and meeting chat. On by default; needs recorder.enabled.",
+          },
+          "livePanel.autoShow": {
+            type: "boolean",
+            describe:
+              "Open the live transcript panel when a recording starts (by hand or automatically). The panel then stays open after the recording and the viewer window is not opened over it.",
+          },
+          "livePanel.shortcut": {
+            type: "string",
+            describe:
+              "Global keyboard shortcut that shows or hides the live transcript panel. Default Ctrl+Alt+T; empty turns it off. Skipped when another Teams II feature or application already uses it. Applies after a restart.",
+          },
+          "livePanel.handle": {
+            type: "boolean",
+            describe: "Show a small tab on the right edge of the Teams window that opens the live transcript panel.",
           },
         },
         applyMode: "restart",

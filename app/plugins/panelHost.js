@@ -48,6 +48,7 @@ class PanelHost {
    * @param {() => string[]} [o.reservedShortcuts]
    * @param {() => {handle?: boolean, reserveSpace?: boolean, openOnHover?: boolean}} [o.getPanelConfig]
    * @param {() => boolean} [o.isEnabled]
+   * @param {() => boolean} [o.keepOpen] - true while an unpinned panel must not hide on blur (a recording is running)
    * @param {(accelerator: string) => void} [o.onShortcutProblem]
    */
   constructor(o) {
@@ -165,7 +166,7 @@ class PanelHost {
       return { action: "deny" };
     });
     wc.on("blur", () => {
-      if (!this.#prefs.pinned) setTimeout(() => !this.#prefs.pinned && this.#visible && !this.#view?.webContents.isFocused() && this.hide(), 150);
+      if (!this.#prefs.pinned && !this.#o.keepOpen?.()) setTimeout(() => !this.#prefs.pinned && !this.#o.keepOpen?.() && this.#visible && !this.#view?.webContents.isFocused() && this.hide(), 150);
     });
     this.#on(win, "resize", () => this.#layout());
     this.#onTheme = () => {

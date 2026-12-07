@@ -48,6 +48,10 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
+| `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
+| `recorder.livePanel.autoShow` | `boolean` | `true` | Open the panel when a recording starts |
+| `recorder.livePanel.shortcut` | `string` | `"Ctrl+Alt+T"` | Global shortcut that shows or hides the panel; empty turns it off; restart to apply |
+| `recorder.livePanel.handle` | `boolean` | `true` | Show the small edge tab that opens the panel |
 
 Most options can be changed in the [Teams II settings window](#teams-ii-settings-window), which also tells you which ones apply at once. See the [configuration reference](configuration.md#meeting-recorder).
 
@@ -72,6 +76,19 @@ Most options can be changed in the [Teams II settings window](#teams-ii-settings
 Files are replaced atomically, so a crash or power loss costs at most the last two seconds. `meta.json` has `"state": "recording"` until a clean stop sets it to `"complete"`.
 
 Teams re-sends each caption many times as words appear and again when it finalizes the punctuation. The recorder folds those into one line per utterance while you record, and runs a second cleanup pass over consecutive lines from the same speaker when you stop. Meeting chat messages are saved as lines marked with a speech bubble.
+
+## Live transcript panel
+
+While you record, the transcript is visible in a panel docked on the right edge of the Teams window, the same kind of panel as the ServiceNow one. Show or hide it with `Ctrl+Alt+T` (`recorder.livePanel.shortcut`), the edge tab, **Live transcript panel** in the app menu, or **Show live transcript panel** in the tray menu. The pin button keeps it open and makes room by narrowing the Teams page; drag its left edge to resize. Panels share the edge, so opening this one closes the ServiceNow panel.
+
+- The panel opens by itself when a recording starts (`recorder.livePanel.autoShow`), and hands the keyboard back to Teams. While a recording runs, an unpinned panel does not close when you click elsewhere.
+- Captions show the speaker in bold and the time; meeting chat rows are shaded and tagged. It follows the newest line until you scroll up, then offers **Jump to latest**. The last 200 rows are shown, each cut to 2000 characters; the full text is in the recording.
+- **Start recording** / **Stop recording** does what the menu item does.
+- Switches for **Screenshots** (and their interval), **Audio**, **Meeting chat** and **Auto-start on call** write to `config.json` through the same path as the settings window, so both always agree. Screenshots and the interval apply to the recording that is running. Audio starts and stops in it too, but only if Teams was loaded with `recorder.audio` on; otherwise reload the Teams page (`Ctrl+R`) once.
+- **Open folder** opens the recording's folder. **Open full viewer** opens the [viewer](#the-viewer).
+- When you stop, the panel stays open and says **Saved** with an **Open transcript** button. The viewer window is not opened over the panel; if the panel is closed or turned off, the viewer opens as before.
+
+The panel is a local page with no network access, like the viewer.
 
 ## The viewer
 

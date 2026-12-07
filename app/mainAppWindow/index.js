@@ -1039,9 +1039,9 @@ exports.setKeepAlive = function (keepAlive) {
   menus?.setKeepAlive(keepAlive);
 };
 
-exports.setRecorderManager = function (recorderManager, recorderViewer) {
+exports.setRecorderManager = function (recorderManager, recorderViewer, recorderLive) {
   if (menus) {
-    menus.setRecorderManager(recorderManager, recorderViewer);
+    menus.setRecorderManager(recorderManager, recorderViewer, recorderLive);
   }
 };
 

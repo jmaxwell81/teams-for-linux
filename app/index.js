@@ -43,6 +43,7 @@ const { SecretStore } = require("./plugins/servicenow/secrets");
 const { AuthService } = require("./plugins/servicenow/authService");
 const { describeSavedStatus } = require("./keepAlive/controller");
 const RecorderViewerWindow = require("./recorder/viewerWindow");
+const RecorderLivePanel = require("./recorder/livePanel");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
@@ -166,6 +167,7 @@ let teamsControlService = null;
 let quickChatManager = null;
 let recorderManager = null;
 let recorderViewer = null;
+let recorderLive = null;
 let keepAlive = null;
 let reminders = null;
 let pluginSystem = null;
@@ -724,12 +726,23 @@ function initializeQuickChat() {
   }
 }
 
+// Accelerators Teams II features hold. A panel's own shortcut skips these, so two features never fight for a key;
+// the live transcript panel passes false (its own key is not reserved against itself).
+function reservedShortcuts(withLivePanel) {
+  return [config.quickChat?.shortcut, config.recorder?.shortcut, withLivePanel ? config.recorder?.livePanel?.shortcut : null, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? [])].filter((v) => typeof v === "string");
+}
+
 function initializeRecorder() {
   recorderManager = new RecorderManager(config, {
     onStateChange: () => mainAppWindow.refreshMenu(),
     getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
     setTrayStatus: (text, key = "recorder") => mainAppWindow.getTray()?.setStatusLine(key, text),
     onFinished: (folder) => recorderViewer?.open(folder),
+    // A saved recording opens the viewer window only when the live panel is not already showing it.
+    onRecordingFinished: (folder) => {
+      if (!recorderLive?.showsRecording()) recorderViewer?.open(folder);
+    },
+    onLive: (live) => recorderLive?.onLive(live),
     openSettings: (section) => teamsIISettings?.show(section),
     onSummary: (folder) => recorderViewer?.reloadIfShowing(folder),
   });
@@ -737,10 +750,23 @@ function initializeRecorder() {
     getSaveDir: () => recorderManager.getSaveDir(),
     summarize: recorderManager.isSummaryEnabled() ? (folder) => recorderManager.summarize(folder) : null,
   });
+  recorderLive = new RecorderLivePanel({
+    recorder: recorderManager,
+    getConfig: () => config.recorder,
+    getWindow: () => mainAppWindow.getWindow(),
+    getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
+    stateFile: path.join(app.getPath("userData"), "recorder-live-panel.json"),
+    // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
+    save: (changes) => teamsIISettings?.save(changes) ?? { ok: false },
+    openViewer: (folder) => recorderViewer?.open(folder),
+    onChange: () => mainAppWindow.refreshMenu(),
+    reservedShortcuts: () => reservedShortcuts(false),
+  });
   recorderManager.registerChatButtonIpc();
   recorderManager.initialize();
+  recorderLive.initialize();
   if (recorderManager.isEnabled()) recorderViewer.registerIpc();
-  mainAppWindow.setRecorderManager(recorderManager, recorderViewer);
+  mainAppWindow.setRecorderManager(recorderManager, recorderViewer, recorderLive);
   mainAppWindow.setCliCommandHandler(handleCliCommands);
 }
 
@@ -775,7 +801,7 @@ async function initializePlugins() {
       openSettings: (section) => teamsIISettings?.show(section),
       authService: getServiceNowAuth(),
       // Accelerators other Teams II features hold; the panel shortcut must not take them.
-      reservedShortcuts: () => [config.quickChat?.shortcut, config.recorder?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []).filter((v) => typeof v === "string")],
+      reservedShortcuts: () => reservedShortcuts(true),
       setServiceNow: (panel) => mainAppWindow.setServiceNow(panel),
     } : null),
   });
@@ -803,7 +829,7 @@ function initializeSettings() {
     config,
     configFile: appConfig.configFilePath,
     isWatching: () => appConfig.isWatchingConfigFile,
-    getModules: () => ({ recorder: recorderManager, keepAlive, reminders, serviceNow: pluginSystem?.manager.api("servicenow"), plugins: pluginSystem?.manager }),
+    getModules: () => ({ recorder: recorderManager, recorderLive, keepAlive, reminders, serviceNow: pluginSystem?.manager.api("servicenow"), plugins: pluginSystem?.manager }),
     plugins: pluginSystem,
     restart: restartApp,
     authService: getServiceNowAuth(),

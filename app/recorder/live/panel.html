@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Local page: no network, no remote scripts, no inline script or style. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Live transcript</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <div id="resize" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize"></div>
+  <header>
+    <h1>Live transcript</h1>
+    <span id="state" class="state" role="status"></span>
+    <div class="head-actions">
+      <button type="button" id="btn-pin" class="icon" title="Pin the panel" aria-label="Pin the panel" aria-pressed="false">&#128204;</button>
+      <button type="button" id="btn-close" class="icon" title="Close (Esc)" aria-label="Close">&#10005;</button>
+    </div>
+  </header>
+  <div class="bar">
+    <button type="button" id="btn-toggle" class="btn primary"></button>
+    <span id="title" class="title"></span>
+    <span id="elapsed" class="elapsed"></span>
+  </div>
+  <div id="saved" class="saved" hidden>
+    <span>Saved.</span>
+    <button type="button" id="btn-transcript" class="btn">Open transcript</button>
+  </div>
+  <main id="rows" tabindex="-1" aria-live="polite"></main>
+  <button type="button" id="jump" class="btn jump" hidden>Jump to latest</button>
+  <section class="controls" aria-label="Recording options">
+    <label><input type="checkbox" id="opt-screenshots"> Screenshots</label>
+    <label class="interval">every <input type="number" id="opt-interval" min="1" max="3600" step="1" aria-label="Screenshot interval in seconds"> s</label>
+    <label><input type="checkbox" id="opt-audio"> Audio</label>
+    <label><input type="checkbox" id="opt-chat"> Meeting chat</label>
+    <label><input type="checkbox" id="opt-auto"> Auto-start on call</label>
+    <p id="hint" class="hint" hidden></p>
+    <div class="buttons">
+      <button type="button" id="btn-folder" class="btn">Open folder</button>
+      <button type="button" id="btn-viewer" class="btn">Open full viewer</button>
+    </div>
+  </section>
+  <script src="panel.js"></script>
+</body>
+</html>

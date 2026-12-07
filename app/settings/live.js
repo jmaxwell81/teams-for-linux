@@ -28,7 +28,7 @@ function classify(written, live = LIVE_PATHS) {
  * @param {object} o.config - the running startup config
  * @param {Record<string, unknown>} o.clean - validated changes (null = back to default)
  * @param {string[]} o.written - paths that actually changed on disk
- * @param {{recorder?: object, keepAlive?: object, reminders?: object, serviceNow?: object, plugins?: object}} o.modules
+ * @param {{recorder?: object, recorderLive?: object, keepAlive?: object, reminders?: object, serviceNow?: object, plugins?: object}} o.modules
  * @returns {{live: string[], restart: string[]}}
  */
 function applyLive({ config, clean, written, modules = {}, index = fieldIndex() }) {
@@ -41,6 +41,7 @@ function applyLive({ config, clean, written, modules = {}, index = fieldIndex() 
   for (const root of ["recorder", "keepAlive", "reminders"]) {
     if (touched(root)) modules[root]?.reconfigure?.();
   }
+  if (touched("recorder")) modules.recorderLive?.reconfigure?.();
   if (touched("servicenow.panel")) modules.serviceNow?.reconfigure?.();
   if (touched("plugins")) modules.plugins?.onConfigChanged?.(result.live);
   return result;

@@ -129,6 +129,21 @@ const allowedChannels = new Set([
   'plugin-event',
   'plugin-handle-state',
 
+  // Live transcript panel (recorder.livePanel): its page and edge handle are local files; the handlers check the
+  // sender is that panel. `recorder-live:state` and `recorder-live:handle-state` are main -> page (not gated).
+  'recorder-live:get-state',
+  'recorder-live:state',
+  'recorder-live:toggle',
+  'recorder-live:set-option',
+  'recorder-live:open-folder',
+  'recorder-live:open-transcript',
+  'recorder-live:set-pinned',
+  'recorder-live:set-width',
+  'recorder-live:hide',
+  'recorder-live:handle-state',
+  'recorder-live:handle-ready',
+  'recorder-live:handle-open',
+
   // ServiceNow panel (servicenow.enabled): the panel page, a local file, reads state and asks the
   // main process to copy, insert or search; `servicenow:state` is main -> panel (not gated).
   'servicenow:get-state',
@@ -379,6 +394,16 @@ const appPageOnlyChannels = new Set([
   'teams2-settings:plugins-cancel',
   'teams2-settings:plugins-remove',
   'teams2-settings:plugins-reveal',
+  'recorder-live:get-state',
+  'recorder-live:toggle',
+  'recorder-live:set-option',
+  'recorder-live:open-folder',
+  'recorder-live:open-transcript',
+  'recorder-live:set-pinned',
+  'recorder-live:set-width',
+  'recorder-live:hide',
+  'recorder-live:handle-ready',
+  'recorder-live:handle-open',
   'servicenow:get-state',
   'servicenow:refresh',
   'servicenow:signin',

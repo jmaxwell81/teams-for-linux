@@ -1,0 +1,212 @@
+"use strict";
+
+const { ipcMain, shell } = require("electron");
+const path = require("node:path");
+const { PanelHost } = require("../plugins/panelHost");
+
+const PAGE_DIR = path.join(__dirname, "live");
+// Every channel #registerIpc handles; a test keeps this list honest.
+const CHANNELS = ["recorder-live:get-state", "recorder-live:toggle", "recorder-live:set-option", "recorder-live:open-folder", "recorder-live:open-transcript", "recorder-live:set-pinned", "recorder-live:set-width", "recorder-live:hide", "recorder-live:handle-ready", "recorder-live:handle-open"];
+// The switches the panel may change, with the settings path each one writes and how its value is checked.
+const OPTIONS = {
+  screenshots: { path: "recorder.screenshots", valid: (v) => typeof v === "boolean" },
+  audio: { path: "recorder.audio", valid: (v) => typeof v === "boolean" },
+  captureMeetingChat: { path: "recorder.captureMeetingChat", valid: (v) => typeof v === "boolean" },
+  autoStartOnMeeting: { path: "recorder.autoStartOnMeeting", valid: (v) => typeof v === "boolean" },
+  screenshotIntervalSec: { path: "recorder.screenshotIntervalSec", valid: (v) => Number.isInteger(v) && v >= 1 && v <= 3600 },
+};
+
+/**
+ * The live transcript of a recording, in a panel docked on the right edge of the Teams window (PanelHost:
+ * edge handle, pin, width, shortcut). The recorder is not a plugin, so this owns its PanelHost the way the
+ * ServiceNow controller does. The page only names an option or a button; the transcript, the folder and
+ * every setting write stay here, and settings go through the same store as the Settings window.
+ */
+class RecorderLivePanel {
+  #recorder;
+  #getConfig;
+  #getWindow;
+  #getTeams;
+  #stateFile;
+  #onChange;
+  #save;
+  #openViewer;
+  #reservedShortcuts;
+  #host = null;
+  #ipc = false;
+  #wasRecording = false;
+  #sticky = false; // a recording ran in this panel: it stays until closed, so "Saved" is not lost to a click elsewhere
+
+  /**
+   * @param {object} o
+   * @param {object} o.recorder - the RecorderManager
+   * @param {() => object} o.getConfig - config.recorder (read on every use, so settings changes show at once)
+   * @param {() => Electron.BrowserWindow | null} o.getWindow
+   * @param {() => Electron.WebContents | null} o.getTeams
+   * @param {string} o.stateFile - where pin state and width are remembered
+   * @param {(changes: Record<string, unknown>) => {ok: boolean}} o.save - the settings store (validates, writes config.json, applies live)
+   * @param {(folder: string | null) => void} o.openViewer - opens the full transcript viewer window on a folder (null: its list)
+   * @param {() => void} [o.onChange] - menu refresh
+   * @param {() => string[]} [o.reservedShortcuts]
+   */
+  constructor({ recorder, getConfig, getWindow, getTeams, stateFile, save, openViewer, onChange = () => {}, reservedShortcuts = () => [] }) {
+    this.#recorder = recorder;
+    this.#getConfig = getConfig;
+    this.#getWindow = getWindow;
+    this.#getTeams = getTeams;
+    this.#stateFile = stateFile;
+    this.#save = save;
+    this.#openViewer = openViewer;
+    this.#onChange = onChange;
+    this.#reservedShortcuts = reservedShortcuts;
+  }
+
+  get #config() {
+    return this.#getConfig()?.livePanel ?? {};
+  }
+
+  /** On when the recorder is on and recorder.livePanel.enabled is not false. */
+  isEnabled() {
+    return this.#recorder.isEnabled() && this.#config.enabled !== false;
+  }
+  isVisible() {
+    return this.#host?.isVisible() === true;
+  }
+  isPinned() {
+    return this.#host?.isPinned() === true;
+  }
+
+  initialize() {
+    if (!this.isEnabled() || this.#host) return;
+    this.#host = new PanelHost({
+      title: "Recorder",
+      getWindow: this.#getWindow,
+      getTeams: this.#getTeams,
+      stateFile: this.#stateFile,
+      onChange: () => {
+        if (!this.#host?.isVisible()) this.#sticky = false;
+        this.#onChange();
+      },
+      webPreferences: { preload: path.join(PAGE_DIR, "preload.js") },
+      loadPage: (wc) => wc.loadFile(path.join(PAGE_DIR, "panel.html")),
+      handle: { webPreferences: { preload: path.join(PAGE_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(PAGE_DIR, "handle.html")) },
+      handleEvent: "recorder-live:handle-state",
+      getHandleState: () => this.#handleState(),
+      stateEvent: "recorder-live:state",
+      getPageState: () => this.#snapshot(),
+      shortcut: this.#config.shortcut,
+      reservedShortcuts: this.#reservedShortcuts,
+      getPanelConfig: () => ({ handle: this.#config.handle }),
+      isEnabled: () => this.isEnabled(),
+      // A running recording (and its "Saved" state afterwards) stays in view while you click in Teams.
+      keepOpen: () => this.#recorder.isRecording() || this.#sticky,
+      onShortcutProblem: (reason) => console.warn(`[Recorder] Live panel shortcut ${reason === "reserved" ? "is used by another Teams II feature" : "not available (in use by another application, or not a valid shortcut)"}; use the menu or the edge handle`),
+    });
+    this.#registerIpc();
+    this.#host.start();
+  }
+
+  /** recorder.* or recorder.livePanel.* changed live: create or remove the panel, refresh the handle and the page. */
+  reconfigure() {
+    if (this.isEnabled()) {
+      this.initialize();
+      this.#host?.syncHandle();
+      this.#host?.pushState();
+    } else if (this.#host) {
+      this.#host.dispose();
+      this.#host = null;
+    }
+  }
+
+  show() {
+    if (!this.isEnabled()) return;
+    this.initialize();
+    this.#host?.show();
+  }
+  hide() {
+    this.#host?.hide();
+  }
+  toggle() {
+    if (this.isVisible()) this.hide();
+    else this.show();
+  }
+  setPinned(pinned) {
+    this.#host?.setPinned(pinned);
+  }
+
+  /** From RecorderManager's onLive: refresh the page (or only the handle while it is closed) and open on a start. */
+  onLive(live) {
+    if (!this.#host) return;
+    if (live.recording && !this.#wasRecording && this.#config.autoShow !== false) {
+      this.#host.show();
+      // show() focuses the panel; hand the keyboard back to Teams, the call is what the user is in.
+      this.#getTeams()?.focus();
+    }
+    this.#wasRecording = live.recording;
+    if (live.recording && this.#host.isVisible()) this.#sticky = true;
+    if (this.#host.isVisible()) this.#host.pushState();
+    else this.#host.pushHandle();
+  }
+
+  /** A recording was saved: true when the panel is showing it, so the viewer window should stay closed. */
+  showsRecording() {
+    return this.isVisible();
+  }
+
+  #snapshot() {
+    return { live: this.#recorder.getLiveState(), pinned: this.#host?.isPinned() === true, width: this.#host?.width, dark: this.#host?.theme().dark !== false, shortcut: this.#config.shortcut ?? "" };
+  }
+
+  #handleState() {
+    const recording = this.#recorder.isRecording();
+    return { label: recording ? "REC" : "TXT", title: recording ? "Live transcript (recording)" : "Live transcript", color: recording ? "#c4372b" : "#5b5fc7" };
+  }
+
+  #registerIpc() {
+    if (this.#ipc) return;
+    this.#ipc = true;
+    const mine = (event) => this.#host?.owns(event.sender) === true;
+    // The panel page asks for the current state.
+    ipcMain.handle("recorder-live:get-state", (event) => (mine(event) ? this.#snapshot() : null));
+    // Start or stop the recording.
+    ipcMain.handle("recorder-live:toggle", async (event) => mine(event) && (await this.#recorder.toggle(), true));
+    // Change one switch; it is written to config.json by the Settings store and takes effect in the running recording.
+    ipcMain.handle("recorder-live:set-option", (event, req) => {
+      const option = Object.hasOwn(OPTIONS, req?.key) ? OPTIONS[req.key] : null;
+      if (!mine(event) || !option || !option.valid(req.value)) return false;
+      const result = this.#save({ [option.path]: req.value });
+      this.#host?.pushState();
+      return result?.ok === true;
+    });
+    // Open the recording's folder in the file manager (only the folder this process is recording to or just saved).
+    ipcMain.handle("recorder-live:open-folder", (event) => {
+      const folder = this.#recorder.getLiveState().folder;
+      if (!mine(event) || !folder) return false;
+      shell.openPath(folder);
+      return true;
+    });
+    // Open the recording (running or just saved) in the viewer window; with none, the viewer's list.
+    ipcMain.handle("recorder-live:open-transcript", (event) => {
+      if (!mine(event)) return false;
+      this.#openViewer(this.#recorder.getLiveState().folder ?? null);
+      return true;
+    });
+    ipcMain.handle("recorder-live:set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
+    ipcMain.handle("recorder-live:set-width", (event, width) => mine(event) && this.#host.setWidth(width));
+    ipcMain.handle("recorder-live:hide", (event) => mine(event) && (this.hide(), true));
+    // The edge handle: ready for its first state, or asks to open the panel.
+    ipcMain.handle("recorder-live:handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
+    ipcMain.handle("recorder-live:handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
+  }
+
+  dispose() {
+    for (const channel of CHANNELS) ipcMain.removeHandler(channel);
+    this.#ipc = false;
+    this.#host?.dispose();
+    this.#host = null;
+  }
+}
+
+module.exports = RecorderLivePanel;
+module.exports.CHANNELS = CHANNELS;
+module.exports.OPTIONS = OPTIONS;

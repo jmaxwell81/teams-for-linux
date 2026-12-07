@@ -804,9 +804,26 @@ class Menus {
     }
   }
 
-  setRecorderManager(recorderManager, recorderViewer) {
+  setRecorderManager(recorderManager, recorderViewer, recorderLive) {
     this.recorderManager = recorderManager;
     this.recorderViewer = recorderViewer;
+    this.recorderLive = recorderLive;
+  }
+
+  isRecorderLiveReady() {
+    return this.recorderLive?.isEnabled() === true;
+  }
+
+  isRecorderLiveVisible() {
+    return this.recorderLive?.isVisible() === true;
+  }
+
+  showRecorderLive() {
+    this.recorderLive?.show();
+  }
+
+  toggleRecorderLive() {
+    this.recorderLive?.toggle();
   }
 
   setSettings(settings) {

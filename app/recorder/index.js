@@ -7,6 +7,7 @@ const { summarizeFolder } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
+const { windowRows, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
@@ -51,6 +52,9 @@ class RecorderManager {
   #archive = null;
   #chatButtonIpc = false;
   #lastFolder = null;
+  #applied = { screenshots: false, interval: 5, audio: false }; // what the running recording was started with
+  #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
+  #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
 
   /**
    * @param {object} config - startup configuration (reads config.recorder)
@@ -60,6 +64,8 @@ class RecorderManager {
    * @param {(text: string) => void} [hooks.setTrayStatus] - tooltip line
    * @param {(folder: string) => void} [hooks.onFinished] - a recording was saved
    * @param {(section: string) => void} [hooks.openSettings] - opens the settings window on a section
+   * @param {(folder: string) => void} [hooks.onRecordingFinished] - like onFinished, for a recording only (not a chat archive); defaults to onFinished
+   * @param {(live: object) => void} [hooks.onLive] - the transcript or state changed (at most once a second; see getLiveState)
    */
   constructor(config, hooks = {}) {
     this.#config = config?.recorder ?? {};
@@ -166,6 +172,26 @@ class RecorderManager {
     return this.#archive.isRunning();
   }
 
+  /**
+   * What the live transcript panel shows: the recording state, the last rows, and the switches that
+   * can change during a recording. While idle it is the recording that just ended, or empty.
+   */
+  getLiveState() {
+    const c = this.#config;
+    const options = {
+      screenshots: c.screenshots === true,
+      screenshotIntervalSec: Math.max(1, Number(c.screenshotIntervalSec) || 5),
+      audio: c.audio === true,
+      captureMeetingChat: c.captureMeetingChat !== false,
+      autoStartOnMeeting: c.autoStartOnMeeting === true,
+    };
+    const s = this.#session;
+    if (s) {
+      return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: windowRows(s.merged()), folder: s.dir, ...options };
+    }
+    return { recording: false, title: "", startTime: 0, elapsed: 0, rows: [], folder: this.#lastFolder, ...this.#finished, ...options };
+  }
+
   getLastFolder() {
     return this.#lastFolder;
   }
@@ -185,10 +211,31 @@ class RecorderManager {
     this.#pushChatButtonConfig();
     if (this.isEnabled()) {
       this.initialize();
+      if (this.isRecording() && !this.#stopping) this.#applyLiveOptions();
     } else if (this.isRecording()) {
       this.stop();
     }
     this.#hooks.onStateChange?.(this.#state);
+    this.#notifyLive();
+  }
+
+  // Screenshots, their interval and audio take effect in the recording that is running, not at the next one.
+  // Audio needs the page to have loaded with recorder.audio on (the page only taps media then).
+  #applyLiveOptions() {
+    const shots = this.#config.screenshots === true;
+    const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
+    if (!shots) {
+      this.#screenshots?.stop();
+      this.#screenshots = null;
+    } else if (!this.#screenshots || interval !== this.#applied.interval) {
+      this.#startScreenshots(interval);
+    }
+    const audio = this.#config.audio === true;
+    if (audio !== this.#applied.audio) {
+      this.#broadcast({ action: "audio", audio, startTime: this.#session.startTime, asrChunkSec: this.#asrChunkSec() });
+      if (audio && !this.#asrQueue) this.#asrQueue = this.#createAsrQueue();
+    }
+    this.#applied = { screenshots: shots, interval, audio };
   }
 
   initialize() {
@@ -428,11 +475,14 @@ class RecorderManager {
       },
     });
     this.#stageRect = null;
+    this.#finished = null;
+    this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true };
     this.#merger = new CaptionMerger();
     this.#chatIndex.clear();
     this.#callEvents = [];
     this.#asrQueue = this.#createAsrQueue();
     this.#setState("recording");
+    this.#notifyLive.flush();
     for (const sender of this.#senders) this.#sendStart(sender, false);
     if (this.#config.screenshots === true) this.#startScreenshots(interval);
     this.#notify(
@@ -464,16 +514,20 @@ class RecorderManager {
     } catch (error) {
       console.error("[Recorder] Could not write the recording:", error.message);
     }
+    const ended = this.#session;
+    this.#finished = { title: ended.title, startTime: ended.startTime, elapsed: Date.now() - ended.startTime, rows: windowRows(ended.merged()) };
     this.#session = null;
     this.#screenshots = null;
     this.#stopping = false;
     this.#setState("idle");
+    if (folder) this.#lastFolder = folder;
+    this.#notifyLive.flush();
 
     if (folder) {
-      this.#lastFolder = folder;
       console.info("[Recorder] Recording saved");
       this.#notify("Meeting recording saved", folder);
-      this.#hooks.onFinished?.(folder);
+      // The live panel, when it is showing, takes the place of the viewer window.
+      (this.#hooks.onRecordingFinished ?? this.#hooks.onFinished)?.(folder);
       // After the transcript is safely on disk; a failure here changes nothing already saved.
       if (this.isSummaryEnabled()) this.#summarizeInBackground(folder);
     } else {
@@ -535,6 +589,7 @@ class RecorderManager {
 
   // Debounced so a burst of caption updates costs one write, not one each.
   #scheduleCheckpoint() {
+    this.#notifyLive();
     if (this.#checkpointTimer) return;
     this.#checkpointTimer = setTimeout(() => {
       this.#checkpointTimer = null;

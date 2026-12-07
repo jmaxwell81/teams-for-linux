@@ -56,6 +56,8 @@ class AudioRecorder {
     ipcRenderer.on("recorder:command", (_event, command) => {
       if (command?.action === "start" && command.audio) this.#begin(command);
       else if (command?.action === "stop") this.#end();
+      // The audio switch changed during a recording (the live transcript panel): start or stop only the audio.
+      else if (command?.action === "audio") command.audio ? this.#begin(command) : this.#end();
     });
     console.info(`${LOG} Ready (recording starts with the meeting recorder)`);
   }
