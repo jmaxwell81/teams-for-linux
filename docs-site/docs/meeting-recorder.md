@@ -243,7 +243,7 @@ Because the version is read from the bundled Chromium, the string does not go st
 ## Limits
 
 - Live Captions have to be on. With them off the recorder captures nothing (it says so in the log after 12 seconds).
-- Teams changes its markup without notice. Selectors have fallbacks, but a Teams update can still break capture. The caption selectors live in `app/browser/tools/captionRecorder.js`.
+- Teams changes its markup without notice. Selectors have fallbacks, but a Teams update can still break capture. The caption selectors live in `app/plugins/recorder/renderer/captionRecorder.js`.
 - Screenshots of a minimised or hidden window are skipped.
 - Teams pop-out windows are separate windows and are not read.
 

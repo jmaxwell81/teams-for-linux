@@ -478,8 +478,8 @@ describe('group by', () => {
 		}
 	});
 
-	it('allows the group-tickets channel only for the panel IPC guard', () => {
-		const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'security', 'ipcValidator.js'), 'utf8');
-		assert.strictEqual(src.split("'servicenow:group-tickets'").length - 1, 2, 'in the allowed list and the sender-checked list');
+	it('keeps the group-tickets channel to the plugin own local pages', () => {
+		const { isSenderAllowed } = require('../../app/security/ipcValidator');
+		assert.strictEqual(isSenderAllowed('plugin:servicenow:local-group-tickets', { senderFrame: { url: 'https://teams.microsoft.com/' } }), false);
 	});
 });

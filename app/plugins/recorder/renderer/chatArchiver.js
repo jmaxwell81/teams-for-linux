@@ -176,7 +176,7 @@ class ChatArchiver {
 		// Always listens: main only sends commands while recorder.enabled, which can change live.
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
-		ipcRenderer.on("recorder:archive-command", (_event, command) => {
+		ipcRenderer.on("plugin:recorder:archive-command", (_event, command) => {
 			if (command?.action === "start") this.#run(command);
 			else if (command?.action === "cancel") this.#cancelled = true;
 			else if (command?.action === "since") this.#sinceMs = Number.isFinite(command.sinceMs) ? command.sinceMs : null;
@@ -200,7 +200,7 @@ class ChatArchiver {
 			// Bound at the moment the user asked: this thread, whatever is opened later.
 			threadId = currentThreadId(this.#doc, pane);
 			title = chatTitle(this.#doc);
-			this.#ipc.send("recorder:archive-start", { threadId, title });
+			this.#ipc.send("plugin:recorder:archive-start", { threadId, title });
 			const scroller = findScroller(pane);
 			const getMessages = () => {
 				const mine = [];
@@ -218,8 +218,8 @@ class ChatArchiver {
 				scroller,
 				sinceMs: () => this.#sinceMs,
 				wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-				onBatch: (messages) => this.#ipc.send("recorder:archive-batch", { messages, threadId }),
-				onProgress: (p) => this.#ipc.send("recorder:archive-progress", p),
+				onBatch: (messages) => this.#ipc.send("plugin:recorder:archive-batch", { messages, threadId }),
+				onProgress: (p) => this.#ipc.send("plugin:recorder:archive-progress", p),
 				isCancelled: () => this.#cancelled,
 			});
 		} catch (error) {
@@ -228,7 +228,7 @@ class ChatArchiver {
 		} finally {
 			this.#running = false;
 			// Always report: main saves what was captured, however it ended.
-			this.#ipc.send("recorder:archive-done", { ...result, threadId, title });
+			this.#ipc.send("plugin:recorder:archive-done", { ...result, threadId, title });
 		}
 	}
 }

@@ -45,6 +45,9 @@ function createContext(rec, deps) {
   const statusKeys = new Set();
   rec.listeners = listeners;
 
+  deps.pluginActive?.(id, true);
+  own(() => deps.pluginActive?.(id, false));
+
   const ctx = {
     id,
     manifest: Object.freeze({ ...manifest }),

@@ -2,7 +2,7 @@
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
-const chatSave = require('../../app/browser/tools/chatSaveButton');
+const chatSave = require('../../app/plugins/recorder/renderer/chatSaveButton');
 const { pickPlacement, sync, wanted, OFF_TIP } = chatSave.helpers;
 
 // A tiny DOM: attribute selectors only ("[a]" and "[a=\"v\"]"); compound selectors match nothing.
@@ -128,9 +128,9 @@ describe('Save chat button states', () => {
 		realWin = globalThis.addEventListener;
 		const ipc = { on: (ch, fn) => { handlers[ch] = fn; }, send: (ch, arg) => sent.push([ch, arg]) };
 		// The real placement helpers need a Teams-like pane; stand them in through the module's own deps.
-		const archiver = require('../../app/browser/tools/chatArchiver').helpers;
+		const archiver = require('../../app/plugins/recorder/renderer/chatArchiver').helpers;
 		archiver.findPane = () => pane; archiver.currentThreadId = () => '19:abc@thread.v2';
-		require('../../app/browser/tools/captionRecorder').helpers.inCallSurface = () => false;
+		require('../../app/plugins/recorder/renderer/captionRecorder').helpers.inCallSurface = () => false;
 		chatSave.init({}, ipc, doc);
 	});
 	afterEach(() => { globalThis.MutationObserver = realMO; globalThis.addEventListener = realWin; });
@@ -138,43 +138,43 @@ describe('Save chat button states', () => {
 	const main = () => button().querySelector('[data-role="main"]');
 
 	it('is disabled with the tooltip, and opens the settings, while the recorder is off', async () => {
-		assert.deepStrictEqual(sent[0], ['recorder:chat-button-ready', undefined]);
-		handlers['recorder:chat-button-config']({}, { recorderEnabled: false, buttonEnabled: true });
+		assert.deepStrictEqual(sent[0], ['plugin:recorder:chat-button-ready', undefined]);
+		handlers['plugin:recorder:chat-button-config']({}, { recorderEnabled: false, buttonEnabled: true });
 		await flush();
 		assert.ok(button());
 		assert.strictEqual(main().title, OFF_TIP);
 		assert.strictEqual(main().getAttribute('aria-disabled'), 'true');
 		main().click();
-		assert.deepStrictEqual(sent.at(-1), ['recorder:chat-save-open', { action: 'settings' }]);
-		assert.ok(!sent.some(([ch]) => ch === 'recorder:chat-save'), 'nothing is saved');
+		assert.deepStrictEqual(sent.at(-1), ['plugin:recorder:chat-save-open', { action: 'settings' }]);
+		assert.ok(!sent.some(([ch]) => ch === 'plugin:recorder:chat-save'), 'nothing is saved');
 	});
 
 	it('offers the three ranges when on, sends the choice, shows progress, Cancel, and the done actions', async () => {
-		handlers['recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: true });
+		handlers['plugin:recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: true });
 		await flush();
 		main().click();
 		const menu = button().querySelector('[data-role="menu"]');
 		assert.strictEqual(menu.hidden, false);
 		assert.deepStrictEqual(menu.children.map((c) => c.textContent), ['Today', 'This week', 'All']);
 		menu.children[1].click();
-		assert.deepStrictEqual(sent.at(-1), ['recorder:chat-save', { range: 'week' }]);
-		handlers['recorder:chat-save-state']({}, { phase: 'running', captured: 42 });
+		assert.deepStrictEqual(sent.at(-1), ['plugin:recorder:chat-save', { range: 'week' }]);
+		handlers['plugin:recorder:chat-save-state']({}, { phase: 'running', captured: 42 });
 		assert.strictEqual(main().textContent, 'Cancel');
 		assert.match(button().querySelector('[data-role="status"]').textContent, /42 messages, scrolling/);
 		main().click();
-		assert.deepStrictEqual(sent.at(-1), ['recorder:chat-save-cancel', undefined]);
-		handlers['recorder:chat-save-state']({}, { phase: 'done', dir: 'x', count: 57 });
+		assert.deepStrictEqual(sent.at(-1), ['plugin:recorder:chat-save-cancel', undefined]);
+		handlers['plugin:recorder:chat-save-state']({}, { phase: 'done', dir: 'x', count: 57 });
 		assert.match(button().querySelector('[data-role="status"]').textContent, /Saved 57 messages/);
 		assert.deepStrictEqual(menu.children.slice(0, 2).map((c) => c.textContent), ['Open transcript', 'Show folder']);
 		menu.children[0].click();
-		assert.deepStrictEqual(sent.at(-1), ['recorder:chat-save-open', { action: 'transcript' }]);
+		assert.deepStrictEqual(sent.at(-1), ['plugin:recorder:chat-save-open', { action: 'transcript' }]);
 	});
 
 	it('disappears when the setting is switched off live', async () => {
-		handlers['recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: true });
+		handlers['plugin:recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: true });
 		await flush();
 		assert.ok(button());
-		handlers['recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: false });
+		handlers['plugin:recorder:chat-button-config']({}, { recorderEnabled: true, buttonEnabled: false });
 		await flush();
 		assert.strictEqual(button(), null);
 	});

@@ -8,8 +8,8 @@ const path = require('node:path');
 const { parseHtml } = require('./helpers/miniDom');
 const { computeSince, buildChatMarkdown, findPreviousArchive, ChatArchiveSession } = require('../../app/plugins/recorder/chatArchive');
 const { flagValue, parseDuration } = require('../../app/cliCommands');
-const archiver = require('../../app/browser/tools/chatArchiver');
-const captionTool = require('../../app/browser/tools/captionRecorder');
+const archiver = require('../../app/plugins/recorder/renderer/chatArchiver');
+const captionTool = require('../../app/plugins/recorder/renderer/captionRecorder');
 
 const { scrollAndCollect } = archiver.helpers;
 const THREAD = '19:chat_AAAA@unq.gbl.spaces';

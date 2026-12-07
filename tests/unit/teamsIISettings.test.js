@@ -214,7 +214,7 @@ describe('settings live apply', () => {
 });
 
 describe('settings IPC allow-list', () => {
-	for (const channel of ['teams2-settings:load', 'teams2-settings:save', 'teams2-settings:restart', 'teams2-settings:import-monitor', 'teams2-settings:export-monitor', 'teams2-settings:test-instance', 'servicenow:open-settings']) {
+	for (const channel of ['teams2-settings:load', 'teams2-settings:save', 'teams2-settings:restart', 'teams2-settings:import-monitor', 'teams2-settings:export-monitor', 'teams2-settings:test-instance']) {
 		it(`${channel} is allowlisted and app-page only`, () => {
 			assert.ok(allowedChannels.has(channel));
 			assert.ok(appPageOnlyChannels.has(channel));

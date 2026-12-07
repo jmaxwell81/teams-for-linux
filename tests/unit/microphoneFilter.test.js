@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const filter = require('../../app/browser/tools/microphoneFilter');
+const filter = require('../../app/plugins/microphone/renderer/microphoneFilter');
 const { compilePattern, selectFilterDevice, hasExplicitDevice, decide, applyDecision, describeDecision, DEFAULT_PATTERN } = filter.helpers;
 
 const dev = (label, deviceId = label) => ({ kind: 'audioinput', label, deviceId });

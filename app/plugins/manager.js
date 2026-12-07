@@ -345,6 +345,17 @@ class PluginManager {
     return out;
   }
 
+  /** Page-side tools of active built-in plugins (manifest rendererTools): [{ id, file }] with absolute paths, for the page preload. */
+  rendererTools() {
+    const out = [];
+    for (const id of this.#order) {
+      const rec = this.#records.get(id);
+      if (rec?.state !== "active" || !rec.builtin) continue;
+      for (const rel of rec.manifest.rendererTools ?? []) out.push({ id, file: path.join(rec.dir, rel) });
+    }
+    return out;
+  }
+
   /** Scripts of active plugins that hold renderer.inject, to run in the Teams page. */
   rendererScripts() {
     const out = [];

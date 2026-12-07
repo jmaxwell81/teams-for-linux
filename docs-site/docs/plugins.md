@@ -152,6 +152,31 @@ A **built-in** plugin also gets two generic entries from the framework, after it
 
 `ctx.cli.flag(name, handler, { status })` (permission `cli`) handles `--<name> <value>` or `--<name>=<value>` on the running instance's command line or a second launch's. `status()` text is mirrored to `<userData>/plugin-cli-<name>.txt` so `--<name> status` can be answered by the second launch, which exits at once. The app itself only parses `--plugin`.
 
+## Built-in only: config fragments, page-side tools, always-on
+
+Three more `plugin.json` keys exist for built-in plugins (user plugins are refused them):
+
+- `config`: a module (for example `configFragment.js`) exporting `{ order?, options?, extend?, settings? }`.
+  `options` adds top-level option definitions (the shape of `app/config/options.js`, nested groups included) and `extend`
+  adds nested keys to an existing core option (`{ media: { default, fields } }`). `settings` carries `sections`, `limits`
+  (per-field widget, range, label) and `livePaths` for the Teams II settings window. `app/plugins/builtinConfig.js` merges
+  all fragments into `options.js` and `settings/schema.js`, so no core file names a feature's options. Config paths keep
+  their names (`recorder.*`, `keepAlive.*`, `media.microphone.*`).
+- `rendererTools`: page-side modules (`["renderer/tool.js"]`) loaded by the Teams page preload. A tool exports
+  `init(config, ipc)`; `ipc` has `send`, `invoke`, `on`, `removeListener` and accepts only `plugin:<id>:*` channels.
+  A tool may export `phase = "early"` to run before the app's own tools (it then sits under their `getUserMedia` wrappers).
+- `alwaysOn`: no `enabled` switch; the plugin is part of the app's config (platform presets, microphone).
+
+## IPC channels of plugins
+
+Any channel named `plugin:<id>:<name>` (lowercase, digits, dashes) is allowed by `app/security/ipcValidator.js` while plugin
+`<id>` is active; nothing is listed per feature. A `<name>` that starts with `local-` is callable only from the app's own
+local pages (never a Teams page). Handlers still check their sender. The page-side tool list is fetched over the fixed
+channel `plugin-renderer:tools`, answered only to the Teams window.
+
+Not yet generic: a plugin cannot add widgets to the Teams II settings window. The ServiceNow queue cards, the filters
+editor, sign-in buttons and the platform preset picker are rendered by `app/settings/ui/settings.js` by widget name.
+
 ## Built-in features that are plugins
 
 | Plugin id | Name | Namespace | Menu (Plugins >) | Flags |

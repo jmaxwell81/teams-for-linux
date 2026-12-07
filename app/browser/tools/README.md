@@ -211,9 +211,6 @@ Monitors Teams user status and sends updates to the main process via IPC for MQT
 **Configuration**: Requires `mqtt.enabled: true` in config
 **Requires**: `ipcRenderer` passed during initialization
 
-#### [captionRecorder.js](captionRecorder.js)
-Renderer half of the meeting recorder (`recorder.enabled`). While the main process is recording it reads Live Captions and the meeting chat from the DOM, folds Teams' progressive caption re-emits into one row per utterance (`app/plugins/recorder/captionMerger.js`) and sends add/update events to `app/plugins/recorder`. It also reports call start/end (for `recorder.autoStartOnMeeting`), the meeting title and the stage rectangle. Caption text, author names and the title are never logged. See [Meeting Recorder](../../../docs-site/docs/meeting-recorder.md).
-
 #### [meetingStartDetector.js](meetingStartDetector.js)
 Detection of a scheduled meeting starting (issue #2587). Primary path: Teams' command-reporting stream (via activityHub) carries the meeting-start banner/toast as structured, locale-independent data (intentLevel `LiveMeetingStatus`, toastType `MeetingStart`), deduplicated per callId/toastId. Fallback path: a MutationObserver scoped to toast/alert surfaces with configurable case-insensitive regex patterns (`mqtt.meetingStartDetection.patterns`). Either path notifies the main process via IPC so the `meeting-started` MQTT topic pulses. Matched toast text (which can contain a person's name) is never logged or published.
 

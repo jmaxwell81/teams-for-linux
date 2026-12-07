@@ -8,7 +8,7 @@
 const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert');
 const { parseHtml } = require('./helpers/miniDom');
-const tool = require('../../app/browser/tools/captionRecorder');
+const tool = require('../../app/plugins/recorder/renderer/captionRecorder');
 
 const THREAD_A = '19:meeting_AAAA@thread.v2';
 const THREAD_B = '19:bbbb_cccc@unq.gbl.spaces';
@@ -35,8 +35,8 @@ function makeTool(doc) {
 	const handlers = {};
 	globalThis.MutationObserver = class { observe() {} disconnect() {} };
 	tool.init({ recorder: { enabled: true } }, { on: (c, f) => { handlers[c] = f; }, send: (c, p) => sent.push([c, p]) }, doc, {});
-	handlers['recorder:command']({}, { action: 'start' });
-	return { sent, chats: () => sent.filter(([c]) => c === 'recorder:chat').flatMap(([, p]) => p.messages) };
+	handlers['plugin:recorder:command']({}, { action: 'start' });
+	return { sent, chats: () => sent.filter(([c]) => c === 'plugin:recorder:chat').flatMap(([, p]) => p.messages) };
 }
 
 afterEach(() => {
@@ -84,7 +84,7 @@ describe('meeting chat is read only inside the call surface', () => {
 		const { chats, sent } = makeTool(doc);
 		tool.scanChat();
 		assert.deepStrictEqual(chats(), []);
-		assert.ok(!sent.some(([c, p]) => c === 'recorder:target-status' && p.status === 'capturing'));
+		assert.ok(!sent.some(([c, p]) => c === 'plugin:recorder:target-status' && p.status === 'capturing'));
 	});
 
 	it('reports "waiting" instead of capturing when the bound pane goes away', () => {
@@ -93,7 +93,7 @@ describe('meeting chat is read only inside the call surface', () => {
 		tool.scanChat();
 		doc.querySelector('[data-tid="calling-stage"]').hidden = true;
 		tool.scanChat();
-		const statuses = sent.filter(([c]) => c === 'recorder:target-status').map(([, p]) => p.status);
+		const statuses = sent.filter(([c]) => c === 'plugin:recorder:target-status').map(([, p]) => p.status);
 		assert.deepStrictEqual(statuses, ['capturing', 'waiting']);
 	});
 
@@ -113,7 +113,7 @@ describe('meeting chat is read only inside the call surface', () => {
 		const doc = page({ captions: caption('Ann', 'We should ship on Friday') });
 		doc.querySelector('#other-chat').childNodes.push(...parseHtml(caption('Eve', 'not a caption row')).children);
 		const { sent } = makeTool(doc);
-		const rows = sent.filter(([c]) => c === 'recorder:captions').flatMap(([, p]) => p.rows);
+		const rows = sent.filter(([c]) => c === 'plugin:recorder:captions').flatMap(([, p]) => p.rows);
 		assert.deepStrictEqual(rows, [{ author: 'Ann', text: 'We should ship on Friday' }]);
 	});
 
@@ -123,9 +123,9 @@ describe('meeting chat is read only inside the call surface', () => {
 		const sent = [];
 		globalThis.MutationObserver = class { observe() {} disconnect() {} };
 		tool.init({ recorder: { enabled: true, captureMeetingChat: false } }, { on: (c, f) => { handlers[c] = f; }, send: (c, p) => sent.push([c, p]) }, doc, {});
-		handlers['recorder:command']({}, { action: 'start' });
+		handlers['plugin:recorder:command']({}, { action: 'start' });
 		tool.scanChat();
-		assert.ok(!sent.some(([c]) => c === 'recorder:chat'));
+		assert.ok(!sent.some(([c]) => c === 'plugin:recorder:chat'));
 	});
 });
 

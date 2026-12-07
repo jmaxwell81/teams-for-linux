@@ -147,6 +147,8 @@ describe('IPC Validator - Allowlist completeness', () => {
 			registrationCount += (source.match(IPC_REGISTRATION) || []).length;
 			for (const match of source.matchAll(IPC_CHANNEL_LITERAL)) {
 				literalCount++;
+				// plugin:<id>:<name> is covered by the generic rule (see the plugin channel tests).
+				if (/^plugin:[a-z][a-z0-9-]+:[a-z][a-z0-9-]+$/.test(match[2])) continue;
 				if (!allowedChannels.has(match[2])) {
 					offenders.push(`${path.relative(APP_DIR, file)}:${match[2]}`);
 				}

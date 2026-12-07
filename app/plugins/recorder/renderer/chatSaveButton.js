@@ -101,18 +101,18 @@ class ChatSaveButton {
 		if (!doc?.body) return;
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
-		ipcRenderer.on("recorder:chat-button-config", (_e, cfg) => {
+		ipcRenderer.on("plugin:recorder:chat-button-config", (_e, cfg) => {
 			this.#state = { known: true, recorderEnabled: cfg?.recorderEnabled === true, buttonEnabled: cfg?.buttonEnabled !== false };
 			this.#schedule(0);
 		});
-		ipcRenderer.on("recorder:chat-save-state", (_e, s) => {
+		ipcRenderer.on("plugin:recorder:chat-save-state", (_e, s) => {
 			this.#run = { phase: String(s?.phase ?? "idle"), captured: Number(s?.captured) || 0, dir: s?.dir ? "yes" : "", count: Number(s?.count) || 0, message: String(s?.message ?? "") };
 			this.#render();
 		});
 		const start = () => {
 			new MutationObserver(() => this.#schedule(DEBOUNCE_MS)).observe(doc.body, { childList: true, subtree: true });
 			globalThis.addEventListener?.("resize", () => this.#schedule(DEBOUNCE_MS));
-			ipcRenderer.send("recorder:chat-button-ready");
+			ipcRenderer.send("plugin:recorder:chat-button-ready");
 		};
 		if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", start, { once: true });
 		else start();
@@ -152,8 +152,8 @@ class ChatSaveButton {
 		status.setAttribute("data-role", "status");
 		status.setAttribute("role", "status");
 		status.addEventListener("click", () => {
-			if (this.#state.recorderEnabled !== true) this.#ipc.send("recorder:chat-save-open", { action: "settings" });
-			else if (this.#run.phase === "done") this.#ipc.send("recorder:chat-save-open", { action: "transcript" });
+			if (this.#state.recorderEnabled !== true) this.#ipc.send("plugin:recorder:chat-save-open", { action: "settings" });
+			else if (this.#run.phase === "done") this.#ipc.send("plugin:recorder:chat-save-open", { action: "transcript" });
 		});
 		root.append(button, status, menu);
 		button.addEventListener("click", () => this.#onMain(menu));
@@ -163,11 +163,11 @@ class ChatSaveButton {
 
 	#onMain(menu) {
 		if (this.#state.recorderEnabled !== true) {
-			this.#ipc.send("recorder:chat-save-open", { action: "settings" });
+			this.#ipc.send("plugin:recorder:chat-save-open", { action: "settings" });
 			return;
 		}
 		if (this.#run.phase === "running") {
-			this.#ipc.send("recorder:chat-save-cancel");
+			this.#ipc.send("plugin:recorder:chat-save-cancel");
 			return;
 		}
 		menu.hidden = !menu.hidden;
@@ -201,9 +201,9 @@ class ChatSaveButton {
 		status.title = phase === "done" ? "Open the saved transcript" : "";
 		menu.replaceChildren();
 		if (phase === "done") {
-			menu.append(this.#item(doc, "Open transcript", () => this.#ipc.send("recorder:chat-save-open", { action: "transcript" })), this.#item(doc, "Show folder", () => this.#ipc.send("recorder:chat-save-open", { action: "folder" })));
+			menu.append(this.#item(doc, "Open transcript", () => this.#ipc.send("plugin:recorder:chat-save-open", { action: "transcript" })), this.#item(doc, "Show folder", () => this.#ipc.send("plugin:recorder:chat-save-open", { action: "folder" })));
 		}
-		for (const [range, label] of RANGES) menu.append(this.#item(doc, label, () => { menu.hidden = true; this.#ipc.send("recorder:chat-save", { range }); }));
+		for (const [range, label] of RANGES) menu.append(this.#item(doc, label, () => { menu.hidden = true; this.#ipc.send("plugin:recorder:chat-save", { range }); }));
 		if (phase === "running") menu.hidden = true;
 	}
 }

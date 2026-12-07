@@ -6,7 +6,7 @@ const { PanelHost } = require("../panelHost");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["recorder-live:get-state", "recorder-live:toggle", "recorder-live:set-option", "recorder-live:open-folder", "recorder-live:open-transcript", "recorder-live:catch-up", "recorder-live:set-pinned", "recorder-live:set-width", "recorder-live:hide", "recorder-live:handle-ready", "recorder-live:handle-open"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open"];
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
 const OPTIONS = {
   screenshots: { path: "recorder.screenshots", valid: (v) => typeof v === "boolean" },
@@ -90,9 +90,9 @@ class RecorderLivePanel {
       webPreferences: { preload: path.join(PAGE_DIR, "preload.js") },
       loadPage: (wc) => wc.loadFile(path.join(PAGE_DIR, "panel.html")),
       handle: { webPreferences: { preload: path.join(PAGE_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(PAGE_DIR, "handle.html")) },
-      handleEvent: "recorder-live:handle-state",
+      handleEvent: "plugin:recorder:local-live-handle-state",
       getHandleState: () => this.#handleState(),
-      stateEvent: "recorder-live:state",
+      stateEvent: "plugin:recorder:local-live-state",
       getPageState: () => this.#snapshot(),
       shortcut: this.#config.shortcut,
       reservedShortcuts: this.#reservedShortcuts,
@@ -167,11 +167,11 @@ class RecorderLivePanel {
     this.#ipc = true;
     const mine = (event) => this.#host?.owns(event.sender) === true;
     // The panel page asks for the current state.
-    ipcMain.handle("recorder-live:get-state", (event) => (mine(event) ? this.#snapshot() : null));
+    ipcMain.handle("plugin:recorder:local-live-get-state", (event) => (mine(event) ? this.#snapshot() : null));
     // Start or stop the recording.
-    ipcMain.handle("recorder-live:toggle", async (event) => mine(event) && (await this.#recorder.toggle(), true));
+    ipcMain.handle("plugin:recorder:local-live-toggle", async (event) => mine(event) && (await this.#recorder.toggle(), true));
     // Change one switch; it is written to config.json by the Settings store and takes effect in the running recording.
-    ipcMain.handle("recorder-live:set-option", (event, req) => {
+    ipcMain.handle("plugin:recorder:local-live-set-option", (event, req) => {
       const option = Object.hasOwn(OPTIONS, req?.key) ? OPTIONS[req.key] : null;
       if (!mine(event) || !option || !option.valid(req.value)) return false;
       const result = this.#save({ [option.path]: req.value });
@@ -179,26 +179,26 @@ class RecorderLivePanel {
       return result?.ok === true;
     });
     // Open the recording's folder in the file manager (only the folder this process is recording to or just saved).
-    ipcMain.handle("recorder-live:open-folder", (event) => {
+    ipcMain.handle("plugin:recorder:local-live-open-folder", (event) => {
       const folder = this.#recorder.getLiveState().folder;
       if (!mine(event) || !folder) return false;
       shell.openPath(folder);
       return true;
     });
     // Open the recording (running or just saved) in the viewer window; with none, the viewer's list.
-    ipcMain.handle("recorder-live:open-transcript", (event) => {
+    ipcMain.handle("plugin:recorder:local-live-open-transcript", (event) => {
       if (!mine(event)) return false;
       this.#openViewer(this.#recorder.getLiveState().folder ?? null);
       return true;
     });
     // Summarize the last N seconds of the running recording with the configured summary model.
-    ipcMain.handle("recorder-live:catch-up", (event, seconds) => (mine(event) ? this.#recorder.catchUp(seconds) : { ok: false, error: "denied" }));
-    ipcMain.handle("recorder-live:set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
-    ipcMain.handle("recorder-live:set-width", (event, width) => mine(event) && this.#host.setWidth(width));
-    ipcMain.handle("recorder-live:hide", (event) => mine(event) && (this.hide(), true));
+    ipcMain.handle("plugin:recorder:local-live-catch-up", (event, seconds) => (mine(event) ? this.#recorder.catchUp(seconds) : { ok: false, error: "denied" }));
+    ipcMain.handle("plugin:recorder:local-live-set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
+    ipcMain.handle("plugin:recorder:local-live-set-width", (event, width) => mine(event) && this.#host.setWidth(width));
+    ipcMain.handle("plugin:recorder:local-live-hide", (event) => mine(event) && (this.hide(), true));
     // The edge handle: ready for its first state, or asks to open the panel.
-    ipcMain.handle("recorder-live:handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
-    ipcMain.handle("recorder-live:handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
+    ipcMain.handle("plugin:recorder:local-live-handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
+    ipcMain.handle("plugin:recorder:local-live-handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
   }
 
   dispose() {

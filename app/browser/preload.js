@@ -449,6 +449,55 @@ function createCustomNotification(title, options) {
   console.debug("Preload: CustomNotification factory initialized");
 })();
 
+// ipcRenderer limited to one plugin's channels (plugin:<id>:*); the tool never sees the real one.
+function scopedIpc(id) {
+  const prefix = `plugin:${id}:`;
+  const own = (channel) => typeof channel === "string" && channel.startsWith(prefix);
+  return {
+    send(channel, ...args) {
+      if (own(channel)) ipcRenderer.send(channel, ...args);
+    },
+    invoke(channel, ...args) {
+      return own(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error("channel not allowed"));
+    },
+    on(channel, listener) {
+      if (own(channel)) ipcRenderer.on(channel, listener);
+    },
+    removeListener(channel, listener) {
+      if (own(channel)) ipcRenderer.removeListener(channel, listener);
+    },
+  };
+}
+
+// The renderer tools of active plugins: [{ id, file }] from the main process, each file loaded and given its scoped ipc.
+async function loadPluginTools(config) {
+  const tools = [];
+  try {
+    const list = await ipcRenderer.invoke("plugin-renderer:tools");
+    for (let i = 0; i < list.length; i++) {
+      try {
+        const tool = require(list[i].file);
+        const id = list[i].id;
+        tools.push({
+          phase: tool.phase,
+          start: () => {
+            try {
+              tool.init(config, scopedIpc(id));
+            } catch (err) {
+              console.error(`Preload: plugin tool ${id} failed:`, err.message);
+            }
+          },
+        });
+      } catch (err) {
+        console.error(`Preload: plugin tool ${list[i].id} failed to load:`, err.message);
+      }
+    }
+  } catch (err) {
+    console.error("Preload: could not list plugin tools:", err.message);
+  }
+  return tools;
+}
+
 // Page script shares this world and can dispatch its own DOMContentLoaded, so
 // only the browser's event may run init, and only once: each run hands the raw
 // ipcRenderer to the modules again (GHSA-58j7-22f8-6xqp). A flag rather than
@@ -488,7 +537,6 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "trayIconRenderer", path: "./tools/trayIconRenderer", ipc: true },
       { name: "mqttStatusMonitor", path: "./tools/mqttStatusMonitor", ipc: true },
       { name: "meetingStartDetector", path: "./tools/meetingStartDetector", ipc: true },
-      { name: "microphoneFilter", path: "./tools/microphoneFilter", ipc: true },
       { name: "overrideMicConstraints", path: "./tools/overrideMicConstraints", ipc: false },
       { name: "disableAutogain", path: "./tools/disableAutogain", ipc: false },
       { name: "ignoreSystemMute", path: "./tools/ignoreSystemMute", ipc: false },
@@ -502,13 +550,18 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "customStickers", path: "./tools/customStickers", ipc: true },
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
-      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false },
-      { name: "captionRecorder", path: "./tools/captionRecorder", ipc: true },
-      { name: "chatArchiver", path: "./tools/chatArchiver", ipc: true },
-      { name: "chatSaveButton", path: "./tools/chatSaveButton", ipc: true },
-      // Last: its getUserMedia tap wraps the others, so it sees the stream Teams really gets.
-      { name: "audioRecorder", path: "./tools/audioRecorder", ipc: true }
+      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false }
     ];
+
+    // Page-side tools of built-in plugins (manifest rendererTools). Each one gets an ipc object limited to its own
+    // plugin:<id>:* channels; "early" tools run before the app's own tools, the rest after.
+    const pluginTools = await loadPluginTools(config);
+    const startPluginTools = (early) => {
+      for (let i = 0; i < pluginTools.length; i++) {
+        if ((pluginTools[i].phase === "early") === early) pluginTools[i].start();
+      }
+    };
+    startPluginTools(true);
 
     // An indexed loop over own properties, not for...of or Set.has: page script
     // runs before this event and can patch the shared Array and Set built-ins
@@ -529,6 +582,8 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       }
     }
     
+    startPluginTools(false);
+
     console.info(`Preload: ${successCount}/${modules.length} browser modules initialized successfully`);
 
     try {

@@ -11,7 +11,7 @@ const { PanelHost } = require("./panelHost");
 const { createClipboard } = require("./clipboard");
 const { createTeamsBridge } = require("./teamsBridge");
 const { serveFolder, SCHEME } = require("./ui/protocol");
-const { registerPluginChannel, unregisterPluginChannel } = require("../security/ipcValidator");
+const { registerPluginChannel, unregisterPluginChannel, setPluginActive } = require("../security/ipcValidator");
 const { readConfigFile, writeConfigFile, mergeChanges } = require("../settings/store");
 const { setPath } = require("../settings/live");
 
@@ -118,6 +118,7 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
         unregisterPluginChannel(channel);
       },
     },
+    pluginActive: setPluginActive,
     onMenuChange: () => {
       onChange();
       mirrorCli();
@@ -180,6 +181,9 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
   ipcMain.handle("plugin-handle:ready", (event) => (owner(event.sender, true)?.pushHandle(), true));
   // The edge handle asks to open its panel.
   ipcMain.handle("plugin-handle:open", (event) => (owner(event.sender, true)?.show(), true));
+
+  // The page-side tools of active plugins, for the Teams page's preload. Answered only to the Teams window itself.
+  ipcMain.handle("plugin-renderer:tools", (event) => (getTeams() && event.sender === getTeams() ? manager.rendererTools() : []));
 
   // Where `--plugin list` reads from: the running instance mirrors the list here (the second launch exits at once).
   const statusFile = path.join(userData, "plugins-status.txt");

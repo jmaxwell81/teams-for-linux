@@ -69,9 +69,43 @@ describe('plugin:// protocol', () => {
 describe('built-in ServiceNow plugin wiring', () => {
 	it('lists every IPC channel its controller handles, so deactivate removes them all', () => {
 		const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'plugins', 'servicenow', 'controller.js'), 'utf8');
-		const handled = [...source.matchAll(/ipcMain\.handle\("(servicenow:[a-z-]+)"/g)].map((m) => m[1]).sort();
+		const handled = [...source.matchAll(/ipcMain\.handle\("(plugin:servicenow:local-[a-z-]+)"/g)].map((m) => m[1]).sort();
 		const { CHANNELS } = require('../../app/plugins/servicenow/controller');
 		assert.deepStrictEqual([...CHANNELS].sort(), handled);
 		assert.ok(handled.length >= 14);
+	});
+});
+
+describe('generic plugin channels and page tools', () => {
+	const { setPluginActive } = require('../../app/security/ipcValidator');
+	it('allows plugin:<id>:<name> only while that plugin is active', () => {
+		assert.strictEqual(validateIpcChannel('plugin:recorder:captions'), false);
+		setPluginActive('recorder', true);
+		assert.strictEqual(validateIpcChannel('plugin:recorder:captions'), true);
+		assert.strictEqual(validateIpcChannel('plugin:other:captions'), false);
+		assert.strictEqual(validateIpcChannel('plugin:recorder:Bad'), false);
+		setPluginActive('recorder', false);
+		assert.strictEqual(validateIpcChannel('plugin:recorder:captions'), false);
+	});
+	it('keeps local-* plugin channels to the app\'s own pages', () => {
+		assert.strictEqual(isSenderAllowed('plugin:recorder:local-viewer-load', { senderFrame: { url: 'https://teams.microsoft.com/' } }), false);
+		assert.strictEqual(isSenderAllowed('plugin:recorder:captions', { senderFrame: { url: 'https://teams.microsoft.com/' } }), true);
+	});
+	it('only built-in plugins may declare config, alwaysOn and rendererTools', () => {
+		const { validateManifest } = require('../../app/plugins/manifest');
+		const root = tmp();
+		writePlugin(root, 'demo', manifest({}), { 'a.js': 'x' });
+		const raw = { ...manifest({}), rendererTools: ['a.js'], alwaysOn: true };
+		assert.strictEqual(validateManifest(raw, { dir: path.join(root, 'demo') }).ok, false);
+		const ok = validateManifest(raw, { dir: path.join(root, 'demo'), builtin: true });
+		assert.ok(ok.ok, JSON.stringify(ok.errors));
+		assert.deepStrictEqual(ok.manifest.rendererTools, ['a.js']);
+	});
+	it('the built-in config fragments carry every feature option and settings section', () => {
+		const { fragments } = require('../../app/plugins/builtinConfig');
+		const options = require('../../app/config/options');
+		for (const key of ['recorder', 'servicenow', 'keepAlive', 'reminders']) assert.ok(options[key], key);
+		assert.ok(options.media.fields['microphone.noiseSuppression']);
+		assert.deepStrictEqual(fragments().map((f) => f.id), ['recorder', 'keepalive', 'reminders', 'servicenow', 'platform', 'microphone']);
 	});
 });

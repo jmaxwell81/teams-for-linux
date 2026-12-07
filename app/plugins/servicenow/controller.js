@@ -15,7 +15,7 @@ const PARTITION = "persist:servicenow";
 const PANEL_DIR = path.join(__dirname, "panel");
 const IDLE_SECONDS = 300;
 // Every channel #registerIpc handles; dispose() removes them so the plugin can be turned off and on (a test keeps this list honest).
-const CHANNELS = ["servicenow:get-state", "servicenow:refresh", "servicenow:signin", "servicenow:set-pinned", "servicenow:set-width", "servicenow:hide", "servicenow:copy", "servicenow:insert", "servicenow:search-teams", "servicenow:search", "servicenow:handle-ready", "servicenow:handle-open", "servicenow:open-settings", "servicenow:open", "servicenow:group-tickets"];
+const CHANNELS = ["plugin:servicenow:local-get-state", "plugin:servicenow:local-refresh", "plugin:servicenow:local-signin", "plugin:servicenow:local-set-pinned", "plugin:servicenow:local-set-width", "plugin:servicenow:local-hide", "plugin:servicenow:local-copy", "plugin:servicenow:local-insert", "plugin:servicenow:local-search-teams", "plugin:servicenow:local-search", "plugin:servicenow:local-handle-ready", "plugin:servicenow:local-handle-open", "plugin:servicenow:local-open-settings", "plugin:servicenow:local-open", "plugin:servicenow:local-group-tickets"];
 
 const publicTicket = ({ number, description, state, assignee, priority, openedMs, url }) => ({ number, description, state, assignee, priority, openedMs, url });
 
@@ -131,9 +131,9 @@ class ServiceNowPanel {
       loadPage: (wc) => wc.loadFile(path.join(PANEL_DIR, "panel.html")),
       onOpenWindow: (url) => this.#isTicketUrl(url) && shell.openExternal(url),
       handle: { webPreferences: { preload: path.join(PANEL_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(PANEL_DIR, "handle.html")) },
-      handleEvent: "servicenow:handle-state",
+      handleEvent: "plugin:servicenow:local-handle-state",
       getHandleState: () => summarize({ ...this.#poller.state, colors: this.#cfg?.colors }),
-      stateEvent: "servicenow:state",
+      stateEvent: "plugin:servicenow:local-state",
       getPageState: () => this.#snapshot(),
       shortcut: this.#raw.panel?.shortcut,
       reservedShortcuts: this.#reservedShortcuts,
@@ -217,25 +217,25 @@ class ServiceNowPanel {
     const filterOf = (id) => this.#poller.state.filters.find((f) => f.id === id);
 
     // The panel page asks for the current state.
-    ipcMain.handle("servicenow:get-state", (event) => (mine(event) ? this.#snapshot() : null));
+    ipcMain.handle("plugin:servicenow:local-get-state", (event) => (mine(event) ? this.#snapshot() : null));
     // Poll now.
-    ipcMain.handle("servicenow:refresh", async (event) => mine(event) && (await this.#poller.refresh({ force: true }), true));
+    ipcMain.handle("plugin:servicenow:local-refresh", async (event) => mine(event) && (await this.#poller.refresh({ force: true }), true));
     // Sign in the way the auth mode says: the browser window, the OAuth window, or the settings for basic.
-    ipcMain.handle("servicenow:signin", (event) => mine(event) && (this.#signIn(), true));
+    ipcMain.handle("plugin:servicenow:local-signin", (event) => mine(event) && (this.#signIn(), true));
     // Pin or unpin the panel.
-    ipcMain.handle("servicenow:set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
+    ipcMain.handle("plugin:servicenow:local-set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
     // Remember the width after a drag.
-    ipcMain.handle("servicenow:set-width", (event, width) => mine(event) && this.#host.setWidth(width));
+    ipcMain.handle("plugin:servicenow:local-set-width", (event, width) => mine(event) && this.#host.setWidth(width));
     // Hide the panel (Escape, the close button).
-    ipcMain.handle("servicenow:hide", (event) => mine(event) && (this.hide(), true));
+    ipcMain.handle("plugin:servicenow:local-hide", (event) => mine(event) && (this.hide(), true));
     // Copy a ticket or a list: kind is "ticket" | "markdown" | "list" | "table".
-    ipcMain.handle("servicenow:copy", (event, req) => mine(event) && this.#copy(req, ticketOf, filterOf));
+    ipcMain.handle("plugin:servicenow:local-copy", (event, req) => mine(event) && this.#copy(req, ticketOf, filterOf));
     // Put the text into the Teams compose box (pasted, never sent).
-    ipcMain.handle("servicenow:insert", (event, req) => mine(event) && this.#insert(req, ticketOf, filterOf));
+    ipcMain.handle("plugin:servicenow:local-insert", (event, req) => mine(event) && this.#insert(req, ticketOf, filterOf));
     // Open Teams' own search with the ticket number pasted in (not submitted).
-    ipcMain.handle("servicenow:search-teams", (event, number) => mine(event) && this.#searchInTeams(String(number ?? "")));
+    ipcMain.handle("plugin:servicenow:local-search-teams", (event, number) => mine(event) && this.#searchInTeams(String(number ?? "")));
     // Search ticket numbers and descriptions across all filters.
-    ipcMain.handle("servicenow:search", (event, query) => {
+    ipcMain.handle("plugin:servicenow:local-search", (event, query) => {
       if (!mine(event)) return [];
       const hits = [];
       for (const f of this.#poller.state.filters) {
@@ -244,12 +244,12 @@ class ServiceNowPanel {
       return hits.slice(0, 50);
     });
     // The edge handle: it is ready for its first state, or asks to open the panel (unpinned).
-    ipcMain.handle("servicenow:handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
-    ipcMain.handle("servicenow:handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
+    ipcMain.handle("plugin:servicenow:local-handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
+    ipcMain.handle("plugin:servicenow:local-handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
     // Open the settings window on the ServiceNow section (the unreachable-instance banner's button).
-    ipcMain.handle("servicenow:open-settings", (event) => mine(event) && (this.#openSettings("servicenow"), true));
+    ipcMain.handle("plugin:servicenow:local-open-settings", (event) => mine(event) && (this.#openSettings("servicenow"), true));
     // The tickets of one group of a grouped queue, read on demand. The panel names the group by the key a poll gave it.
-    ipcMain.handle("servicenow:group-tickets", async (event, req) => {
+    ipcMain.handle("plugin:servicenow:local-group-tickets", async (event, req) => {
       if (!mine(event)) return null;
       try {
         const tickets = await this.#poller.groupTickets(String(req?.filterId ?? ""), String(req?.key ?? ""));
@@ -259,7 +259,7 @@ class ServiceNowPanel {
       }
     });
     // Open a ticket in the browser.
-    ipcMain.handle("servicenow:open", (event, url) => mine(event) && this.#isTicketUrl(url) && (shell.openExternal(url), true));
+    ipcMain.handle("plugin:servicenow:local-open", (event, url) => mine(event) && this.#isTicketUrl(url) && (shell.openExternal(url), true));
   }
 
   #isTicketUrl(url) {

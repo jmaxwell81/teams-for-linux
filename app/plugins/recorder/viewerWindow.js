@@ -62,7 +62,7 @@ class ViewerWindow {
     const fromViewer = (event) => this.#window && !this.#window.isDestroyed() && event.sender === this.#window.webContents;
 
     // The viewer page asks for the folder it was opened on.
-    this.#ipc.handle("recorder:viewer-load", (event) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
         return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null };
@@ -73,41 +73,41 @@ class ViewerWindow {
     });
 
     // Search transcript.md in every recording folder under the save directory.
-    this.#ipc.handle("recorder:viewer-search", (event, query) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-search", (event, query) => {
       if (!fromViewer(event)) return [];
       return searchRecordings(this.#getSaveDir(), String(query).slice(0, 200));
     });
 
     // The recording list: newest `limit`, or every match of a filter over title, attendees and date.
-    this.#ipc.handle("recorder:viewer-list", (event, query, limit) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-list", (event, query, limit) => {
       if (!fromViewer(event)) return { items: [], limit: 15 };
       const fallback = this.#getRecentCount();
       return { items: listRecordings(this.#getSaveDir(), { query: String(query ?? "").slice(0, 200), limit: Number(limit) || fallback }), limit: Number(limit) || fallback };
     });
 
     // Back to the recording list.
-    this.#ipc.handle("recorder:viewer-home", (event) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-home", (event) => {
       if (!fromViewer(event)) return false;
       this.open(null);
       return true;
     });
 
     // Open another recording (a search hit) at a transcript row.
-    this.#ipc.handle("recorder:viewer-open", (event, folder, index) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index) => {
       if (!fromViewer(event) || !isInsideSaveDir(this.#getSaveDir(), folder)) return false;
       this.open(folder, Number.isInteger(index) ? index : null);
       return true;
     });
 
     // Show the recording folder in the file manager.
-    this.#ipc.handle("recorder:viewer-reveal", (event) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-reveal", (event) => {
       if (!fromViewer(event) || !this.#folder) return false;
       shell.showItemInFolder(path.join(this.#folder, "meta.json"));
       return true;
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).
-    this.#ipc.handle("recorder:viewer-summarize", async (event) => {
+    this.#ipc.handle("plugin:recorder:local-viewer-summarize", async (event) => {
       if (!fromViewer(event) || !this.#folder || !this.#summarize) return { ok: false, error: "unavailable" };
       return this.#summarize(this.#folder);
     });

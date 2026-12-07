@@ -14,5 +14,11 @@
     "core"
   ],
   "configNamespace": "recorder",
-  "config": "configFragment.js"
+  "config": "configFragment.js",
+  "rendererTools": [
+    "renderer/captionRecorder.js",
+    "renderer/chatArchiver.js",
+    "renderer/chatSaveButton.js",
+    "renderer/audioRecorder.js"
+  ]
 }

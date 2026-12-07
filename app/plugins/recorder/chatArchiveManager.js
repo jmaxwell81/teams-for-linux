@@ -46,24 +46,24 @@ class ChatArchiveManager {
     const mine = (event) => this.#sender && event.sender === this.#sender;
 
     // The renderer found the open chat: its thread id and title.
-    this.#ipc.on("recorder:archive-start", (event, info) => {
+    this.#ipc.on("plugin:recorder:archive-start", (event, info) => {
       if (!mine(event) || !this.#session) return;
       this.#bindThread(String(info?.threadId ?? "").slice(0, 200), info?.title);
     });
     // New messages from the scroll-back, already limited to the bound thread.
-    this.#ipc.on("recorder:archive-batch", (event, payload) => {
+    this.#ipc.on("plugin:recorder:archive-batch", (event, payload) => {
       if (!mine(event) || !this.#session || !Array.isArray(payload?.messages)) return;
       this.#session.add(payload.messages.slice(0, 500));
       this.#schedule();
     });
     // Progress: how many messages so far.
-    this.#ipc.on("recorder:archive-progress", (event, p) => {
+    this.#ipc.on("plugin:recorder:archive-progress", (event, p) => {
       if (!mine(event) || !this.#session) return;
       this.#hooks.setStatus?.(`Archiving chat: ${Number(p?.captured) || 0} messages, scrolling...`);
       this.#hooks.onState?.({ phase: "running", captured: Number(p?.captured) || 0 });
     });
     // The run ended (finished, cancelled, failed, nothing open). Always saves what was captured.
-    this.#ipc.on("recorder:archive-done", (event, result) => {
+    this.#ipc.on("plugin:recorder:archive-done", (event, result) => {
       if (!mine(event) || !this.#session) return;
       this.#finish(result);
     });
@@ -96,7 +96,7 @@ class ChatArchiveManager {
     this.#hooks.setStatus?.("Archiving chat: scrolling...");
     this.#hooks.onState?.({ phase: "running", captured: 0 });
     this.#hooks.onChange?.();
-    target.send("recorder:archive-command", { action: "start", sinceMs: since });
+    target.send("plugin:recorder:archive-command", { action: "start", sinceMs: since });
     return true;
   }
 
@@ -109,7 +109,7 @@ class ChatArchiveManager {
 
   cancel() {
     if (!this.isRunning() || !this.#sender || this.#sender.isDestroyed()) return false;
-    this.#sender.send("recorder:archive-command", { action: "cancel" });
+    this.#sender.send("plugin:recorder:archive-command", { action: "cancel" });
     return true;
   }
 
@@ -125,7 +125,7 @@ class ChatArchiveManager {
     this.#session.setTitle(title);
     if (appendable) {
       const newest = prev.meta.transcript.reduce((a, e) => Math.max(a, e.timestamp), 0);
-      this.#sender?.send("recorder:archive-command", { action: "since", sinceMs: Math.max(since ?? 0, newest) });
+      this.#sender?.send("plugin:recorder:archive-command", { action: "since", sinceMs: Math.max(since ?? 0, newest) });
     }
   }
 

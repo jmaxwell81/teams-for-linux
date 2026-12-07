@@ -44,7 +44,7 @@ describe('built-in recorder plugin', () => {
 			assert.strictEqual(context[0].visible(), true);
 			assert.ok(flags.has('archive-chat'));
 			assert.strictEqual(api.isInCall(), false);
-			assert.ok(ipc.listenerCount('recorder:register') > 0 && ipc.handles.has('recorder:viewer-list'));
+			assert.ok(ipc.listenerCount('plugin:recorder:register') > 0 && ipc.handles.has('plugin:recorder:local-viewer-list'));
 			assert.ok(shortcuts.has('Ctrl+Alt+R'));
 			await plugin.deactivate();
 			for (const name of ipc.eventNames()) assert.strictEqual(ipc.listenerCount(name), 0, `${String(name)} still has a listener`);

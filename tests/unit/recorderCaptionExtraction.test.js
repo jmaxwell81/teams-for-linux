@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseHtml } = require('./helpers/miniDom');
 
-const tool = require('../../app/browser/tools/captionRecorder');
+const tool = require('../../app/plugins/recorder/renderer/captionRecorder');
 const { readCaptionRows, parseChatMessage, detectMeetingName, normalizeMeetingName, findFirst, ROOT_SELECTORS } = tool.helpers;
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8');
@@ -93,10 +93,10 @@ describe('captionRecorder tool end to end', () => {
 	const sent = [];
 	let handler;
 	const ipc = {
-		on: (channel, fn) => { if (channel === 'recorder:command') handler = fn; },
+		on: (channel, fn) => { if (channel === 'plugin:recorder:command') handler = fn; },
 		send: (channel, payload) => sent.push([channel, payload]),
 	};
-	const rowsSent = () => sent.filter(([c]) => c === 'recorder:captions').flatMap(([, p]) => p.rows);
+	const rowsSent = () => sent.filter(([c]) => c === 'plugin:recorder:captions').flatMap(([, p]) => p.rows);
 
 	before(() => {
 		globalThis.MutationObserver = class { observe() {} disconnect() {} };
@@ -108,7 +108,7 @@ describe('captionRecorder tool end to end', () => {
 	});
 
 	it('registers with the main process on init', () => {
-		assert.deepStrictEqual(sent[0], ['recorder:register', undefined]);
+		assert.deepStrictEqual(sent[0], ['plugin:recorder:register', undefined]);
 	});
 
 	it('sends the caption rows once recording starts, and only what changed afterwards', () => {

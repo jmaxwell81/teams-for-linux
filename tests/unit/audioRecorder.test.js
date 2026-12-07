@@ -10,7 +10,7 @@ const { RecorderSession } = require('../../app/plugins/recorder/session');
 
 // A fresh module instance per test: the tool is a singleton with patched globals.
 function load() {
-	const id = require.resolve('../../app/browser/tools/audioRecorder');
+	const id = require.resolve('../../app/plugins/recorder/renderer/audioRecorder');
 	delete require.cache[id];
 	return require(id);
 }
@@ -101,7 +101,7 @@ describe('AudioRecorder', () => {
 		pc.emit('track', { track: remote });
 		pc.emit('track', { track: new FakeTrack('video') });
 
-		ipc.handlers['recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 0 });
+		ipc.handlers['plugin:recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 0 });
 		assert.strictEqual(log.sources.length, 2);
 		assert.ok(log.connected.every((to) => to === dest), 'only the recording destination is connected');
 		assert.strictEqual(log.ctxDestinationConnects, 0);
@@ -109,7 +109,7 @@ describe('AudioRecorder', () => {
 		assert.strictEqual(stream.tracks[0].clones.length, 1);
 		assert.ok(!remote.stopped && !stream.tracks[0].stopped);
 
-		ipc.handlers['recorder:command']({}, { action: 'stop' });
+		ipc.handlers['plugin:recorder:command']({}, { action: 'stop' });
 		assert.ok(log.closed);
 		assert.ok(log.sources.every((s) => s.gone));
 		assert.ok(!remote.stopped && !stream.tracks[0].stopped, 'stopping must not stop Teams\' tracks');
@@ -120,7 +120,7 @@ describe('AudioRecorder', () => {
 		const { env, log } = makeEnv();
 		const ipc = makeIpc();
 		tool.init({ recorder: { enabled: true, audio: true } }, ipc, env);
-		ipc.handlers['recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 0 });
+		ipc.handlers['plugin:recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 0 });
 		const pc = new env.RTCPeerConnection();
 		pc.emit('track', { track: new FakeTrack() });
 		assert.strictEqual(log.sources.length, 1);
@@ -130,7 +130,7 @@ describe('AudioRecorder', () => {
 		for (const bytes of [[1], [2, 2]]) {
 			await rec.ondataavailable({ data: new Blob([Uint8Array.from(bytes)]) });
 		}
-		const chunks = ipc.sent.filter(([c]) => c === 'recorder:audio-chunk').map(([, p]) => Array.from(p.data));
+		const chunks = ipc.sent.filter(([c]) => c === 'plugin:recorder:audio-chunk').map(([, p]) => Array.from(p.data));
 		assert.deepStrictEqual(chunks, [[1], [2, 2]]);
 		assert.ok(ipc.sent.every(([, p]) => p.segment === 0));
 	});
@@ -140,13 +140,13 @@ describe('AudioRecorder', () => {
 		const { env, log } = makeEnv();
 		const ipc = makeIpc();
 		tool.init({ recorder: { enabled: true, audio: true } }, ipc, env);
-		ipc.handlers['recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 30 });
+		ipc.handlers['plugin:recorder:command']({}, { action: 'start', audio: true, asrChunkSec: 30 });
 		assert.strictEqual(log.recorders.length, 2);
 		const asr = log.recorders[1];
 		asr.ondataavailable({ data: new Blob([Uint8Array.from([9, 9, 9])]) });
 		asr.stop();
 		await new Promise((r) => setImmediate(r));
-		const sent = ipc.sent.find(([c]) => c === 'recorder:asr-chunk');
+		const sent = ipc.sent.find(([c]) => c === 'plugin:recorder:asr-chunk');
 		assert.deepStrictEqual(Array.from(sent[1].data), [9, 9, 9]);
 		assert.ok(sent[1].endedAt >= sent[1].startedAt);
 	});

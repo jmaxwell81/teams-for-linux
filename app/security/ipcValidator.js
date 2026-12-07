@@ -113,9 +113,6 @@ const allowedChannels = new Set([
   // Quick Chat modal
   'quick-chat:hide',
 
-  // Microphone filter tool: which noise-suppressed input it chose (tray tooltip).
-  'mic-filter-status',
-
   // Plugin panels (app/plugins): the panel page calls its own plugin's channels, named plugin:<id>:<name> and
   // added at run time by registerPluginChannel below; these fixed ones are the page's panel controls and the
   // edge handle. Each handler checks that the sender is that plugin's own panel or handle.
@@ -129,77 +126,9 @@ const allowedChannels = new Set([
   'plugin-event',
   'plugin-handle-state',
 
-  // Live transcript panel (recorder.livePanel): its page and edge handle are local files; the handlers check the
-  // sender is that panel. `recorder-live:state` and `recorder-live:handle-state` are main -> page (not gated).
-  'recorder-live:get-state',
-  'recorder-live:state',
-  'recorder-live:toggle',
-  'recorder-live:set-option',
-  'recorder-live:open-folder',
-  'recorder-live:open-transcript',
-  'recorder-live:catch-up',
-  'recorder-live:set-pinned',
-  'recorder-live:set-width',
-  'recorder-live:hide',
-  'recorder-live:handle-state',
-  'recorder-live:handle-ready',
-  'recorder-live:handle-open',
+  // Page-side tool list: a Teams page asks which built-in plugin tools to load (answered only to the Teams window).
+  'plugin-renderer:tools',
 
-  // ServiceNow panel (servicenow.enabled): the panel page, a local file, reads state and asks the
-  // main process to copy, insert or search; `servicenow:state` is main -> panel (not gated).
-  'servicenow:get-state',
-  'servicenow:state',
-  'servicenow:refresh',
-  'servicenow:signin',
-  'servicenow:handle-state',
-  'servicenow:handle-ready',
-  'servicenow:handle-open',
-  'servicenow:set-pinned',
-  'servicenow:set-width',
-  'servicenow:hide',
-  'servicenow:copy',
-  'servicenow:insert',
-  'servicenow:search-teams',
-  'servicenow:search',
-  'servicenow:open',
-  'servicenow:open-settings',
-  'servicenow:group-tickets',
-
-  // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
-  // registers itself and reports caption/chat rows, the meeting title and
-  // call start/end; main answers with `recorder:command` (send direction, not
-  // gated; listed so the allowlist stays authoritative).
-  'recorder:register',
-  'recorder:captions',
-  'recorder:chat',
-  'recorder:target-status',
-  'recorder:call-signal',
-  // Chat archive ("Archive this chat"): the renderer scrolls the open chat back and reports it.
-  'recorder:archive-command',
-  'recorder:archive-start',
-  'recorder:archive-batch',
-  'recorder:archive-progress',
-  'recorder:archive-done',
-  // In-page "Save chat" button: ready/save/cancel/open go renderer -> main; config and state come back.
-  'recorder:chat-button-ready',
-  'recorder:chat-button-config',
-  'recorder:chat-save',
-  'recorder:chat-save-cancel',
-  'recorder:chat-save-open',
-  'recorder:chat-save-state',
-  'recorder:meta',
-  'recorder:audio-chunk',
-  'recorder:asr-chunk',
-  'recorder:command',
-  // Recording viewer window (app/plugins/recorder/viewer). Reads a saved recording and
-  // searches the others; only that local page may use them (appPageOnlyChannels).
-  'recorder:viewer-load',
-  'recorder:viewer-search',
-  'recorder:viewer-list',
-  'recorder:viewer-home',
-  'recorder:viewer-open',
-  'recorder:viewer-reveal',
-  'recorder:viewer-summarize',
   // Teams II settings window (app/settings): reads the option schema and saved
   // values, saves validated changes to config.json, asks for a relaunch. App
   // pages only: a Teams page must never be able to rewrite the config.
@@ -340,8 +269,8 @@ function sanitizePayload(obj, depth = 0) {
  * @returns {boolean} - True if request is valid, false if blocked
  */
 function validateIpcChannel(channel, payload = null) {
-  // Check channel allowlist (plugin channels are added while their plugin is active)
-  if (!allowedChannels.has(channel) && !pluginChannels.has(channel)) {
+  // Check channel allowlist (plugin channels are allowed while their plugin is active)
+  if (!allowedChannels.has(channel) && !pluginChannels.has(channel) && !isActivePluginChannel(channel)) {
     console.warn(`[IPC Security] Blocked unauthorized channel: ${channel}`);
     return false;
   }
@@ -356,6 +285,20 @@ function validateIpcChannel(channel, payload = null) {
 // manager removes it again on deactivate, so a disabled plugin has no callable channel at all.
 const PLUGIN_CHANNEL = /^plugin:[a-z][a-z0-9-]{1,31}:[a-z][a-z0-9-]{0,40}$/;
 const pluginChannels = new Set();
+
+// Any channel named plugin:<id>:<name> is allowed while plugin <id> is active (its context is alive), so a plugin
+// needs no literal here. A <name> starting with "local-" is for the plugin's own local pages only (appPageOnly below).
+const activePluginIds = new Set();
+
+function setPluginActive(id, active) {
+  if (active) activePluginIds.add(id);
+  else activePluginIds.delete(id);
+}
+
+function isActivePluginChannel(channel) {
+  if (typeof channel !== 'string' || !PLUGIN_CHANNEL.test(channel)) return false;
+  return activePluginIds.has(channel.split(':')[1]);
+}
 
 function registerPluginChannel(channel) {
   if (!PLUGIN_CHANNEL.test(channel)) throw new Error('bad plugin channel name');
@@ -374,13 +317,6 @@ function unregisterPluginChannel(channel) {
 // with the preload on every start and is trusted for device permissions, and
 // the Graph channels send messages as the user (GHSA-58j7-22f8-6xqp).
 const appPageOnlyChannels = new Set([
-  'recorder:viewer-load',
-  'recorder:viewer-search',
-  'recorder:viewer-list',
-  'recorder:viewer-home',
-  'recorder:viewer-open',
-  'recorder:viewer-reveal',
-  'recorder:viewer-summarize',
   'teams2-settings:load',
   'teams2-settings:save',
   'teams2-settings:restart',
@@ -400,32 +336,6 @@ const appPageOnlyChannels = new Set([
   'teams2-settings:plugins-cancel',
   'teams2-settings:plugins-remove',
   'teams2-settings:plugins-reveal',
-  'recorder-live:get-state',
-  'recorder-live:toggle',
-  'recorder-live:set-option',
-  'recorder-live:open-folder',
-  'recorder-live:open-transcript',
-  'recorder-live:catch-up',
-  'recorder-live:set-pinned',
-  'recorder-live:set-width',
-  'recorder-live:hide',
-  'recorder-live:handle-ready',
-  'recorder-live:handle-open',
-  'servicenow:get-state',
-  'servicenow:refresh',
-  'servicenow:signin',
-  'servicenow:handle-ready',
-  'servicenow:handle-open',
-  'servicenow:set-pinned',
-  'servicenow:set-width',
-  'servicenow:hide',
-  'servicenow:copy',
-  'servicenow:insert',
-  'servicenow:search-teams',
-  'servicenow:search',
-  'servicenow:open',
-  'servicenow:open-settings',
-  'servicenow:group-tickets',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',
@@ -465,7 +375,8 @@ const APP_ROOT = path.join(__dirname, '..');
  * @returns {boolean}
  */
 function isSenderAllowed(channel, event) {
-  if (!appPageOnlyChannels.has(channel)) return true;
+  const localPluginChannel = typeof channel === 'string' && PLUGIN_CHANNEL.test(channel) && channel.split(':')[2].startsWith('local-');
+  if (!localPluginChannel && !appPageOnlyChannels.has(channel)) return true;
   // senderFrame is a getter that throws once the frame is disposed, so it is
   // read inside the try: a gone frame is simply refused.
   try {
@@ -477,4 +388,4 @@ function isSenderAllowed(channel, event) {
   }
 }
 
-module.exports = { validateIpcChannel, isSenderAllowed, allowedChannels, appPageOnlyChannels, registerPluginChannel, unregisterPluginChannel };
+module.exports = { validateIpcChannel, isSenderAllowed, allowedChannels, appPageOnlyChannels, registerPluginChannel, unregisterPluginChannel, setPluginActive, isActivePluginChannel };

@@ -31,7 +31,7 @@
  * shows them in the tray tooltip.
  */
 
-const { setConstraint } = require("./_micConstraintHelpers");
+const { setConstraint } = require("../../../browser/tools/_micConstraintHelpers");
 
 const LOG = "[MICROPHONE_FILTER]";
 const MODES = new Set(["auto", "device", "builtin", "off"]);
@@ -178,7 +178,7 @@ class MicrophoneFilter {
     this.#lastLine = line;
     console.info(`${LOG} ${line || "no change"} (mode: ${this.#mode})`);
     try {
-      this.#ipc?.send("mic-filter-status", { mode: decision.mode, device: decision.device?.label ?? "" });
+      this.#ipc?.send("plugin:microphone:status", { mode: decision.mode, device: decision.device?.label ?? "" });
     } catch {
       // tooltip is cosmetic
     }
@@ -187,3 +187,4 @@ class MicrophoneFilter {
 
 module.exports = new MicrophoneFilter();
 module.exports.helpers = { compilePattern, selectFilterDevice, hasExplicitDevice, decide, applyDecision, describeDecision, DEFAULT_PATTERN };
+module.exports.phase = "early"; // runs before the app's own tools: overrideMicConstraints wraps getUserMedia after it

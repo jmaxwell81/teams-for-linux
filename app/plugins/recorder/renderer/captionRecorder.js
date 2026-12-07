@@ -393,10 +393,10 @@ class CaptionRecorder {
 		this.#doc = doc;
 		this.#captureChat = config.recorder.captureMeetingChat !== false;
 		this.#patchPeerConnection(env);
-		ipcRenderer.on("recorder:command", (_event, command) => this.#onCommand(command));
+		ipcRenderer.on("plugin:recorder:command", (_event, command) => this.#onCommand(command));
 		// Tell main this renderer exists. If a recording is running (a pop-out
 		// window opened, or the page navigated) main answers with a start command.
-		ipcRenderer.send("recorder:register");
+		ipcRenderer.send("plugin:recorder:register");
 		this.#signalTimer = setInterval(() => this.reportSignal(), SIGNAL_MS);
 		console.info("[CaptionRecorder] Ready");
 	}
@@ -441,7 +441,7 @@ class CaptionRecorder {
 		if (key === this.#lastSignalKey && now - this.#lastSignalAt < SIGNAL_HEARTBEAT_MS) return;
 		this.#lastSignalKey = key;
 		this.#lastSignalAt = now;
-		this.#ipc.send("recorder:call-signal", { inCall, connected, closed });
+		this.#ipc.send("plugin:recorder:call-signal", { inCall, connected, closed });
 	}
 
 	/** Stop all timers and observers (used by tests). */
@@ -503,7 +503,7 @@ class CaptionRecorder {
 			// Main marks these as already seen, so the previous meeting's leftovers are not captured.
 			const rows = readCaptionRows(root);
 			for (const r of rows) this.#sentRows.add(`${r.author}\u0000${r.text}`);
-			this.#ipc.send("recorder:captions", { seed: true, rows });
+			this.#ipc.send("plugin:recorder:captions", { seed: true, rows });
 		} else {
 			this.extract();
 		}
@@ -542,7 +542,7 @@ class CaptionRecorder {
 			this.#sentRows.add(key);
 			rows.push(row);
 		}
-		if (rows.length > 0) this.#ipc.send("recorder:captions", { rows });
+		if (rows.length > 0) this.#ipc.send("plugin:recorder:captions", { rows });
 	}
 
 	/**
@@ -570,13 +570,13 @@ class CaptionRecorder {
 			messages.push({ ...m, revision: known !== undefined });
 		}
 		this.#reportTarget("capturing");
-		if (messages.length > 0) this.#ipc.send("recorder:chat", { messages, threadId: this.#meetingThreadId });
+		if (messages.length > 0) this.#ipc.send("plugin:recorder:chat", { messages, threadId: this.#meetingThreadId });
 	}
 
 	#reportTarget(status) {
 		if (status === this.#lastTargetStatus) return;
 		this.#lastTargetStatus = status;
-		this.#ipc.send("recorder:target-status", { status, threadId: this.#meetingThreadId });
+		this.#ipc.send("plugin:recorder:target-status", { status, threadId: this.#meetingThreadId });
 	}
 
 	#reportMeta() {
@@ -594,7 +594,7 @@ class CaptionRecorder {
 			this.#lastStageKey = key;
 			meta.stageRect = stage;
 		}
-		if (Object.keys(meta).length > 0) this.#ipc.send("recorder:meta", meta);
+		if (Object.keys(meta).length > 0) this.#ipc.send("plugin:recorder:meta", meta);
 	}
 }
 

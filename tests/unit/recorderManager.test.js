@@ -64,7 +64,7 @@ afterEach(() => {
 const chat = (id, text, extra = {}) => ({ id, author: 'Lee, Kim', text, ts: Date.now(), threadId: '19:meeting_A@thread.v2', ...extra });
 
 async function record(fn) {
-	emit('recorder:register', main);
+	emit('plugin:recorder:register', main);
 	manager.start();
 	await fn();
 	await manager.stop();
@@ -75,11 +75,11 @@ async function record(fn) {
 describe('RecorderManager: captions and meeting chat in one transcript', () => {
 	it('interleaves chat with captions in time order, labelled [chat], with the thread id kept', async () => {
 		const { meta, md } = await record(async () => {
-			emit('recorder:captions', main, { rows: [{ author: 'Ann', text: 'Welcome everyone' }] });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'Welcome everyone' }] });
 			await new Promise((r) => setTimeout(r, 30));
-			emit('recorder:chat', main, { threadId: '19:meeting_A@thread.v2', messages: [chat('1', 'agenda <https://example.test/doc>')] });
+			emit('plugin:recorder:chat', main, { threadId: '19:meeting_A@thread.v2', messages: [chat('1', 'agenda <https://example.test/doc>')] });
 			await new Promise((r) => setTimeout(r, 30));
-			emit('recorder:captions', main, { rows: [{ author: 'Bob', text: 'Thanks Ann' }] });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Bob', text: 'Thanks Ann' }] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => e.source || 'caption'), ['caption', 'chat', 'caption']);
 		assert.match(md, /\[chat\] \*\*Lee, Kim:\*\* agenda <https:\/\/example\.test\/doc>/);
@@ -90,21 +90,21 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 	it('folds progressive captions from two windows into one line', async () => {
 		const popout = makeSender(2);
 		const { meta } = await record(async () => {
-			emit('recorder:register', popout);
-			emit('recorder:captions', main, { rows: [{ author: 'Ann', text: 'We should' }] });
-			emit('recorder:captions', popout, { rows: [{ author: 'Ann', text: 'We should ship on Friday' }] });
-			emit('recorder:captions', main, { rows: [{ author: 'Ann', text: 'We should ship on Friday' }] });
+			emit('plugin:recorder:register', popout);
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'We should' }] });
+			emit('plugin:recorder:captions', popout, { rows: [{ author: 'Ann', text: 'We should ship on Friday' }] });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'We should ship on Friday' }] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => e.text), ['We should ship on Friday']);
 	});
 
 	it('dedupes chat by message id and records an edit or deletion in place', async () => {
 		const { meta, md } = await record(async () => {
-			emit('recorder:chat', main, { messages: [chat('7', 'v1')] });
-			emit('recorder:chat', main, { messages: [chat('7', 'v1')] });
-			emit('recorder:chat', main, { messages: [chat('7', 'v2', { revision: true, edited: true })] });
-			emit('recorder:chat', main, { messages: [chat('8', 'gone soon')] });
-			emit('recorder:chat', main, { messages: [chat('8', '', { deleted: true, revision: true })] });
+			emit('plugin:recorder:chat', main, { messages: [chat('7', 'v1')] });
+			emit('plugin:recorder:chat', main, { messages: [chat('7', 'v1')] });
+			emit('plugin:recorder:chat', main, { messages: [chat('7', 'v2', { revision: true, edited: true })] });
+			emit('plugin:recorder:chat', main, { messages: [chat('8', 'gone soon')] });
+			emit('plugin:recorder:chat', main, { messages: [chat('8', '', { deleted: true, revision: true })] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => [e.text, !!e.edited, !!e.deleted]), [['v2', true, false], ['gone soon', true, true]]);
 		assert.match(md, /_\(edited\)_/);
@@ -113,7 +113,7 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 
 	it('skips chat sent more than 60s before the recording began, keeps recent history', async () => {
 		const { meta } = await record(async () => {
-			emit('recorder:chat', main, { messages: [chat('1', 'yesterday', { ts: Date.now() - 3_600_000 }), chat('2', 'just before', { ts: Date.now() - 30_000 })] });
+			emit('plugin:recorder:chat', main, { messages: [chat('1', 'yesterday', { ts: Date.now() - 3_600_000 }), chat('2', 'just before', { ts: Date.now() - 30_000 })] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => e.text), ['just before']);
 		assert.strictEqual(meta.transcript[0].timestamp, 0);
@@ -125,8 +125,8 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 		manager = new Manager({ recorder: { enabled: true, saveDir: base, captureMeetingChat: false } }, { getMainWebContents: () => main });
 		manager.initialize();
 		const { meta } = await record(async () => {
-			emit('recorder:chat', main, { messages: [chat('1', 'hi')] });
-			emit('recorder:captions', main, { rows: [{ author: 'Ann', text: 'caption' }] });
+			emit('plugin:recorder:chat', main, { messages: [chat('1', 'hi')] });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'caption' }] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => e.text), ['caption']);
 	});
@@ -135,7 +135,7 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 		// The renderer scopes by thread (recorderMeetingScope.test.js); main only records what it is sent,
 		// tagged by thread, so a stray row is at least attributable.
 		const { meta } = await record(async () => {
-			emit('recorder:chat', main, { threadId: '19:meeting_A@thread.v2', messages: [chat('1', 'call chat')] });
+			emit('plugin:recorder:chat', main, { threadId: '19:meeting_A@thread.v2', messages: [chat('1', 'call chat')] });
 		});
 		assert.ok(meta.transcript.every((e) => e.threadId === '19:meeting_A@thread.v2'));
 	});
@@ -144,16 +144,16 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 describe('RecorderManager: one recording across windows (call state)', () => {
 	it('keeps recording while the call moves to another window, then finalises exactly once', async () => {
 		const popout = makeSender(2);
-		emit('recorder:register', main);
+		emit('plugin:recorder:register', main);
 		manager.start();
-		emit('recorder:call-signal', main, { inCall: true, connected: 1 });
-		emit('recorder:register', popout);
-		emit('recorder:call-signal', popout, { inCall: true, connected: 1 });
-		emit('recorder:call-signal', main, { inCall: false, connected: 0 });
+		emit('plugin:recorder:call-signal', main, { inCall: true, connected: 1 });
+		emit('plugin:recorder:register', popout);
+		emit('plugin:recorder:call-signal', popout, { inCall: true, connected: 1 });
+		emit('plugin:recorder:call-signal', main, { inCall: false, connected: 0 });
 		assert.ok(manager.isRecording());
 		assert.match(tray.call, /In a call \(meeting window\)/);
 		// the new window is told to join the same recording
-		assert.ok(popout.sent.some(([c, p]) => c === 'recorder:command' && p.action === 'start' && p.resume === true));
+		assert.ok(popout.sent.some(([c, p]) => c === 'plugin:recorder:command' && p.action === 'start' && p.resume === true));
 		const stops = [];
 		const orig = manager.stop.bind(manager);
 		manager.stop = () => { stops.push(1); return orig(); };
@@ -165,10 +165,10 @@ describe('RecorderManager: one recording across windows (call state)', () => {
 
 	it('a crashed window does not stop a recording another window still carries', () => {
 		const popout = makeSender(2);
-		emit('recorder:register', main);
+		emit('plugin:recorder:register', main);
 		manager.start();
-		emit('recorder:call-signal', main, { inCall: true, connected: 1 });
-		emit('recorder:call-signal', popout, { inCall: true, connected: 1 });
+		emit('plugin:recorder:call-signal', main, { inCall: true, connected: 1 });
+		emit('plugin:recorder:call-signal', popout, { inCall: true, connected: 1 });
 		main.emit('render-process-gone');
 		assert.ok(manager.isRecording());
 		assert.match(tray.call, /In a call/);
@@ -176,8 +176,8 @@ describe('RecorderManager: one recording across windows (call state)', () => {
 
 	it('records the call state in meta.json', async () => {
 		const { meta } = await record(async () => {
-			emit('recorder:captions', main, { rows: [{ author: 'Ann', text: 'hello there' }] });
-			emit('recorder:call-signal', main, { inCall: true, connected: 1 });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'hello there' }] });
+			emit('plugin:recorder:call-signal', main, { inCall: true, connected: 1 });
 		});
 		assert.strictEqual(meta.call.state, 'in-call');
 		assert.ok(Array.isArray(meta.call.events));

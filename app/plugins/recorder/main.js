@@ -10,7 +10,7 @@ const RecorderLivePanel = require("./livePanel");
  * again by deactivate() / the framework's disposers, so switching recorder.enabled off leaves nothing
  * behind (shortcut, IPC handlers, panels, timers) and switching it on needs no restart.
  *
- * The renderer half (app/browser/tools/captionRecorder.js, chatArchiver.js, chatSaveButton.js,
+ * The renderer half (app/plugins/recorder/renderer/captionRecorder.js, chatArchiver.js, chatSaveButton.js,
  * audioRecorder.js) is loaded by app/browser/preload.js into the Teams page and talks to this plugin over
  * the recorder:* IPC channels. Those tools read recorder.* from the config they are given and stay inert
  * while the plugin is off, because nothing listens on the channels then.

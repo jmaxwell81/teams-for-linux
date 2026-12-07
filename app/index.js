@@ -29,7 +29,6 @@ const NotificationService = require("./notifications/service");
 const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
-const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
 const { createPluginSystem } = require("./plugins");
 const { answerStatus } = require("./plugins/cliStatus");
@@ -929,7 +928,6 @@ async function handleAppReady() {
     initializeQuickChat();
     await initializePlugins();
     initializeSettings();
-    registerMicFilterStatus(() => mainAppWindow.getTray());
     registerGlobalShortcuts(config, mainAppWindow, app);
     initializeAutoUpdater();
 

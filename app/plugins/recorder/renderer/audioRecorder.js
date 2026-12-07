@@ -53,7 +53,7 @@ class AudioRecorder {
     this.#env = env;
     this.#patchGetUserMedia();
     this.#patchPeerConnection();
-    ipcRenderer.on("recorder:command", (_event, command) => {
+    ipcRenderer.on("plugin:recorder:command", (_event, command) => {
       if (command?.action === "start" && command.audio) this.#begin(command);
       else if (command?.action === "stop") this.#end();
       // The audio switch changed during a recording (the live transcript panel): start or stop only the audio.
@@ -167,7 +167,7 @@ class AudioRecorder {
       this.#recorder = new MediaRecorder(this.#dest.stream, options);
       this.#recorder.ondataavailable = async (e) => {
         if (!e.data || e.data.size === 0 || e.data.size > MAX_CHUNK_BYTES) return;
-        this.#ipc.send("recorder:audio-chunk", { segment, startedAt, data: new Uint8Array(await e.data.arrayBuffer()) });
+        this.#ipc.send("plugin:recorder:audio-chunk", { segment, startedAt, data: new Uint8Array(await e.data.arrayBuffer()) });
       };
       this.#recorder.start(SLICE_MS);
       if (asrChunkSec > 0) this.#cycleAsr(asrChunkSec, options);
@@ -188,7 +188,7 @@ class AudioRecorder {
     rec.onstop = async () => {
       const blob = new this.#env.Blob(parts, { type: options.mimeType || "audio/webm" });
       if (blob.size > 0 && blob.size <= MAX_CHUNK_BYTES) {
-        this.#ipc.send("recorder:asr-chunk", {
+        this.#ipc.send("plugin:recorder:asr-chunk", {
           startedAt,
           endedAt: Date.now(),
           data: new Uint8Array(await blob.arrayBuffer()),

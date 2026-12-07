@@ -101,10 +101,10 @@ describe('RecorderManager live state', () => {
 		const manager = new Manager(config, { getMainWebContents: () => main, onLive: (s) => live.push(s) });
 		manager.initialize();
 		assert.strictEqual(manager.getLiveState().recording, false);
-		ipc.emit('recorder:register', { sender: main });
+		ipc.emit('plugin:recorder:register', { sender: main });
 		manager.start();
 		assert.strictEqual(live.at(-1).recording, true);
-		ipc.emit('recorder:captions', { sender: main }, { rows: [{ author: 'Ann', text: 'Hello team' }] });
+		ipc.emit('plugin:recorder:captions', { sender: main }, { rows: [{ author: 'Ann', text: 'Hello team' }] });
 		const state = manager.getLiveState();
 		assert.deepStrictEqual(state.rows.map((r) => [r.author, r.text, r.source]), [['Ann', 'Hello team', 'caption']]);
 		assert.strictEqual(state.audio, false);
@@ -126,14 +126,16 @@ describe('RecorderManager live state', () => {
 describe('RecorderLivePanel wiring', () => {
 	it('lists every IPC channel it handles and allow-lists them', () => {
 		const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'plugins', 'recorder', 'livePanel.js'), 'utf8');
-		const handled = [...source.matchAll(/ipcMain\.handle\("(recorder-live:[a-z-]+)"/g)].map((m) => m[1]).sort();
+		const handled = [...source.matchAll(/ipcMain\.handle\("(plugin:recorder:local-live-[a-z-]+)"/g)].map((m) => m[1]).sort();
 		const electronPath = require.resolve('electron');
 		require.cache[electronPath] = { id: electronPath, filename: electronPath, loaded: true, exports: { ipcMain: {}, shell: {}, WebContentsView: class {}, globalShortcut: {}, nativeTheme: { on() {} } } };
 		const { CHANNELS, OPTIONS } = require('../../app/plugins/recorder/livePanel');
 		delete require.cache[electronPath];
 		assert.deepStrictEqual([...CHANNELS].sort(), handled);
-		const { allowedChannels } = require('../../app/security/ipcValidator');
-		for (const c of CHANNELS) assert.ok(allowedChannels.has(c), c);
+		const { validateIpcChannel, setPluginActive } = require('../../app/security/ipcValidator');
+		setPluginActive('recorder', true);
+		for (const c of CHANNELS) assert.ok(validateIpcChannel(c), c);
+		setPluginActive('recorder', false);
 		assert.ok(OPTIONS.screenshotIntervalSec.valid(5) && !OPTIONS.screenshotIntervalSec.valid(0) && !OPTIONS.audio.valid('yes'));
 	});
 });
