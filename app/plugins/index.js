@@ -150,6 +150,7 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
         getTeams,
         stateFile: path.join(userData, `plugin-panel-${id}.json`),
         onChange,
+        openSettings: () => openSettings(manager.get(id)?.manifest?.configNamespace ?? id),
         webPreferences: { preload: path.join(UI_DIR, "preload.js"), partition },
         setupPage: () => {
           if (!served) serveFolder(ses, id, root);

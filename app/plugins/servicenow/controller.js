@@ -129,6 +129,7 @@ class ServiceNowPanel {
       getTeams: this.#getTeams,
       stateFile: this.#stateFile,
       onChange: this.#onChange,
+      openSettings: () => this.#openSettings("servicenow"),
       webPreferences: { preload: path.join(PANEL_DIR, "panelPreload.js") },
       loadPage: (wc) => wc.loadFile(path.join(PANEL_DIR, "panel.html")),
       onOpenWindow: (url) => this.#isTicketUrl(url) && shell.openExternal(url),

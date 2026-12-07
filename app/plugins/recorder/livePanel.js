@@ -31,6 +31,7 @@ class RecorderLivePanel {
   #onChange;
   #save;
   #openViewer;
+  #openSettings;
   #reservedShortcuts;
   #host = null;
   #ipc = false;
@@ -49,7 +50,7 @@ class RecorderLivePanel {
    * @param {() => void} [o.onChange] - menu refresh
    * @param {() => string[]} [o.reservedShortcuts]
    */
-  constructor({ recorder, getConfig, getWindow, getTeams, stateFile, save, openViewer, onChange = () => {}, reservedShortcuts = () => [] }) {
+  constructor({ recorder, getConfig, getWindow, getTeams, stateFile, save, openViewer, openSettings = () => {}, onChange = () => {}, reservedShortcuts = () => [] }) {
     this.#recorder = recorder;
     this.#getConfig = getConfig;
     this.#getWindow = getWindow;
@@ -57,6 +58,7 @@ class RecorderLivePanel {
     this.#stateFile = stateFile;
     this.#save = save;
     this.#openViewer = openViewer;
+    this.#openSettings = openSettings;
     this.#onChange = onChange;
     this.#reservedShortcuts = reservedShortcuts;
   }
@@ -87,6 +89,7 @@ class RecorderLivePanel {
         if (!this.#host?.isVisible()) this.#sticky = false;
         this.#onChange();
       },
+      openSettings: () => this.#openSettings(),
       webPreferences: { preload: path.join(PAGE_DIR, "preload.js") },
       loadPage: (wc) => wc.loadFile(path.join(PAGE_DIR, "panel.html")),
       handle: { webPreferences: { preload: path.join(PAGE_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(PAGE_DIR, "handle.html")) },

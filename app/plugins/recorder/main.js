@@ -76,6 +76,7 @@ exports.activate = (ctx) => {
     save: core.saveSettings,
     openViewer: (folder) => viewer?.open(folder),
     onChange: () => ctx.ui.refreshMenu(),
+    openSettings: () => core.openSettings("recorder"),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),
   });
   // Accelerators this plugin holds, so other panels' shortcuts skip them.

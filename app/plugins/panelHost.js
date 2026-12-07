@@ -168,6 +168,7 @@ class PanelHost {
     this.#o.setupPage?.(wc);
     this.#o.loadPage(wc);
     wc.on("will-navigate", (e) => e.preventDefault());
+    if (this.#o.openSettings) this.#addSettingsButton(wc);
     wc.setWindowOpenHandler(({ url }) => {
       this.#o.onOpenWindow?.(url);
       return { action: "deny" };
@@ -183,6 +184,26 @@ class PanelHost {
     nativeTheme.on("updated", this.#onTheme);
   }
   #onTheme = null;
+
+  // Every panel gets a gear that opens its plugin's settings. The button is added to the page from here and reports a click
+  // as a console message, so no panel preload has to carry it and a user plugin's panel gets it too.
+  #addSettingsButton(wc) {
+    const TAG = "t2:open-settings";
+    wc.on("console-message", (event) => {
+      if (event.message === TAG) this.#o.openSettings();
+    });
+    wc.on("dom-ready", () => {
+      const script = `(() => {
+        if (document.getElementById("t2-settings-gear")) return;
+        const b = document.createElement("button");
+        b.id = "t2-settings-gear"; b.type = "button"; b.textContent = "\u2699"; b.title = "Settings for this plugin"; b.setAttribute("aria-label", b.title);
+        Object.assign(b.style, { position: "fixed", top: "6px", right: "40px", zIndex: "2147483647", width: "26px", height: "26px", border: "1px solid #8886", borderRadius: "4px", background: "#2b2b2bcc", color: "#fff", cursor: "pointer", padding: "0", font: "15px system-ui", opacity: "0.6" });
+        b.addEventListener("click", () => console.debug(${JSON.stringify(TAG)}));
+        document.body.append(b);
+      })()`;
+      wc.executeJavaScript(script).catch(() => {});
+    });
+  }
 
   #on(emitter, event, fn) {
     emitter.on(event, fn);
