@@ -1340,6 +1340,7 @@ module.exports = {
           weekStart: 1,
           chatSaveButton: false,
           chatSaveMenu: true,
+          recentRecordings: 15,
           endGraceSec: 20,
           transcribe: { endpoint: "", model: "whisper-1" },
           summary: { enabled: false, provider: "ollama", endpoint: "", model: "" },
@@ -1387,6 +1388,10 @@ module.exports = {
             type: "boolean",
             describe:
               "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on.",
+          },
+          "recentRecordings": {
+            type: "number",
+            describe: "How many of the newest recordings the recording list shows (1-500). Typing in its filter searches all of them. Default 15.",
           },
           "weekStart": {
             type: "number",

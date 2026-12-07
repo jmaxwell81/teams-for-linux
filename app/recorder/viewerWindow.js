@@ -2,7 +2,7 @@ const { BrowserWindow, ipcMain, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { searchRecordings, isInsideSaveDir } = require("./search");
+const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
@@ -37,6 +37,7 @@ function loadFolderData(folder) {
 class ViewerWindow {
   #getSaveDir;
   #summarize;
+  #getRecentCount;
   #window = null;
   #folder = null;
   #focusIndex = null;
@@ -47,8 +48,9 @@ class ViewerWindow {
    * @param {() => string} o.getSaveDir
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
    */
-  constructor({ getSaveDir, summarize = null }) {
+  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15 }) {
     this.#getSaveDir = getSaveDir;
+    this.#getRecentCount = getRecentCount;
     this.#summarize = summarize;
   }
 
@@ -72,6 +74,20 @@ class ViewerWindow {
     ipcMain.handle("recorder:viewer-search", (event, query) => {
       if (!fromViewer(event)) return [];
       return searchRecordings(this.#getSaveDir(), String(query).slice(0, 200));
+    });
+
+    // The recording list: newest `limit`, or every match of a filter over title, attendees and date.
+    ipcMain.handle("recorder:viewer-list", (event, query, limit) => {
+      if (!fromViewer(event)) return { items: [], limit: 15 };
+      const fallback = this.#getRecentCount();
+      return { items: listRecordings(this.#getSaveDir(), { query: String(query ?? "").slice(0, 200), limit: Number(limit) || fallback }), limit: Number(limit) || fallback };
+    });
+
+    // Back to the recording list.
+    ipcMain.handle("recorder:viewer-home", (event) => {
+      if (!fromViewer(event)) return false;
+      this.open(null);
+      return true;
     });
 
     // Open another recording (a search hit) at a transcript row.

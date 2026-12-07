@@ -63,6 +63,7 @@ const LIMITS = {
   "recorder.saveDir": { widget: "path" },
   "recorder.chatSaveButton": { label: "Save chat button" },
   "recorder.chatSaveMenu": { label: "Save chat in right-click menu" },
+  "recorder.recentRecordings": { label: "Recordings shown in the list", min: 1, max: 500, integer: true },
   "recorder.livePanel.enabled": { label: "Live transcript panel" },
   "recorder.livePanel.autoShow": { label: "Open the panel when recording starts" },
   "recorder.livePanel.handle": { label: "Edge handle" },
@@ -107,7 +108,7 @@ const SECTIONS = [
     title: "Meeting recorder",
     toggle: "recorder.enabled",
     groups: [
-      { title: "Recording", fields: ["recorder.saveDir", "recorder.autoStartOnMeeting", "recorder.captureMeetingChat", "recorder.endGraceSec", "recorder.weekStart", "recorder.chatSaveButton", "recorder.chatSaveMenu"] },
+      { title: "Recording", fields: ["recorder.saveDir", "recorder.autoStartOnMeeting", "recorder.captureMeetingChat", "recorder.endGraceSec", "recorder.weekStart", "recorder.chatSaveButton", "recorder.chatSaveMenu", "recorder.recentRecordings"] },
       { title: "Screenshots and audio", fields: ["recorder.screenshots", "recorder.screenshotIntervalSec", "recorder.audio"] },
       { title: "Live transcript panel", fields: ["recorder.livePanel.enabled", "recorder.livePanel.autoShow", "recorder.livePanel.shortcut", "recorder.livePanel.handle"] },
       { title: "Speech-to-text fallback", fields: ["recorder.transcribe.endpoint", "recorder.transcribe.model"] },

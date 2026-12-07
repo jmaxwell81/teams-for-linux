@@ -195,6 +195,8 @@ const allowedChannels = new Set([
   // searches the others; only that local page may use them (appPageOnlyChannels).
   'recorder:viewer-load',
   'recorder:viewer-search',
+  'recorder:viewer-list',
+  'recorder:viewer-home',
   'recorder:viewer-open',
   'recorder:viewer-reveal',
   'recorder:viewer-summarize',
@@ -374,6 +376,8 @@ function unregisterPluginChannel(channel) {
 const appPageOnlyChannels = new Set([
   'recorder:viewer-load',
   'recorder:viewer-search',
+  'recorder:viewer-list',
+  'recorder:viewer-home',
   'recorder:viewer-open',
   'recorder:viewer-reveal',
   'recorder:viewer-summarize',

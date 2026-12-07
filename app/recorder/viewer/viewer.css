@@ -73,3 +73,14 @@ input:focus { outline: none; border-color: var(--accent); }
 .e-author { font-size: 12px; font-weight: 600; color: var(--head); }
 .e-tag { font-size: 10px; color: var(--muted); }
 .e-text { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+
+.library { flex: 1; padding: 14px 18px; overflow-y: auto; }
+.lib-bar { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.lib-bar input { flex: 1; padding: 7px 10px; }
+.lib-note, .lib-sub { opacity: 0.7; font-size: 12px; margin: 6px 0; }
+.lib-item { padding: 9px 12px; margin: 4px 0; border-radius: 8px; border: 1px solid rgba(128, 128, 160, 0.25); cursor: pointer; }
+.lib-item:hover, .lib-item:focus { border-color: #7b83eb; outline: none; }
+.lib-head { display: flex; align-items: baseline; gap: 8px; }
+.lib-title { font-weight: 600; flex: 1; }
+.lib-date { opacity: 0.75; font-size: 12px; white-space: nowrap; }
+.lib-sub-line { opacity: 0.8; font-size: 12px; margin-top: 3px; }

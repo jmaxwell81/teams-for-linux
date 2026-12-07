@@ -155,3 +155,25 @@ describe('catch me up', () => {
 		await assert.rejects(catchUp([], { provider: 'openai', endpoint: 'http://127.0.0.1:8082' }, 60, { fetchFn: async () => ({}) }), /nothing was said in the last 60 seconds/);
 	});
 });
+
+describe('recording list', () => {
+	const { listRecordings } = require('../../app/recorder/search');
+	const mk = (root, name, meta) => {
+		fs.mkdirSync(path.join(root, name));
+		fs.writeFileSync(path.join(root, name, 'meta.json'), JSON.stringify(meta));
+	};
+	it('lists the newest N with dates and attendees, and filters by title, attendee or date', () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reclist-'));
+		mk(root, '2026-12-05_0900 Standup', { title: 'ServiceNow Team Standup', recordedAt: '2026-12-05T15:00:00Z', duration: 600000, participants: ['Don McMullen', 'Joel Maxwell'], transcript: [{}, {}] });
+		mk(root, '2026-12-06_1000 Planning', { title: 'Sprint Planning', recordedAt: '2026-12-06T16:00:00Z', duration: 1800000, participants: ['Tin Ha'], transcript: [] });
+		mk(root, '2026-12-07_0836 Calls Echo', { title: 'Calls | Echo', recordedAt: '2026-12-07T14:36:00Z', duration: 70000, participants: [], summary: 'summary.md', transcript: [] });
+		fs.mkdirSync(path.join(root, 'not-a-recording'));
+		const all = listRecordings(root, { limit: 2 });
+		assert.deepStrictEqual(all.map((r) => r.folder), ['2026-12-07_0836 Calls Echo', '2026-12-06_1000 Planning']);
+		assert.strictEqual(all[0].summary, true);
+		assert.deepStrictEqual(listRecordings(root, { query: 'standup' }).map((r) => r.minutes), [10]);
+		assert.strictEqual(listRecordings(root, { query: 'don' }).length, 1);
+		assert.strictEqual(listRecordings(root, { query: '2026-12-06' })[0].title, 'Sprint Planning');
+		assert.strictEqual(listRecordings(root, { query: 'don planning' }).length, 0);
+	});
+});

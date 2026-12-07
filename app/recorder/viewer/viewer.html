@@ -20,6 +20,7 @@
       <div class="results" id="global-results" hidden></div>
     </div>
     <div class="actions">
+      <button type="button" class="btn" id="btn-library" hidden>All recordings</button>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-reveal" hidden>Open folder</button>
     </div>
@@ -59,7 +60,23 @@
       <div class="transcript-list" id="transcript-list"></div>
     </div>
 
-    <div class="empty" id="empty">Search your recordings above, or finish a recording to open it here.</div>
+    <section class="library" id="empty" aria-label="Recordings">
+      <div class="lib-bar">
+        <input type="search" id="lib-filter" placeholder="Filter by meeting, attendee or date (e.g. stand-up, Don, 2026-12-07)…" aria-label="Filter recordings">
+        <label>Show last
+          <select id="lib-count" aria-label="How many recordings to list">
+            <option value="15">15</option>
+            <option value="30">30</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+      </div>
+      <div class="lib-note" id="lib-note"></div>
+      <div class="lib-list" id="lib-list" role="list"></div>
+      <div class="lib-sub" id="lib-hits-title" hidden>Found in transcripts</div>
+      <div class="lib-list" id="lib-hits"></div>
+    </section>
   </div>
 
   <script src="timeline.js"></script>

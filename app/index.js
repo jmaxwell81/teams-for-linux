@@ -748,6 +748,7 @@ function initializeRecorder() {
   });
   recorderViewer = new RecorderViewerWindow({
     getSaveDir: () => recorderManager.getSaveDir(),
+    getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
     summarize: recorderManager.isSummaryEnabled() ? (folder) => recorderManager.summarize(folder) : null,
   });
   recorderLive = new RecorderLivePanel({

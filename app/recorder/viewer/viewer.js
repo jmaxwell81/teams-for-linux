@@ -152,8 +152,12 @@
       box.hidden = true;
       return;
     }
-    window.recorderViewer.search(q).then((hits) => {
+    Promise.all([window.recorderViewer.list(q, 0), window.recorderViewer.search(q)]).then(([listed, found]) => {
       box.replaceChildren();
+      const hits = [
+        ...listed.items.map((r) => ({ dir: r.dir, folder: r.folder, title: r.title, date: r.date, index: null, line: [r.participants.slice(0, 6).join(", "), `${r.minutes} min`].filter(Boolean).join(" · ") })),
+        ...found,
+      ];
       if (!hits.length) box.append(el("div", "no-hits", "No matches"));
       for (const hit of hits) {
         const item = el("div", "hit");
@@ -161,13 +165,83 @@
         const head = el("div", "hit-head", hit.title || hit.folder);
         head.append(el("span", "hit-date", hit.date ? new Date(hit.date).toLocaleString() : hit.folder));
         item.append(head, el("div", "hit-line", hit.line.replace(/\*\*/g, "")));
-        const open = () => window.recorderViewer.open(hit.dir, hit.index);
+        const open = () => window.recorderViewer.open(hit.dir, hit.index ?? undefined);
         item.addEventListener("click", open);
         item.addEventListener("keydown", (e) => e.key === "Enter" && open());
         box.append(item);
       }
       box.hidden = false;
     });
+  }
+
+  // ── Recording list (shown when no recording is open) ──────────────────────
+  let libTimer = null;
+  function dateLabel(iso) {
+    const d = iso ? new Date(iso) : null;
+    if (!d || Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function recordingRow(r, line) {
+    const item = el("div", "lib-item");
+    item.setAttribute("role", "listitem");
+    item.tabIndex = 0;
+    const head = el("div", "lib-head");
+    head.append(el("span", "lib-title", r.title));
+    if (r.kind === "chat") head.append(el("span", "e-tag", "chat"));
+    if (r.summary) head.append(el("span", "e-tag", "summary"));
+    head.append(el("span", "lib-date", dateLabel(r.date) || r.folder));
+    const sub = el("div", "lib-sub-line", line ?? [r.minutes ? `${r.minutes} min` : "", r.participants.length ? r.participants.slice(0, 8).join(", ") + (r.participants.length > 8 ? ` +${r.participants.length - 8}` : "") : ""].filter(Boolean).join(" · "));
+    item.append(head, sub);
+    const open = () => window.recorderViewer.open(r.dir, undefined);
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (e) => e.key === "Enter" && open());
+    return item;
+  }
+
+  async function loadLibrary() {
+    const q = $("lib-filter").value.trim();
+    const list = $("lib-list");
+    const { items, limit } = await window.recorderViewer.list(q, Number($("lib-count").value));
+    list.replaceChildren();
+    $("lib-note").textContent = q ? `${items.length} match${items.length === 1 ? "" : "es"} for "${q}"` : `The ${items.length} newest recording${items.length === 1 ? "" : "s"}`;
+    if (!items.length) list.append(el("div", "no-hits", q ? "No recordings match." : "No recordings yet. Finish one and it shows up here."));
+    for (const r of items) list.append(recordingRow(r));
+    const hitsBox = $("lib-hits");
+    hitsBox.replaceChildren();
+    $("lib-hits-title").hidden = true;
+    if (q.length >= 2) {
+      const found = await window.recorderViewer.search(q);
+      $("lib-hits-title").hidden = found.length === 0;
+      for (const hit of found.slice(0, 50)) {
+        const item = el("div", "lib-item");
+        item.tabIndex = 0;
+        const head = el("div", "lib-head");
+        head.append(el("span", "lib-title", hit.title || hit.folder), el("span", "lib-date", dateLabel(hit.date) || hit.folder));
+        item.append(head, el("div", "lib-sub-line", hit.line.replace(/\*\*/g, "")));
+        const open = () => window.recorderViewer.open(hit.dir, hit.index);
+        item.addEventListener("click", open);
+        item.addEventListener("keydown", (e) => e.key === "Enter" && open());
+        hitsBox.append(item);
+      }
+    }
+    return limit;
+  }
+
+  function initLibrary() {
+    $("title").textContent = "Meeting recordings";
+    $("lib-filter").addEventListener("input", () => {
+      clearTimeout(libTimer);
+      libTimer = setTimeout(loadLibrary, 200);
+    });
+    $("lib-count").addEventListener("change", loadLibrary);
+    loadLibrary().then((limit) => {
+      const sel = $("lib-count");
+      if (![...sel.options].some((o) => Number(o.value) === limit)) sel.add(new Option(String(limit), String(limit)), 0);
+      sel.value = String(limit);
+      if (Number($("lib-count").value) !== limit) loadLibrary();
+    });
+    $("lib-filter").focus();
   }
 
   // ── Init ──────────────────────────────────────────────────────────────────
@@ -179,6 +253,7 @@
     const mins = Math.round((meta.duration || 0) / 60000);
     $("meta-line").textContent = `${new Date(meta.recordedAt).toLocaleString()} · ${mins} min · ${meta.participants.length} participants`;
     $("btn-reveal").hidden = false;
+    $("btn-library").hidden = false;
     $("btn-summary").hidden = !data.canSummarize;
     buildTranscript();
 
@@ -231,6 +306,7 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runGlobalSearch, 250);
   });
+  $("btn-library").addEventListener("click", () => window.recorderViewer.home());
   $("btn-reveal").addEventListener("click", () => window.recorderViewer.reveal());
   $("btn-summary").addEventListener("click", async () => {
     const btn = $("btn-summary");
@@ -249,5 +325,6 @@
   window.recorderViewer.load().then((loaded) => {
     data = loaded;
     if (data && data.meta) init();
+    else initLibrary();
   });
 })();

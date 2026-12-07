@@ -60,6 +60,55 @@ function searchRecordings(saveDir, query) {
   return hits;
 }
 
+/**
+ * The newest recordings with what the list shows: date, title, attendees, length. `query` (when given) is
+ * matched against the title, attendees, folder name and date, so "stand-up", "Don" or "2026-12-07" all
+ * find it; with a query the whole save folder is searched, without one only the newest `limit` are listed.
+ *
+ * @returns {Array<{dir: string, folder: string, title: string, date: string, minutes: number, participants: string[], lines: number, summary: boolean, kind: string}>}
+ */
+function listRecordings(saveDir, { query = "", limit = 15 } = {}) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const max = Math.max(1, Math.min(500, Math.round(Number(limit)) || 15));
+  let folders;
+  try {
+    folders = fs.readdirSync(saveDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  } catch {
+    return [];
+  }
+  folders.sort((a, b) => b.name.localeCompare(a.name)); // names start with the date: newest first
+  const out = [];
+  for (const folder of folders) {
+    const dir = path.join(saveDir, folder.name);
+    let meta;
+    try {
+      meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8"));
+    } catch {
+      continue; // not a recording folder
+    }
+    const date = meta.recordedAt || "";
+    const when = date ? new Date(date) : null;
+    const participants = Array.isArray(meta.participants) ? meta.participants.map(String) : [];
+    if (words.length > 0) {
+      const haystack = [meta.title, folder.name, participants.join(" "), when && !Number.isNaN(when.getTime()) ? `${when.toISOString().slice(0, 10)} ${when.toLocaleString()} ${when.toLocaleDateString(undefined, { weekday: "long", month: "long" })}` : ""].join(" ").toLowerCase();
+      if (!words.every((w) => haystack.includes(w))) continue;
+    }
+    out.push({
+      dir,
+      folder: folder.name,
+      title: meta.title || folder.name,
+      date,
+      minutes: Math.round((Number(meta.duration) || 0) / 60000),
+      participants: participants.slice(0, 50),
+      lines: Array.isArray(meta.transcript) ? meta.transcript.length : 0,
+      summary: Boolean(meta.summary),
+      kind: /\bchat\b/i.test(folder.name) ? "chat" : "meeting",
+    });
+    if (out.length >= (words.length > 0 ? MAX_HITS : max)) break;
+  }
+  return out;
+}
+
 /** True when `candidate` is inside `saveDir` (after resolving), never the folder itself. */
 function isInsideSaveDir(saveDir, candidate) {
   if (typeof candidate !== "string" || !candidate) return false;
@@ -67,4 +116,4 @@ function isInsideSaveDir(saveDir, candidate) {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-module.exports = { searchRecordings, isInsideSaveDir };
+module.exports = { listRecordings, searchRecordings, isInsideSaveDir };
