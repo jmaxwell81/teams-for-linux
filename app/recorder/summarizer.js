@@ -117,7 +117,7 @@ function resolveConfig(cfg) {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   return {
     provider,
-    base: url.href.replace(/\/+$/, ""),
+    base: url.href.replace(/\/+$/, "").replace(/\/v1$/, ""), // an OpenAI-style base ends in /v1; the paths below add it
     model: cfg?.model || (provider === "ollama" ? DEFAULT_OLLAMA_MODEL : "local"),
   };
 }
