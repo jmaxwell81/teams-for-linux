@@ -19,6 +19,7 @@
     "renderer/captionRecorder.js",
     "renderer/chatArchiver.js",
     "renderer/chatSaveButton.js",
+    "renderer/recIndicator.js",
     "renderer/audioRecorder.js"
   ]
 }

@@ -34,6 +34,7 @@ const DEFAULT_SAVE_DIR = "~/Documents/Teams Recordings";
 class RecorderManager {
   #config;
   #hooks;
+  #recStart = 0;
   #state = "idle";
   #session = null;
   #senders = new Set();
@@ -148,6 +149,11 @@ class RecorderManager {
     if (target && !target.isDestroyed()) target.send("plugin:recorder:chat-save-state", state);
   }
 
+  /** The in-page REC pill: on while recording, with the start time for its timer. */
+  #pushRecState(target = this.#hooks.getMainWebContents?.()) {
+    if (target && !target.isDestroyed()) target.send("plugin:recorder:rec-state", { recording: this.isRecording(), since: this.#recStart });
+  }
+
   #pushChatButtonConfig(target = this.#hooks.getMainWebContents?.()) {
     if (target && !target.isDestroyed()) target.send("plugin:recorder:chat-button-config", this.chatButtonConfig());
   }
@@ -163,7 +169,9 @@ class RecorderManager {
     const fromMain = (event) => event.sender === this.#hooks.getMainWebContents?.();
     // The button script is ready (or the page reloaded): send the current switches.
     this.#ipc.on("plugin:recorder:chat-button-ready", (event) => {
-      if (fromMain(event)) this.#pushChatButtonConfig(event.sender);
+      if (!fromMain(event)) return;
+      this.#pushChatButtonConfig(event.sender);
+      this.#pushRecState(event.sender);
     });
     // Save the open chat over a range.
     this.#ipc.on("plugin:recorder:chat-save", (event, req) => {
@@ -667,7 +675,9 @@ class RecorderManager {
 
   #setState(state) {
     this.#state = state;
+    if (state === "recording") this.#recStart = Date.now();
     console.info(`[Recorder] State: ${state}`);
+    this.#pushRecState();
     try {
       this.#hooks.setTrayStatus?.(state === "recording" ? this.#recordingLine() : "", "recorder");
       this.#hooks.onStateChange?.(state);
