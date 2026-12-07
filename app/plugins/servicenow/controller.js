@@ -182,6 +182,7 @@ class ServiceNowPanel {
       authMode: this.#auth.mode,
       authLabel: MODE_LABEL[this.#auth.mode],
       updatedAt: this.#poller?.state.updatedAt ?? null,
+      refreshing: this.#poller?.state.refreshing === true,
       filters: (this.#poller?.state.filters ?? []).map((f) => ({
         id: f.id, name: f.name, count: f.count, level: f.level, change: f.change, history: f.history, error: f.error,
         tickets: f.tickets.map(publicTicket),

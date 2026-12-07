@@ -235,7 +235,8 @@
       action.onclick = () => api.refresh();
       action.hidden = false;
     }
-    $("status").textContent = state.updatedAt ? `Updated ${new Date(state.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+    $("btn-refresh").classList.toggle("spin", state.refreshing === true);
+    $("status").textContent = state.refreshing ? "Refreshing..." : state.updatedAt ? `Updated ${new Date(state.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
 
     const tiles = $("tiles");
     const focused = document.activeElement?.dataset?.head ?? null;

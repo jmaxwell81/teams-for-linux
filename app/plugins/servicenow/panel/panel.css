@@ -74,3 +74,6 @@ footer { padding: 6px 14px; font-size: 11px; color: var(--muted); border-top: 1p
 .group-count { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 .group-row .open-all { padding: 1px 8px; font-size: 11px; flex: none; }
 .group-block .ticket { margin-left: 12px; }
+
+@keyframes sn-spin { to { transform: rotate(360deg); } }
+#btn-refresh.spin { animation: sn-spin 0.8s linear infinite; }

@@ -101,6 +101,7 @@ class Poller {
       return;
     }
     this.#running = true;
+    if (force) this.#set({ refreshing: true });
     try {
       await this.#client.checkSession();
       for (const f of this.#filters) await this.#pollFilter(f);
@@ -119,6 +120,7 @@ class Poller {
       }
     } finally {
       this.#running = false;
+      if (this.state.refreshing) this.#set({ refreshing: false });
       // Back off exponentially while unreachable, never faster than once a minute; a sign-in
       // prompt just waits for the user, and a bad instance stops until Retry or a restart.
       if (!this.#stopped) {

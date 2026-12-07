@@ -37,6 +37,8 @@ function createClient({ instance, fetchFn, auth = null }) {
     if (!url.startsWith(`${instance}/`)) throw new Error("request outside the configured instance");
     const send = async () => fetchFn(url, {
       method: "GET",
+      // A refresh must reach ServiceNow, never a copy Chromium kept of the last answer.
+      cache: "no-store",
       headers: { Accept: "application/json", ...(auth ? await auth.headers() : {}) },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       // Credentials ride in a header, so no cookies and no redirect (which could carry them somewhere else).
