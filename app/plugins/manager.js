@@ -267,6 +267,13 @@ class PluginManager {
   menuItems() {
     return this.#order.flatMap((id) => this.#records.get(id)?.menu ?? []);
   }
+  /** Menu entries by plugin, for the Plugins submenu: [{ id, name, items }] (plugins with none are left out). */
+  menuGroups() {
+    return this.#order
+      .map((id) => this.#records.get(id))
+      .filter((rec) => rec?.state === "active" && rec.menu.length > 0)
+      .map((rec) => ({ id: rec.id, name: rec.manifest?.name ?? rec.id, items: rec.menu }));
+  }
 
   /** Scripts of active plugins that hold renderer.inject, to run in the Teams page. */
   rendererScripts() {

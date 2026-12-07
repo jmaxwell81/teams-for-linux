@@ -838,8 +838,8 @@ class Menus {
     this.settings?.toggle(dotted);
   }
 
-  showTeamsIISettings() {
-    this.settings?.show();
+  showTeamsIISettings(section = null) {
+    this.settings?.show(section);
   }
 
   setPlugins(manager) {
@@ -849,6 +849,11 @@ class Menus {
   /** Tray and app menu entries that active plugins added with ctx.ui.menuItem. */
   pluginMenuItems() {
     return (this.pluginManager?.menuItems() ?? []).map(({ label, click }) => ({ label, click }));
+  }
+
+  /** Entries other plugins added with ctx.ui.menuItem, one group per plugin. */
+  pluginMenuGroups() {
+    return (this.pluginManager?.menuGroups() ?? []).map(({ id, name, items }) => ({ id, name, items: items.map(({ label, click }) => ({ label, click })) }));
   }
 
   isServiceNowVisible() {

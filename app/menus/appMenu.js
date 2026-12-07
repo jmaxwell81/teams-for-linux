@@ -13,24 +13,66 @@ function buildTeamsIIMenu(Menus) {
     checked: Menus.getSetting(dotted) === true,
     click: () => Menus.toggleSetting(dotted),
   });
-  const serviceNow = Menus.isServiceNowReady()
-    ? [
-        { label: "ServiceNow panel: show", type: "checkbox", checked: Menus.isServiceNowVisible(), click: () => Menus.toggleServiceNow() },
-        { label: "ServiceNow panel: pin", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
-      ]
-    : [{ label: "ServiceNow panel: off (enable in Settings)", enabled: false }];
+  // ServiceNow, the recorder and every other plugin live under Plugins (buildPluginsMenu), not here.
   return {
     label: "Teams II",
     submenu: [
       { label: "Teams II settings...", click: () => Menus.showTeamsIISettings() },
       { type: "separator" },
-      toggle("Meeting recorder", "recorder.enabled"),
       toggle("Keep-alive", "keepAlive.enabled"),
       toggle("Reminders", "reminders.enabled"),
-      ...serviceNow,
-      ...Menus.pluginMenuItems(),
     ],
   };
+}
+
+// Plugins > ServiceNow, Plugins > Meeting recorder, Plugins > <any other plugin>: each plugin's own
+// switches and actions in one submenu, the same on the app menu and the tray.
+function buildPluginsMenu(Menus) {
+  const toggle = (label, dotted) => ({ label, type: "checkbox", checked: Menus.getSetting(dotted) === true, click: () => Menus.toggleSetting(dotted) });
+  const serviceNow = {
+    label: "ServiceNow",
+    submenu: Menus.isServiceNowReady()
+      ? [
+          { label: "Show panel", click: () => Menus.showServiceNow() },
+          { label: "Panel visible", type: "checkbox", checked: Menus.isServiceNowVisible(), click: () => Menus.toggleServiceNow() },
+          { label: "Pin panel", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
+          { type: "separator" },
+          { label: "ServiceNow settings...", click: () => Menus.showTeamsIISettings("servicenow") },
+        ]
+      : [
+          { label: "Off (enable in settings)", enabled: false },
+          { label: "ServiceNow settings...", click: () => Menus.showTeamsIISettings("servicenow") },
+        ],
+  };
+  const recorderOn = Menus.configGroup.startupConfig.recorder?.enabled === true;
+  const recorder = {
+    label: "Meeting recorder",
+    submenu: [
+      toggle("Enabled", "recorder.enabled"),
+      ...(recorderOn
+        ? [
+            { type: "separator" },
+            { label: Menus.getRecorderMenuLabel(), click: () => Menus.toggleRecorder() },
+            ...(Menus.isRecorderLiveReady() ? [{ label: "Live transcript panel", type: "checkbox", checked: Menus.isRecorderLiveVisible(), click: () => Menus.toggleRecorderLive() }] : []),
+            { label: "Meeting recordings...", click: () => Menus.showRecordings() },
+            Menus.recorderManager?.isArchiving()
+              ? { label: "Cancel chat archive", click: () => Menus.cancelChatArchive() }
+              : {
+                  label: "Archive this chat",
+                  submenu: [
+                    { label: "Today", click: () => Menus.archiveChat("today") },
+                    { label: "This week", click: () => Menus.archiveChat("week") },
+                    { label: "All", click: () => Menus.archiveChat("all") },
+                  ],
+                },
+          ]
+        : []),
+      { type: "separator" },
+      { label: "Recorder settings...", click: () => Menus.showTeamsIISettings("recorder") },
+    ],
+  };
+  const others = Menus.pluginMenuGroups().map(({ name, items }) => ({ label: name, submenu: items }));
+  return { label: "Plugins", submenu: [serviceNow, recorder, ...others] };
 }
 
 exports = module.exports = (Menus) => ({
@@ -61,9 +103,7 @@ exports = module.exports = (Menus) => ({
         ]
       : []),
     buildTeamsIIMenu(Menus),
-    // At the top level (and so on the tray icon's menu): the panel hides when it loses focus.
-    ...(Menus.isServiceNowReady() ? [{ label: "Show ServiceNow panel", click: () => Menus.showServiceNow() }] : []),
-    ...(Menus.isRecorderLiveReady() ? [{ label: "Show live transcript panel", click: () => Menus.showRecorderLive() }] : []),
+    buildPluginsMenu(Menus),
     ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
       ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
       : []),
@@ -78,31 +118,6 @@ exports = module.exports = (Menus) => ({
               { label: "On for 2 hours", click: () => Menus.keepAliveCommand({ action: "for", ms: 120 * 60000 }) },
             ],
           },
-        ]
-      : []),
-    ...(Menus.configGroup.startupConfig.recorder?.enabled
-      ? [
-          {
-            label: Menus.getRecorderMenuLabel(),
-            click: () => Menus.toggleRecorder(),
-          },
-          Menus.recorderManager?.isArchiving()
-            ? { label: "Cancel chat archive", click: () => Menus.cancelChatArchive() }
-            : {
-                label: "Archive this chat",
-                submenu: [
-                  { label: "Today", click: () => Menus.archiveChat("today") },
-                  { label: "This week", click: () => Menus.archiveChat("week") },
-                  { label: "All", click: () => Menus.archiveChat("all") },
-                ],
-              },
-          {
-            label: "Meeting Recordings",
-            click: () => Menus.showRecordings(),
-          },
-          ...(Menus.isRecorderLiveReady()
-            ? [{ label: "Live transcript panel", type: "checkbox", checked: Menus.isRecorderLiveVisible(), click: () => Menus.toggleRecorderLive() }]
-            : []),
         ]
       : []),
     {

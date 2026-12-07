@@ -105,7 +105,7 @@ const LIMITS = {
 const SECTIONS = [
   {
     id: "recorder",
-    title: "Meeting recorder",
+    title: "Plugin: Meeting recorder",
     toggle: "recorder.enabled",
     groups: [
       { title: "Recording", fields: ["recorder.saveDir", "recorder.autoStartOnMeeting", "recorder.captureMeetingChat", "recorder.endGraceSec", "recorder.weekStart", "recorder.chatSaveButton", "recorder.chatSaveMenu", "recorder.recentRecordings"] },
@@ -135,7 +135,7 @@ const SECTIONS = [
   },
   {
     id: "servicenow",
-    title: "ServiceNow panel",
+    title: "Plugin: ServiceNow",
     toggle: "servicenow.enabled",
     groups: [
       { title: "Connection", fields: ["servicenow.instance", "servicenow.importFile", "servicenow.pollSec", "servicenow.maxTickets"] },
