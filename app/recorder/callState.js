@@ -6,6 +6,9 @@ const SIGNAL_STALE_MS = 15000;
 // Last resort: a call whose signals vanished without any end evidence is declared over after this long,
 // so a recording can never be left running forever.
 const LIMBO_MAX_MS = 5 * 60 * 1000;
+// Every window still reporting, and every one of them saying "not in a call", is positive evidence the call
+// is over even when no close event was seen or a left-over meeting window lingers: end after this long.
+const ALL_IDLE_END_MS = 45 * 1000;
 
 /**
  * One call-state object for the whole app, fed by EVERY webContents (the main
@@ -92,6 +95,15 @@ class CallTracker {
     return false;
   }
 
+  /** At least one window is reporting recently and none of them sees a call. */
+  #allReportingIdle(now) {
+    if (this.#senders.size === 0) return false;
+    for (const s of this.#senders.values()) {
+      if (now - s.lastSeen > SIGNAL_STALE_MS || s.inCall || s.connected > 0) return false;
+    }
+    return true;
+  }
+
   #hasCallWindow() {
     for (const s of this.#senders.values()) if (s.kind === "window" && s.everInCall) return true;
     return false;
@@ -126,7 +138,7 @@ class CallTracker {
     const waited = now - this.#endingSince;
     if (waited < this.#graceMs) return;
     const proven = this.#endEvidence && !this.#hasCallWindow();
-    if (proven || waited >= LIMBO_MAX_MS) {
+    if (proven || waited >= LIMBO_MAX_MS || (waited >= ALL_IDLE_END_MS && this.#allReportingIdle(now))) {
       this.#state = "idle";
       this.#senders.forEach((s) => (s.everInCall = false));
       this.#onEvent("ended");

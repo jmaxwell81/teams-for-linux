@@ -136,6 +136,18 @@ describe('CallTracker', () => {
 		assert.ok(events.length >= 1);
 	});
 
+	it('ends after 45s when every window keeps reporting "no call", even with a lingering pop-out and no close event', () => {
+		const ctx = setup();
+		ctx.tracker.report(1, { kind: 'main', inCall: true, connected: 0 });
+		ctx.tracker.report(2, { kind: 'window', inCall: true, connected: 0 });
+		const idle = [[1, { kind: 'main', inCall: false, connected: 0 }], [2, { kind: 'window', inCall: false, connected: 0 }]];
+		for (const [id, state] of idle) ctx.tracker.report(id, state);
+		hold(ctx, 30000, idle);
+		assert.deepStrictEqual(ctx.events, ['started']);
+		hold(ctx, 30000, idle);
+		assert.deepStrictEqual(ctx.events, ['started', 'ended']);
+	});
+
 	it('a stale heartbeat stops counting as a live signal', () => {
 		const { tracker, events, advance } = setup();
 		tracker.report(1, live());
