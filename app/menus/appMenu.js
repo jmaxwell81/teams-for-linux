@@ -34,7 +34,8 @@ function buildTeamsIIMenu(Menus) {
 }
 
 exports = module.exports = (Menus) => ({
-  label: "Teams for Linux",
+  // The label KDE's global menu shows beside the window: a second instance (Teams II) must not read as stock Teams.
+  label: Menus.configGroup.startupConfig.appTitle || "Teams for Linux",
   submenu: [
     {
       label: "Open",
