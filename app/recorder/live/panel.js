@@ -77,6 +77,8 @@
     $("btn-toggle").dataset.recording = String(live.recording);
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
+    const sum = live.summary ?? { phase: "idle" };
+    $("saved-text").textContent = !saved ? "" : sum.phase === "running" ? "Saved. Summarizing..." : sum.phase === "done" ? "Saved. Summary ready." : sum.phase === "failed" ? `Saved. Summary failed: ${sum.error || "see the log"}` : "Saved.";
     renderElapsed();
     clearInterval(tick);
     tick = live.recording ? setInterval(renderElapsed, 1000) : null;
