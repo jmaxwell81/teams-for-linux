@@ -1194,7 +1194,7 @@ module.exports = {
           "importMigrated": { type: "boolean", describe: "Set by the app once the queues of importFile were copied into filters (a one-time move). After that the file is only read by the settings window's Import button." },
           "filters": {
             type: "array",
-            describe: "Filters: [{ name, table, query, enabled?, fields?, thresholds? }] (enabled: false keeps a filter in the file but not in the panel) where query is an encoded query such as active=true^priority=1 and table is e.g. incident.",
+            describe: "Queues, shown in this order: [{ name, table, query, enabled?, fields?, thresholds?, groupBy? }] (enabled: false keeps a queue in the file but not in the panel) where query is an encoded query such as active=true^priority=1 and table is e.g. incident. groupBy is up to two field names (e.g. business_service, category; any table, dot-walked names allowed): the tile then lists a counted group per distinct value (from the read-only Stats API, so counts cover every ticket, not just maxTickets) and a group opens to its tickets on click; each group and the tile also has Open all, which opens the ServiceNow list view of it.",
           },
           "fields": { type: "array", describe: "Fields requested for every filter, unless a filter sets its own." },
           "pollSec": { type: "number", describe: "Seconds between polls (minimum 30). Polling pauses while the system is idle." },

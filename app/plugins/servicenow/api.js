@@ -1,5 +1,7 @@
 "use strict";
 
+const { groupQuery, parseStats } = require("./groups");
+
 const TIMEOUT_MS = 30000;
 
 /**
@@ -69,6 +71,27 @@ function createClient({ instance, fetchFn, auth = null }) {
       // sys_id always rides along: the Open link and the copied link are built from it.
       if (fields?.length) params.set("sysparm_fields", [...new Set([...fields, "sys_id"])].join(","));
       return `${instance}/api/now/table/${encodeURIComponent(table)}?${params}`;
+    },
+
+    /** Stats API URL: the count per distinct value of the group-by fields (read-only aggregate). */
+    buildStatsUrl({ table, query, groupBy }) {
+      const params = new URLSearchParams({ sysparm_count: "true", sysparm_group_by: groupBy.join(","), sysparm_display_value: "all" });
+      if (query) params.set("sysparm_query", query);
+      return `${instance}/api/now/stats/${encodeURIComponent(table)}?${params}`;
+    },
+
+    /** @returns {Promise<{count: number, groups: object[]}>} every group with its real count; count is their sum */
+    async fetchGroups(filter) {
+      const res = await request(this.buildStatsUrl(filter));
+      const groups = parseStats(await res.json(), filter.groupBy);
+      return { count: groups.reduce((n, g) => n + g.count, 0), groups };
+    },
+
+    /** The first `limit` records of one group: the queue's own query narrowed to the group's values. */
+    async fetchGroupRecords(filter, values, limit) {
+      const res = await request(this.buildUrl({ table: filter.table, query: groupQuery(filter.query, values), fields: filter.fields, limit }));
+      const body = await res.json();
+      return Array.isArray(body?.result) ? body.result : [];
     },
 
     /** Cheap sign-in probe. */

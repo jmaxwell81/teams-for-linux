@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld("snPanel", {
   searchTeams: (number) => ipcRenderer.invoke("servicenow:search-teams", String(number)),
   search: (query) => ipcRenderer.invoke("servicenow:search", String(query)),
   openSettings: () => ipcRenderer.invoke("servicenow:open-settings"),
+  groupTickets: (filterId, key) => ipcRenderer.invoke("servicenow:group-tickets", { filterId: String(filterId), key: String(key) }),
   open: (url) => ipcRenderer.invoke("servicenow:open", String(url)),
 });

@@ -1,5 +1,7 @@
 "use strict";
 
+const { cleanGroupBy } = require("./groups");
+
 const DEFAULT_FIELDS = ["number", "short_description", "state", "assigned_to", "priority", "opened_at"];
 const DEFAULT_THRESHOLDS = { warn: 5, critical: 10 };
 const MAX_FILTERS = 40;
@@ -186,6 +188,7 @@ function resolveConfig(raw, imported = null) {
     query: String(f.query ?? ""),
     fields: [...new Set(Array.isArray(f.fields) && f.fields.length > 0 ? f.fields : [...globalFields, ...extraFields, ...strings(tableFields[f.table])])].filter((x) => /^[\w.]+$/.test(x)),
     thresholds: { ...thresholds, ...(f.thresholds ?? {}) },
+    groupBy: cleanGroupBy(f.groupBy),
   }));
   const pollSec = Math.max(30, Number(cfg.pollSec) || imported?.pollSec || 300);
   return { instance, filters, pollSec, debug: cfg.debug === true, colors: cleanColors(cfg.colors), maxTickets: Math.min(100, Math.max(1, Number(cfg.maxTickets) || 25)) };

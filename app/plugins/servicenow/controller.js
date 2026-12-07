@@ -1,7 +1,7 @@
 const { BrowserWindow, clipboard, ClipboardItem, ipcMain, powerMonitor, session, shell } = require("electron");
 const path = require("node:path");
 const { resolveConfig, normalizeInstance } = require("./config");
-const { createClient } = require("./api");
+const { createClient, UnauthenticatedError } = require("./api");
 const { Poller } = require("./poller");
 const { ConfigError, instanceProblem } = require("./errors");
 const { authSettings, MODE_LABEL } = require("./auth");
@@ -15,7 +15,9 @@ const PARTITION = "persist:servicenow";
 const PANEL_DIR = path.join(__dirname, "panel");
 const IDLE_SECONDS = 300;
 // Every channel #registerIpc handles; dispose() removes them so the plugin can be turned off and on (a test keeps this list honest).
-const CHANNELS = ["servicenow:get-state", "servicenow:refresh", "servicenow:signin", "servicenow:set-pinned", "servicenow:set-width", "servicenow:hide", "servicenow:copy", "servicenow:insert", "servicenow:search-teams", "servicenow:search", "servicenow:handle-ready", "servicenow:handle-open", "servicenow:open-settings", "servicenow:open"];
+const CHANNELS = ["servicenow:get-state", "servicenow:refresh", "servicenow:signin", "servicenow:set-pinned", "servicenow:set-width", "servicenow:hide", "servicenow:copy", "servicenow:insert", "servicenow:search-teams", "servicenow:search", "servicenow:handle-ready", "servicenow:handle-open", "servicenow:open-settings", "servicenow:open", "servicenow:group-tickets"];
+
+const publicTicket = ({ number, description, state, assignee, priority, openedMs, url }) => ({ number, description, state, assignee, priority, openedMs, url });
 
 /**
  * ServiceNow panel: a side panel docked on the right edge of the Teams window
@@ -94,6 +96,8 @@ class ServiceNowPanel {
     if (problem) {
       client = { checkSession: async () => { throw new ConfigError(problem); }, fetchFn: async () => { throw new ConfigError(problem); } };
       client.fetchFilter = client.fetchFn;
+      client.fetchGroups = client.fetchFn;
+      client.fetchGroupRecords = client.fetchFn;
     } else if (strict) {
       client = createClient({
         instance: this.#cfg.instance,
@@ -180,7 +184,9 @@ class ServiceNowPanel {
       updatedAt: this.#poller?.state.updatedAt ?? null,
       filters: (this.#poller?.state.filters ?? []).map((f) => ({
         id: f.id, name: f.name, count: f.count, level: f.level, change: f.change, history: f.history, error: f.error,
-        tickets: f.tickets.map(({ number, description, state, assignee, priority, openedMs, url }) => ({ number, description, state, assignee, priority, openedMs, url })),
+        tickets: f.tickets.map(publicTicket),
+        groupBy: f.groupBy, listUrl: f.listUrl,
+        groups: f.groups.map(({ key, label, count, url }) => ({ key, label, count, url })),
       })),
     };
   }
@@ -206,7 +212,7 @@ class ServiceNowPanel {
 
   #registerIpc() {
     const mine = (event) => this.#host?.owns(event.sender) === true;
-    const ticketOf = (filterId, number) => this.#poller.state.filters.find((f) => f.id === filterId)?.tickets.find((t) => t.number === number);
+    const ticketOf = (filterId, number) => this.#poller.findTicket(filterId, number);
     const filterOf = (id) => this.#poller.state.filters.find((f) => f.id === id);
 
     // The panel page asks for the current state.
@@ -241,6 +247,16 @@ class ServiceNowPanel {
     ipcMain.handle("servicenow:handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
     // Open the settings window on the ServiceNow section (the unreachable-instance banner's button).
     ipcMain.handle("servicenow:open-settings", (event) => mine(event) && (this.#openSettings("servicenow"), true));
+    // The tickets of one group of a grouped queue, read on demand. The panel names the group by the key a poll gave it.
+    ipcMain.handle("servicenow:group-tickets", async (event, req) => {
+      if (!mine(event)) return null;
+      try {
+        const tickets = await this.#poller.groupTickets(String(req?.filterId ?? ""), String(req?.key ?? ""));
+        return tickets ? { ok: true, tickets: tickets.map(publicTicket) } : { ok: false, error: "That group is gone; refresh." };
+      } catch (error) {
+        return { ok: false, error: error instanceof UnauthenticatedError ? "Sign in needed." : error.message };
+      }
+    });
     // Open a ticket in the browser.
     ipcMain.handle("servicenow:open", (event, url) => mine(event) && this.#isTicketUrl(url) && (shell.openExternal(url), true));
   }
