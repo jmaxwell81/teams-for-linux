@@ -121,7 +121,7 @@ The chat is read only from the chat pane inside the call screen, and (once known
 
 ## Archive this chat
 
-You can also save an ordinary chat, no meeting needed. Open the chat in Teams, then choose **Archive this chat** from the app or tray menu, then **Today**, **This week** or **All**, or run `teams-for-linux --archive-chat today|week|all` (it talks to the running instance).
+You can also save an ordinary chat, no meeting needed. Open the chat in Teams, then choose **Plugins > Meeting recorder > Archive this chat** from the app or tray menu, then **Today**, **This week** or **All**, or run `teams-for-linux --archive-chat today|week|all` (it talks to the running instance).
 
 **Save chat button.** In a chat or channel, a **Save chat** button sits next to the header actions (or floats at the top right of the message pane when Teams' header is not recognised). Its menu offers **Today**, **This week** and **All**; while a save runs the button becomes **Cancel** and shows how many messages were captured. When it finishes, **Open transcript** opens the recording viewer on the new folder and **Show folder** opens it in your file manager. It saves the chat that is open when you click, in the same folder shape as a meeting recording (`transcript.md` and `meta.json` under `recorder.saveDir`), so the viewer and any watcher of that folder treat both alike. The button never appears over a call (the call's chat belongs to the meeting recorder) or in a meeting pop-out window, and is added back after Teams re-renders its header. With `recorder.enabled` off it shows disabled with "Recorder is off — enable in Teams II settings" and a click opens the settings window. Turn it off with `recorder.chatSaveButton` (Teams II settings > Meeting recorder > Save chat button); it applies at once. The header selectors are not verified against a live Teams client; if the button does not appear next to the header it uses the floating fallback.
 
@@ -214,7 +214,7 @@ You do not have to edit `config.json` by hand. **Teams II > Teams II settings...
 - If `watchConfigFile` is on, the app relaunches after every save, because it watches the file.
 - A **Default** link beside a field removes your value from `config.json` so the built-in default applies again.
 
-The same submenu has quick toggles with a checkmark for the current state: meeting recorder, keep-alive, reminders, and show / pin for the ServiceNow panel. They use the same save path as the window. Turning the ServiceNow panel on or off needs the window and a restart.
+Each feature is a built-in plugin with its own submenu under **Plugins** in the app and tray menus (**Plugins > Meeting recorder**, **Keep-alive**, **Reminders**, **ServiceNow panel**). Every one has an **Enabled** switch and a **settings...** entry, and uses the same save path as the window. All four switch on and off without a restart; see [Plugins](plugins.md#built-in-features-that-are-plugins). The recorder's code is in `app/plugins/recorder/`.
 
 ### ServiceNow section
 

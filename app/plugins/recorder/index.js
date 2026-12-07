@@ -259,6 +259,7 @@ class RecorderManager {
 
   /** Switch everything off: stop a running recording (it is saved), then drop the IPC listeners, the shortcut and every timer. */
   async dispose() {
+    this.#pushChatButtonConfig(); // the in-page Save chat button greys itself out while the recorder is off
     if (this.isRecording() && !this.#stopping) await this.stop();
     if (this.#archive.isRunning()) this.#archive.cancel();
     this.#archive.dispose();

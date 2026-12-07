@@ -27,7 +27,7 @@ Teams' "meeting started", meeting reminder, incoming call and mention toasts are
 | `reminders.stopWhen` | all four | `focus` (the Teams window gets focus), `join` (you join a call), `end` (a call ends), `click` (the reminder is clicked or dismissed) |
 | `reminders.patterns.meetingReminder` / `.mention` | English wording | Regular expressions matched against the title and text of Teams notifications |
 
-Each repeat closes the previous one before showing the next, so they replace each other instead of stacking. **Silence reminders** appears in the tray and app menu while any are active; it stops them and ignores the same meeting until the next call ends.
+Each repeat closes the previous one before showing the next, so they replace each other instead of stacking. **Silence reminders** appears under **Plugins > Reminders** in the tray and app menu while any are active; it stops them and ignores the same meeting until the next call ends.
 
 ## How each event is detected
 

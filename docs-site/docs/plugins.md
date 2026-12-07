@@ -24,7 +24,8 @@ A plugin is a folder that adds a feature to Teams II: a docked side panel, a tra
 7. `main` exports `activate(ctx)` and optionally `deactivate()`. A throw in either is caught, logged and shown on that plugin only.
 8. UI pages talk to their own `main` over `window.plugin.invoke(name, payload)`, carried on the channel `plugin:<id>:<name>`, which passes through the existing IPC allow-list and a sender check.
 9. Built-in plugin locations: `app/plugins/<id>/`. User plugins: `<userData>/plugins/<id>/` (`~/.config/teams-ii/plugins/<id>/` here).
-10. A built-in plugin may declare `configNamespace` to keep its keys outside `plugins.*` (ServiceNow keeps `servicenow.*`).
+10. A built-in plugin may declare `configNamespace` to keep its keys outside `plugins.*` (ServiceNow keeps `servicenow.*`, the recorder `recorder.*`, keep-alive `keepAlive.*`, reminders `reminders.*`).
+11. The permissions `cli` and `core` are refused in the manifest of any plugin that is not built in.
 
 ## plugin.json
 
@@ -72,7 +73,10 @@ Unknown top-level keys are ignored with a warning, so newer manifests degrade.
 | `storage` | `ctx.storage.dir`: a folder of its own, `<userData>/plugin-data/<id>/` (use `node:fs` inside it) | `ctx.storage` |
 | `notifications` | `ctx.ui.notify` | `ctx.ui` |
 | `ui.panel` | `ctx.ui.panel(...)`: the docked side panel and its edge handle and badge | `ctx.ui` |
-| `ui.tray` | `ctx.ui.menuItem(...)` in the tray and app menu | `ctx.ui` |
+| `ui.tray` | `ctx.ui.menuItem(...)` under Plugins > your name (app menu and tray), `ctx.ui.statusLine(...)`, `ctx.ui.refreshMenu()` | `ctx.ui` |
+| `ui.contextMenu` | `ctx.ui.contextMenuItem(...)`: an entry in the right-click menu of the Teams page | `ctx.ui` |
+| `cli` | `ctx.cli.flag(...)`: your own command-line flag. **Built-in plugins only.** | manifest validation, `ctx` |
+| `core` | `ctx.core`: the window, the config object, settings save, main-process IPC, other plugins' api. **Built-in plugins only.** | manifest validation, `ctx` |
 | `teams.paste` | `ctx.teams.paste(text)`: put text in the compose box, never send | `ctx.teams` |
 | `teams.search` | `ctx.teams.search(text)`: open Teams search with text, never submit | `ctx.teams` |
 | `teams.focus` | `ctx.teams.focus()` | `ctx.teams` |
@@ -107,7 +111,10 @@ exports.activate = async (ctx) => {
   const res = await ctx.http.get("https://api.example.com/x");   // { status, ok, headers, text(), json() }
   ctx.handle("get-state", async (payload) => ({}));       // answers window.plugin.invoke("get-state") from this plugin's UI only
   const panel = ctx.ui.panel({ title, shortcut, handle: true });  // docked panel; see below
-  ctx.ui.menuItem({ label, click });                      // tray and app menu
+  ctx.ui.menuItem({ label, click });                      // Plugins > <name>; see "Menu items" below
+  ctx.ui.contextMenuItem({ label, click, visible });      // right-click menu of the Teams page (ui.contextMenu)
+  ctx.ui.refreshMenu();                                   // rebuild the app and tray menus now
+  ctx.ui.statusLine("Recording", "recorder");             // a tray tooltip line; "" removes it
   ctx.ui.settingsSection({ title });                      // settings section from manifest.options (automatic; only needed to rename)
   ctx.ui.notify({ title, body });                         // the app's notification path
   ctx.ui.badge("3");                                      // text on the panel's edge handle
@@ -120,6 +127,44 @@ exports.activate = async (ctx) => {
 - **`ctx.http`** has one choke point, `checkRequest(manifest, granted, url, method)` in `app/plugins/http.js`, called before every request. It requires: the `network` grant, an `https:` URL, no credentials in the URL, port 443 or none, a host that is exactly one of the granted hosts, method `GET`, or `POST` only for a granted `networkPost` host. Redirects are followed manually and each hop is checked again. Response bodies are capped at 5 MB. The transport is `net.fetch` (the app's network stack, so proxy settings apply).
 - **`ctx.ui.panel(opts)`** returns `{show, hide, toggle, setPinned, isVisible, send(event, data), setBadge(text)}`. It reuses `app/plugins/panelHost.js`, the pin, width, edge handle, shortcut and space-reservation behaviour that the ServiceNow panel used to carry itself. The shortcut is a default; the user can change it (`plugins.<id>.shortcut`, generated). A shortcut that another Teams II feature holds is skipped with a warning, same as ServiceNow.
 - **`ctx.teams`** acts only on the Teams page's `webContents`. `paste` puts text on the clipboard, pastes, and restores the clipboard; it does not press Enter. `search` opens Teams search with the text pasted, not submitted.
+
+## Menu items
+
+Everything a plugin puts in the app menu or the tray lives in one submenu, **Plugins > <plugin name>**. The app has no per-plugin menu code: `appMenu.buildPluginsMenu` renders whatever `PluginManager.menuGroups()` returns.
+
+```js
+ctx.ui.menuItem({
+  type: "checkbox",                      // "normal" (default) | "checkbox" | "separator"
+  label: () => (rec.on ? "Stop" : "Start"),   // text, or a function read each time the menu is built
+  checked: () => rec.on,                 // boolean or function (checkbox only)
+  enabled: true,                         // boolean or function
+  visible: () => rec.ready,              // boolean or function; false leaves the entry out
+  click: () => rec.toggle(),             // required unless there is a submenu
+  // submenu: [ ...same items, up to 3 levels and 30 per level... ],
+});
+```
+
+Any other key (`accelerator`, `role`, `icon`, ...) is refused with an error, labels are cut at 80 characters, and a function that throws falls back to a default and logs a warning. `ctx.ui.refreshMenu()` (and every `menuItem` add or remove) rebuilds the menus; call it whenever state that a label or `checked` function reads changes. `ctx.ui.contextMenuItem` takes the same item shape for the right-click menu; use `visible` to show it only when it applies.
+
+A **built-in** plugin also gets two generic entries from the framework, after its own: an **Enabled** switch and **<name> settings...**. A switched-off built-in plugin shows only those two, so it can be turned back on from the menu.
+
+## Command-line flags (built-in plugins)
+
+`ctx.cli.flag(name, handler, { status })` (permission `cli`) handles `--<name> <value>` or `--<name>=<value>` on the running instance's command line or a second launch's. `status()` text is mirrored to `<userData>/plugin-cli-<name>.txt` so `--<name> status` can be answered by the second launch, which exits at once. The app itself only parses `--plugin`.
+
+## Built-in features that are plugins
+
+| Plugin id | Name | Namespace | Menu (Plugins >) | Flags |
+|---|---|---|---|---|
+| `recorder` | Meeting recorder | `recorder.*` | Start/Stop recording, Live transcript panel, Meeting recordings..., Archive this chat or Cancel chat archive | `--archive-chat today\|week\|all` |
+| `servicenow` | ServiceNow panel | `servicenow.*` | Show panel, Panel visible, Pin panel | none |
+| `keepalive` | Keep-alive | `keepAlive.*` | On/off switch, On for 30 minutes, 1 hour, 2 hours | `--keep-alive on\|off\|toggle\|status\|45m` |
+| `reminders` | Reminders | `reminders.*` | Silence reminders (while one is repeating) | none |
+| `clock` | Clock | `plugins.clock.*` | Clock panel | none |
+
+Their config keys did not change, so an existing `config.json` works as is. Switching `<namespace>.enabled` in settings or from the Enabled entry activates or deactivates the plugin at once: the recorder removes its shortcut, IPC handlers, panels, timers and tray lines, keep-alive stops its timer, reminders removes its listeners. A built-in plugin that declares `core` gets `ctx.core` with the live config root, the window and Teams getters, `stateFile(name)`, `openSettings(section)`, `saveSettings(changes)`, `reservedShortcuts()` and `claimShortcuts(fn)`, `api(pluginId)` (what another plugin's `activate()` returned), `ipc.on/handle` and `appEvents.on` (all removed on deactivate). The channel names of `ctx.core.ipc` must also be in the static allow-list in `app/security/ipcValidator.js`.
+
+The recorder's renderer half (`app/browser/tools/captionRecorder.js`, `chatArchiver.js`, `chatSaveButton.js`, `audioRecorder.js`) is loaded into the Teams page by `app/browser/preload.js` and talks to the plugin over the `recorder:*` channels. While the plugin is off nothing listens on them and the tools stay inert: the caption and audio tools check `recorder.enabled`, and the Save chat button greys itself out.
 
 ## UI pages and `window.plugin`
 
@@ -274,7 +319,7 @@ What stayed ServiceNow's own, on purpose:
 - `secrets.js` and `authService.js`: existing encrypted files (`servicenow-*.enc`) that users already have; moving them to `plugin-secrets/` would lose stored passwords.
 - Its fixed `servicenow:*` IPC channels, which are in the static allow-list, and its own page and preload (`window.snPanel`). It does not use `window.plugin` or the `plugin://` protocol. It is a shipped file, loaded by `loadFile`, and a test pins its CSP.
 - The bespoke settings widgets (filters editor, sign-in panel) in `app/settings/`, and the option definitions in `app/config/options.js`.
-- The built-in plugin receives `ctx.core` (config file path, the auth service, the window getters). User plugins never do.
+- The built-in plugin receives `ctx.core` (permission `core`: config file path, the window getters, `openSettings`). User plugins never do. Its credentials service now lives in `app/plugins/servicenow/authFactory.js`, shared with the settings window.
 
 ## Where the code is
 
@@ -290,7 +335,9 @@ What stayed ServiceNow's own, on purpose:
 | Plugins tab and its IPC | `app/settings/ui/plugins.js`, `app/settings/pluginsIpc.js`, `pluginSections` in `app/settings/schema.js` |
 | IPC allow-list | `registerPluginChannel` in `app/security/ipcValidator.js` |
 | CLI | `app/cliCommands.js`, `app/index.js` |
-| Reference plugins | `app/plugins/servicenow/`, `app/plugins/clock/` |
+| Menu items and validation | `app/plugins/menu.js` |
+| CLI status mirror | `app/plugins/cliStatus.js` |
+| Reference plugins | `app/plugins/servicenow/`, `app/plugins/clock/`, `app/plugins/recorder/`, `app/plugins/keepalive/`, `app/plugins/reminders/` |
 | Tests | `tests/unit/plugin*.test.js` |
 
 ## Not verified in a running app

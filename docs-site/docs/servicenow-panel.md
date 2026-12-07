@@ -93,10 +93,10 @@ If `servicenow.importFile` is set and `servicenow.filters` is empty, the queues 
 
 ## Pin, show, hide
 
-While the panel is closed an **edge handle** (a slim tab on the right of the Teams window, "SN" until the first poll) shows the total count in the worst tile colour, or `!` when a sign-in is needed. Click it to open the panel unpinned; it never appears in meeting pop-out or picture-in-picture windows. `Ctrl+Alt+S` toggles the panel from the keyboard, and **Show ServiceNow panel** is on the tray icon's menu (a left click on the tray icon is unchanged). Turn the handle off with `servicenow.panel.handle`.
+While the panel is closed an **edge handle** (a slim tab on the right of the Teams window, "SN" until the first poll) shows the total count in the worst tile colour, or `!` when a sign-in is needed. Click it to open the panel unpinned; it never appears in meeting pop-out or picture-in-picture windows. `Ctrl+Alt+S` toggles the panel from the keyboard, and **Plugins > ServiceNow panel > Show panel** is on the tray icon's menu (a left click on the tray icon is unchanged). Turn the handle off with `servicenow.panel.handle`.
 
-- **Pinned** (the pin button, or **Pin ServiceNow panel** in the tray menu): always visible, across Teams navigation and meetings. The width and the pinned state are remembered.
-- **Unpinned**: shown from the tray or app menu item **ServiceNow panel**, or the global shortcut, and hidden again when it loses focus or you press Escape.
+- **Pinned** (the pin button, or **Plugins > ServiceNow panel > Pin panel**): always visible, across Teams navigation and meetings. The width and the pinned state are remembered.
+- **Unpinned**: shown from the tray or app menu item **Plugins > ServiceNow panel > Show panel**, or the global shortcut, and hidden again when it loses focus or you press Escape.
 - Drag the panel's left edge to resize it.
 
 ## Copy, insert and search
