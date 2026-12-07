@@ -15,6 +15,7 @@ const PERMISSIONS = {
   "teams.paste": "Paste text into the Teams compose box (never sends)",
   "teams.search": "Open Teams search with text (never submits)",
   "teams.focus": "Move focus to the Teams page",
+  "state.read": "Read the states other plugins report (ok, warn, ... and their text)",
   "renderer.inject": "Run a script inside the Teams page (sees what the page sees)",
   cli: "Handle its own command-line flags (built-in plugins only)",
   core: "Use the app's internal services: the window, settings, main-process IPC (built-in plugins only)",

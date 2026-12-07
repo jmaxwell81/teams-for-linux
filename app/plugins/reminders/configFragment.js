@@ -32,6 +32,11 @@ module.exports = {
           "mention": [
             "mentioned you"
           ]
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
         }
       },
       "describe": "Repeat reminders for Teams toasts that are easy to miss (meeting started, meeting reminder, incoming call, mention). Each repeat replaces the previous one. Silence them for the current meeting from the tray menu.",
@@ -77,6 +82,18 @@ module.exports = {
         "patterns.mention": {
           "type": "array",
           "describe": "Case-insensitive regular expressions that mark a Teams notification as a mention."
+        },
+        "statusText.tray": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        "statusText.menu": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        "statusText.tab": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
         }
       },
       "applyMode": "restart"
@@ -102,6 +119,14 @@ module.exports = {
             "fields": [
               "reminders.urgency",
               "reminders.sound"
+            ]
+          },
+          {
+            "title": "Status text",
+            "fields": [
+              "reminders.statusText.tray",
+              "reminders.statusText.menu",
+              "reminders.statusText.tab"
             ]
           }
         ]

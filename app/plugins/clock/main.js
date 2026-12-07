@@ -11,7 +11,7 @@ exports.activate = (ctx) => {
   ctx.handle("get-state", state);
   ctx.setInterval(() => {
     panel.send("state", state());
-    panel.setBadge(badge());
+    ctx.ui.text("time", { text: badge(), show: ["tab"] });
   }, 1000);
   ctx.config.subscribe(() => panel.send("state", state()));
   ctx.ui.menuItem({ label: "Clock panel", click: () => panel.toggle() });

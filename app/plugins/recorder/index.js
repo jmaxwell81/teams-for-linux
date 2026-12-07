@@ -626,6 +626,7 @@ class RecorderManager {
     } else {
       console.warn(`[Recorder] Summary failed: ${result.error}`);
       this.#summaryState = { phase: "failed", folder, error: String(result.error ?? "").slice(0, 200) };
+      this.#hooks.setTrayStatus?.("Summary failed (retry from the recordings viewer)", "summary");
       this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
     }
     this.#notifyLive.flush();

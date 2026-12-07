@@ -47,6 +47,11 @@ module.exports = {
           "reserveSpace": true,
           "handle": true,
           "openOnHover": false
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
         }
       },
       "describe": "ServiceNow side panel docked in the Teams window: one tile per filter with a live count and ticket list. Read-only (GET requests only). You sign in through a normal window, so SSO and MFA work; no password or token is stored.",
@@ -152,6 +157,18 @@ module.exports = {
         "panel.reserveSpace": {
           "type": "boolean",
           "describe": "When pinned, shrink the Teams page by the panel's width instead of covering it. Turn off if Teams' layout misbehaves."
+        },
+        "statusText.tray": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        "statusText.menu": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        "statusText.tab": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
         }
       },
       "applyMode": "restart"
@@ -214,6 +231,14 @@ module.exports = {
             "title": "Filters",
             "fields": [
               "servicenow.filters"
+            ]
+          },
+          {
+            "title": "Status text",
+            "fields": [
+              "servicenow.statusText.tray",
+              "servicenow.statusText.menu",
+              "servicenow.statusText.tab"
             ]
           }
         ]

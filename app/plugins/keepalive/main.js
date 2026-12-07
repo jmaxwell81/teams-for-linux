@@ -2,6 +2,7 @@
 
 const KeepAlive = require("./index");
 const { parseDuration } = require("../../cliCommands");
+const { textState } = require("./controller");
 
 /**
  * Entry of the built-in Keep-alive plugin. Menu: Plugins > Keep-alive. Command line: --keep-alive
@@ -17,9 +18,18 @@ exports.activate = (ctx) => {
     getTarget: () => core.getWindow()?.webContents ?? null,
     isCallActive: () => core.api("recorder")?.isInCall?.() === true,
     statusFile: core.stateFile("keep-alive-status.json"),
-    onChange: () => ctx.ui.refreshMenu(),
+    onChange: () => {
+      ctx.ui.refreshMenu();
+      report();
+    },
   });
+  // The schedule opens and closes between changes, so the text is also refreshed once a minute.
+  const report = () => ctx.ui.text("status", textState(keepAlive.rawStatus()));
   keepAlive.initialize();
+  if (keepAlive.isEnabled()) {
+    report();
+    ctx.setInterval(report, 60000);
+  }
 
   const hold = (minutes) => ({ label: `On for ${minutes === 60 ? "1 hour" : minutes === 120 ? "2 hours" : `${minutes} minutes`}`, click: () => keepAlive.handle({ action: "for", ms: minutes * 60000 }) });
   ctx.ui.menuItem({ label: () => (keepAlive.isOn() ? "Keep alive: on" : "Keep alive: off"), type: "checkbox", checked: () => keepAlive.isOn(), click: () => keepAlive.handle({ action: "toggle" }) });

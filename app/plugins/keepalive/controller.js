@@ -149,6 +149,13 @@ function describeStatus({ on, remainingMs, scheduled, inSchedule: within }) {
   return extras.length ? `on (${extras.join(", ")})` : "on";
 }
 
+/** The same status as a ctx.ui.text entry: { state, text } (active / out of schedule / off). */
+function textState({ on, remainingMs, scheduled, inSchedule: within }) {
+  if (!on) return { state: "off", text: "Keep-alive off" };
+  if (scheduled && !within) return { state: "idle", text: "Keep-alive out of schedule" };
+  return { state: "ok", text: remainingMs === null ? "Keep-alive active" : `Keep-alive active (${formatRemaining(remainingMs)} left)` };
+}
+
 /**
  * The status line from a status file written `at` ms ago: a timed hold keeps
  * counting down (and releases) while the writer is idle.
@@ -159,4 +166,4 @@ function describeSavedStatus(saved, now = Date.now()) {
   return describeStatus({ ...saved, remainingMs: left });
 }
 
-module.exports = { usHolidays, describeSavedStatus, KeepAliveController, inSchedule, formatRemaining, describeStatus };
+module.exports = { textState, usHolidays, describeSavedStatus, KeepAliveController, inSchedule, formatRemaining, describeStatus };

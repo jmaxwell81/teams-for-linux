@@ -14,6 +14,7 @@ const { serveFolder, SCHEME } = require("./ui/protocol");
 const { registerPluginChannel, unregisterPluginChannel, setPluginActive } = require("../security/ipcValidator");
 const { readConfigFile, writeConfigFile, mergeChanges } = require("./teams2-settings/store");
 const { setPath } = require("./teams2-settings/live");
+const { createStateHub } = require("./state");
 
 const UI_DIR = path.join(__dirname, "ui");
 
@@ -110,6 +111,7 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
   const teams = createTeamsBridge({ getTeams, clipboard: createClipboard({ clipboard, ClipboardItem }) });
 
   const deps = {
+    stateHub: createStateHub(),
     log: { debug: console.debug, info: console.info, warn: console.warn, error: console.error },
     fetchImpl: (url, init) => net.fetch(url, init),
     safeStorage,

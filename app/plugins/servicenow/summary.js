@@ -22,4 +22,16 @@ function summarize(state) {
   return { label: total > 99 ? "99+" : String(total), level: worst, color: colors[worst], title: `ServiceNow: ${total} tickets` };
 }
 
-module.exports = { DEFAULT_COLORS, summarize };
+const LEVEL_STATE = { ok: "ok", warn: "warn", critical: "critical" };
+
+/** The same facts as a ctx.ui.text entry: tray / menu text, the edge-tab label and colour, and a state (sign-in needed is a warning). */
+function describe(state) {
+  const s = summarize(state);
+  const base = { short: s.label, color: s.color, show: ["tray", "menu", "tab"] };
+  if (state.status === "signin") return { ...base, text: "ServiceNow: sign in needed", state: "warn" };
+  if (state.status !== "ok" && state.status !== "paused") return { ...base, text: s.title, state: "critical" };
+  if (s.level === "none") return { ...base, text: "ServiceNow: no queues counted", state: "idle" };
+  return { ...base, text: s.title, state: LEVEL_STATE[s.level] ?? "ok" };
+}
+
+module.exports = { DEFAULT_COLORS, summarize, describe };

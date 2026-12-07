@@ -20,15 +20,38 @@ let manager = null;
 let viewer = null;
 let live = null;
 
+// The recorder's tray lines (index.js keys: recorder, call, summary, archive) as state-tagged text, plus one overall
+// "status" state: idle / recording / summarizing / failed. The recording line carries the elapsed time.
+const LINE_STATE = { recorder: "recording", call: "info", summary: "summarizing", archive: "info" };
+
 exports.activate = (ctx) => {
+  const lines = new Map();
+  let startedAt = 0;
+  const overall = () => {
+    if (lines.get("recorder")) return "recording";
+    if (/failed/i.test(lines.get("summary") ?? "")) return "failed";
+    return lines.get("summary") ? "summarizing" : "idle";
+  };
+  const report = (text, key) => {
+    if (key === "recorder") startedAt = text ? startedAt || Date.now() : 0;
+    lines.set(key, text || "");
+    const failed = key === "summary" && /failed/i.test(text ?? "");
+    const state = failed ? "failed" : (LINE_STATE[key] ?? "info");
+    const mins = Math.floor((Date.now() - startedAt) / 60000);
+    const elapsed = key === "recorder" && text && mins > 0 ? ` (${mins} min)` : "";
+    ctx.ui.text(key, { text: text ? `${text}${elapsed}` : "", state });
+    ctx.state.set("status", overall(), { text: lines.get("recorder") || lines.get("summary") || "" });
+  };
   const core = ctx.core;
   const config = core.config();
   const getTeams = () => core.getWindow()?.webContents ?? null;
+  ctx.state.define({ recording: { label: "Recording", color: "#d03a3a" }, summarizing: { label: "Summarizing", color: "#3b82f6" }, failed: { label: "Failed", color: "#d03a3a", glyph: "✖" } });
+  ctx.state.set("status", "idle");
 
   manager = new RecorderManager(config, {
     onStateChange: () => ctx.ui.refreshMenu(),
     getMainWebContents: getTeams,
-    setTrayStatus: (text, key = "recorder") => ctx.ui.statusLine(text, key),
+    setTrayStatus: (text, key = "recorder") => report(text, key),
     onFinished: (folder) => viewer?.open(folder),
     // A saved recording opens the viewer window only when the live panel is not already showing it.
     onRecordingFinished: (folder) => {

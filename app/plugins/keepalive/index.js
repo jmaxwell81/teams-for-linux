@@ -91,6 +91,11 @@ class KeepAlive {
     return this.#controller.status().on;
   }
 
+  /** The controller's status object (on, remainingMs, scheduled, inSchedule). */
+  rawStatus() {
+    return this.#controller.status();
+  }
+
   status() {
     return describeStatus(this.#controller.status());
   }

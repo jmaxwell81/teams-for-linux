@@ -8,6 +8,7 @@ const { createSecrets } = require("./secrets");
 const { readPath } = require("./teams2-settings/schema");
 const { requiredTokens } = require("./permissions");
 const { validateMenuItem } = require("./menu");
+const { createStateHub, cleanText, cleanColor, validName, formatLine, resolveTargets } = require("./state");
 
 const HANDLER_RE = /^[a-z][a-z0-9-]{0,40}$/;
 
@@ -42,8 +43,33 @@ function createContext(rec, deps) {
   const http = createHttp({ manifest, granted, fetchImpl: (...a) => deps.fetchImpl(...a), onDenied: (call) => log.warn(`denied ${call}`) });
   const ns = manifest.configNamespace ?? `plugins.${id}`;
   const listeners = new Set();
-  const statusKeys = new Set();
+  const hub = deps.stateHub ?? createStateHub();
+  const stateListeners = new Set();
+  const handleSinks = new Set();
+  const textEntries = new Map(); // key -> { line, short, color, targets }
+  let tabKey = null;
   rec.listeners = listeners;
+  const userTargets = () => {
+    const v = ctx.config.get("statusText");
+    return v && typeof v === "object" ? v : {};
+  };
+  const applyTab = (value) => {
+    for (const p of rec.panels ?? []) p.setHandle?.(value);
+    for (const fn of handleSinks) fn(value);
+  };
+  const dropText = (key) => {
+    const prev = textEntries.get(key);
+    if (!prev) return;
+    textEntries.delete(key);
+    hub.removeText(id, key);
+    hub.clear(id, key);
+    deps.setTrayStatus?.(`${id}:${key}`, "");
+    if (prev.targets.includes("menu")) deps.onMenuChange?.();
+    if (tabKey === key) {
+      tabKey = null;
+      applyTab(null);
+    }
+  };
 
   deps.pluginActive?.(id, true);
   own(() => deps.pluginActive?.(id, false));
@@ -98,6 +124,25 @@ function createContext(rec, deps) {
       t.unref?.();
       return own(() => clearInterval(t));
     },
+    state: {
+      /** Add states of your own: { name: { label, color: "#rrggbb", glyph? } }. Built in: ok, info, warn, critical, idle, off. */
+      define: (defs) => hub.define(id, defs),
+      /** Report that `key` is in state `name`, with optional text. Visible to plugins that hold the state.read permission. */
+      set(key, name, { text } = {}) {
+        hub.set(id, key, name, text);
+        for (const fn of stateListeners) fn(key, hub.get(id, key));
+      },
+      get: (key) => hub.get(id, key),
+      onChange(fn) {
+        stateListeners.add(fn);
+        return own(() => stateListeners.delete(fn));
+      },
+      /** Another plugin's reported state: { state, text } or null. Needs state.read. */
+      read(pluginId, key) {
+        need("state.read", "state.read");
+        return hub.get(String(pluginId), String(key));
+      },
+    },
     ui: {
       panel(opts = {}) {
         need("ui.panel", "ui.panel");
@@ -134,15 +179,51 @@ function createContext(rec, deps) {
       refreshMenu() {
         deps.onMenuChange();
       },
-      /** A line in the tray tooltip; empty text removes it. */
+      /**
+       * A generic text indicator: { text, short?, state?, color?, show? }. `state` is a name from ctx.state (built-in or
+       * defined by this plugin) and puts its glyph in front. `show` lists where it appears: "tray" (tooltip line),
+       * "menu" (read-only row under Plugins > this plugin) and "tab" (the panel's edge handle: `short` or `text`, first 4
+       * characters, in the state's colour). Default ["tray", "menu"]; the user can switch each off with the statusText
+       * option. Empty text removes the entry. Tray and menu need ui.tray; the tab needs nothing beyond the panel.
+       */
+      text(key, { text, short, state = null, color, show } = {}) {
+        if (!validName(key)) throw new Error("bad text key");
+        const body = cleanText(text);
+        if (!body) return dropText(key);
+        if (state !== null && !hub.resolve(id, state)) throw new Error(`unknown state: ${state}`);
+        const def = state === null ? null : hub.resolve(id, state);
+        const targets = resolveTargets(show, userTargets()).filter((t) => t === "tab" || has("ui.tray"));
+        const prev = textEntries.get(key);
+        const entry = { text: body, line: formatLine(body, def), short: cleanText(short ?? body, 4), color: cleanColor(color) ?? def?.color ?? null, targets };
+        textEntries.set(key, entry);
+        hub.setText(id, key, entry);
+        if (state !== null) hub.set(id, key, state, body);
+        else hub.clear(id, key);
+        deps.setTrayStatus?.(`${id}:${key}`, targets.includes("tray") ? entry.line : "");
+        const menuLine = (e) => (e?.targets.includes("menu") ? e.line : null);
+        if (menuLine(prev) !== menuLine(entry)) deps.onMenuChange?.();
+        if (targets.includes("tab")) {
+          tabKey = key;
+          applyTab({ text: entry.short, color: entry.color });
+        } else if (tabKey === key) {
+          tabKey = null;
+          applyTab(null);
+        }
+        if (state !== null) for (const fn of stateListeners) fn(key, { state, text: body });
+      },
+      /** Remove a text entry. */
+      clearText(key) {
+        dropText(key);
+      },
+      /** Thin wrapper over text(): a tray tooltip line with no state; empty text removes it. */
       statusLine(text, key = id) {
         need("ui.statusLine", "ui.tray");
-        const line = `${id}:${String(key).slice(0, 40)}`;
-        if (!statusKeys.has(line)) {
-          statusKeys.add(line);
-          own(() => deps.setTrayStatus?.(line, ""));
-        }
-        deps.setTrayStatus?.(line, String(text ?? "").slice(0, 200));
+        ctx.ui.text(String(key).toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/^[^a-z]+/, "t").slice(0, 32), { text, show: ["tray"] });
+      },
+      /** For a panel this plugin did not create with ctx.ui.panel: fn({ text, color } | null) is called when a text entry drives the tab. */
+      onTab(fn) {
+        handleSinks.add(fn);
+        return own(() => handleSinks.delete(fn));
       },
       settingsSection() {
         // Options in the manifest get their settings section automatically; nothing to register.
@@ -191,6 +272,10 @@ function createContext(rec, deps) {
         }
       }
       listeners.clear();
+      stateListeners.clear();
+      handleSinks.clear();
+      for (const key of [...textEntries.keys()]) dropText(key);
+      hub.drop(id);
     },
   };
 }

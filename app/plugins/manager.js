@@ -289,6 +289,9 @@ class PluginManager {
       const active = rec.state === "active";
       if (!active && !rec.builtin) continue;
       const items = active ? resolveMenuItems(rec.menu, log) : [];
+      // Read-only text rows (ctx.ui.text with "menu") come first, then a separator before the plugin's own entries.
+      const rows = active ? (this.#o.deps.stateHub?.menuRows(id) ?? []) : [];
+      if (rows.length > 0) items.unshift(...rows, ...(items.length > 0 ? [{ type: "separator" }] : []));
       if ((!rec.builtin || rec.manifest.alwaysOn) && items.length === 0) continue;
       if (rec.builtin && !rec.manifest.alwaysOn) {
         const name = rec.manifest.name;

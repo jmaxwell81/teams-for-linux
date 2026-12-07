@@ -10,8 +10,12 @@ exports.activate = (ctx) => {
   reminders = new Reminders({
     config: core.config().reminders,
     getWindow: core.getWindow,
-    onChange: () => ctx.ui.refreshMenu(),
+    onChange: () => {
+      ctx.ui.refreshMenu();
+      report();
+    },
   });
+  const report = () => ctx.ui.text("repeating", { text: reminders.hasActive() ? "Reminder repeating (silence it from this menu)" : "", state: "warn" });
   reminders.initialize();
   ctx.ui.menuItem({ label: "Silence reminders", visible: () => reminders.hasActive(), click: () => reminders.silence() });
   ctx.config.subscribe(() => reminders.reconfigure());

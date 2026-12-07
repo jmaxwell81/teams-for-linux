@@ -26,11 +26,13 @@ exports.activate = (ctx) => {
     teams: core.teamsBridge,
     stateFile: core.stateFile("servicenow-panel.json"),
     onChange: core.onChange,
+    onSummary: (entry) => ctx.ui.text("tickets", entry),
     openSettings: core.openSettings,
     authService: getAuthService(),
     reservedShortcuts: core.reservedShortcuts,
   });
   panel.initialize();
+  ctx.ui.onTab((value) => panel?.setHandle(value));
   // Live settings (edge handle, open on hover, ...) re-arm the running panel.
   ctx.config.subscribe((paths) => {
     if (paths.some((p) => p.startsWith("panel."))) panel?.reconfigure();

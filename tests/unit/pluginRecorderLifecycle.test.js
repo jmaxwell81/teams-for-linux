@@ -33,7 +33,8 @@ describe('built-in recorder plugin', () => {
 			const ctx = {
 				log: { info() {}, warn() {} },
 				core: { config: () => config, getWindow: () => null, stateFile: (n) => path.join(os.tmpdir(), n), saveSettings: () => ({ ok: true }), openSettings() {}, reservedShortcuts: () => [], claimShortcuts() {} },
-				ui: { menuItem: (i) => menu.push(i), contextMenuItem: (i) => context.push(i), refreshMenu() {}, statusLine: (t, k) => { tray[k] = t; } },
+				ui: { menuItem: (i) => menu.push(i), contextMenuItem: (i) => context.push(i), refreshMenu() {}, text: (k, o) => { tray[k] = o.text; } },
+				state: { define() {}, set() {} },
 				cli: { flag: (n, fn) => flags.set(n, fn) },
 				config: { subscribe: (fn) => subscribers.push(fn) },
 			};

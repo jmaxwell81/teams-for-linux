@@ -27,6 +27,7 @@ class PanelHost {
   #prefs = { pinned: false, width: DEFAULT_WIDTH };
   #cssKey = null;
   #badge = "";
+  #handleOverride = null;
   #disposed = false;
   #listeners = [];
 
@@ -141,6 +142,12 @@ class PanelHost {
     this.pushHandle();
   }
 
+  /** Text and colour a plugin's ctx.ui.text entry puts on the edge handle ({ text, color }); null gives control back. */
+  setHandle(value) {
+    this.#handleOverride = value ? { label: String(value.text ?? "").slice(0, 4), ...(value.color ? { color: value.color } : {}) } : null;
+    this.pushHandle();
+  }
+
   /** Send an event to the panel page (received by window.plugin.on). */
   send(event, data) {
     const wc = this.#view?.webContents;
@@ -247,7 +254,7 @@ class PanelHost {
   pushHandle() {
     const wc = this.#handleView?.webContents;
     if (!wc || wc.isDestroyed()) return;
-    wc.send(this.#o.handleEvent, { ...this.#o.getHandleState(), openOnHover: this.#o.getPanelConfig().openOnHover === true });
+    wc.send(this.#o.handleEvent, { ...this.#o.getHandleState(), ...this.#handleOverride, openOnHover: this.#o.getPanelConfig().openOnHover === true });
   }
 
   /** Remove the views, listeners and shortcut. */

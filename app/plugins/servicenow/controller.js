@@ -6,7 +6,7 @@ const { Poller } = require("./poller");
 const { ConfigError, instanceProblem } = require("./errors");
 const { authSettings, MODE_LABEL } = require("./auth");
 const { guardedFetch } = require("./guard");
-const { summarize } = require("./summary");
+const { summarize, describe } = require("./summary");
 const { PanelHost } = require("../panelHost");
 const { createClipboard } = require("../clipboard");
 const { ticketText, ticketMarkdown, ticketHtml, ticketsTable, searchTickets } = require("./format");
@@ -36,6 +36,7 @@ class ServiceNowPanel {
   #getTeams;
   #stateFile;
   #onChange;
+  #onSummary;
   #openSettings;
   #reservedShortcuts;
   #teams;
@@ -58,13 +59,14 @@ class ServiceNowPanel {
    * @param {import("./authService").AuthService} [o.authService] - basic and OAuth credentials
    * @param {() => string[]} [o.reservedShortcuts] - accelerators other app features use; the panel shortcut skips them
    */
-  constructor({ config, getWindow, getTeams, teams, stateFile, onChange = () => {}, openSettings = () => {}, authService = null, reservedShortcuts = () => [] }) {
+  constructor({ config, getWindow, getTeams, teams, stateFile, onChange = () => {}, onSummary = () => {}, openSettings = () => {}, authService = null, reservedShortcuts = () => [] }) {
     this.#raw = config ?? {};
     this.#getWindow = getWindow;
     this.#getTeams = getTeams;
     this.#teams = teams;
     this.#stateFile = stateFile;
     this.#onChange = onChange;
+    this.#onSummary = onSummary;
     this.#openSettings = openSettings;
     this.#authService = authService;
     this.#reservedShortcuts = reservedShortcuts;
@@ -194,6 +196,12 @@ class ServiceNowPanel {
 
   #push() {
     this.#host?.pushState();
+    if (this.#poller) this.#onSummary(describe({ ...this.#poller.state, colors: this.#cfg?.colors }));
+  }
+
+  /** A ctx.ui.text entry drives (or, with null, stops driving) the edge tab. */
+  setHandle(value) {
+    this.#host?.setHandle(value);
   }
 
   /** Called after settings change live (panel.handle, panel.openOnHover). */

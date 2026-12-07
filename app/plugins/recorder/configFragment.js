@@ -34,6 +34,11 @@ module.exports = {
           "autoShow": true,
           "shortcut": "Ctrl+Alt+T",
           "handle": true
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
         }
       },
       "describe": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
@@ -138,6 +143,18 @@ module.exports = {
         "livePanel.handle": {
           "type": "boolean",
           "describe": "Show a small tab on the right edge of the Teams window that opens the live transcript panel."
+        },
+        "statusText.tray": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        "statusText.menu": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        "statusText.tab": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
         }
       },
       "applyMode": "restart"
@@ -194,6 +211,14 @@ module.exports = {
               "recorder.summary.provider",
               "recorder.summary.endpoint",
               "recorder.summary.model"
+            ]
+          },
+          {
+            "title": "Status text",
+            "fields": [
+              "recorder.statusText.tray",
+              "recorder.statusText.menu",
+              "recorder.statusText.tab"
             ]
           }
         ]

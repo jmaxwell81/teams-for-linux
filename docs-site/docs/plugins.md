@@ -74,6 +74,7 @@ Unknown top-level keys are ignored with a warning, so newer manifests degrade.
 | `notifications` | `ctx.ui.notify` | `ctx.ui` |
 | `ui.panel` | `ctx.ui.panel(...)`: the docked side panel and its edge handle and badge | `ctx.ui` |
 | `ui.tray` | `ctx.ui.menuItem(...)` under Plugins > your name (app menu and tray), `ctx.ui.statusLine(...)`, `ctx.ui.refreshMenu()` | `ctx.ui` |
+| `state.read` | `ctx.state.read(pluginId, key)`: the state another plugin reported (reporting your own needs no permission) | `ctx.state` |
 | `ui.contextMenu` | `ctx.ui.contextMenuItem(...)`: an entry in the right-click menu of the Teams page | `ctx.ui` |
 | `cli` | `ctx.cli.flag(...)`: your own command-line flag. **Built-in plugins only.** | manifest validation, `ctx` |
 | `core` | `ctx.core`: the window, the config object, settings save, main-process IPC, other plugins' api. **Built-in plugins only.** | manifest validation, `ctx` |
@@ -114,7 +115,8 @@ exports.activate = async (ctx) => {
   ctx.ui.menuItem({ label, click });                      // Plugins > <name>; see "Menu items" below
   ctx.ui.contextMenuItem({ label, click, visible });      // right-click menu of the Teams page (ui.contextMenu)
   ctx.ui.refreshMenu();                                   // rebuild the app and tray menus now
-  ctx.ui.statusLine("Recording", "recorder");             // a tray tooltip line; "" removes it
+  ctx.ui.text("rec", { text: "Recording", state: "critical" });  // generic status text; see "Status text and states" below
+  ctx.ui.statusLine("Recording", "rec");                  // thin wrapper: a tray tooltip line with no state; "" removes it
   ctx.ui.settingsSection({ title });                      // settings section from manifest.options (automatic; only needed to rename)
   ctx.ui.notify({ title, body });                         // the app's notification path
   ctx.ui.badge("3");                                      // text on the panel's edge handle
@@ -127,6 +129,26 @@ exports.activate = async (ctx) => {
 - **`ctx.http`** has one choke point, `checkRequest(manifest, granted, url, method)` in `app/plugins/http.js`, called before every request. It requires: the `network` grant, an `https:` URL, no credentials in the URL, port 443 or none, a host that is exactly one of the granted hosts, method `GET`, or `POST` only for a granted `networkPost` host. Redirects are followed manually and each hop is checked again. Response bodies are capped at 5 MB. The transport is `net.fetch` (the app's network stack, so proxy settings apply).
 - **`ctx.ui.panel(opts)`** returns `{show, hide, toggle, setPinned, isVisible, send(event, data), setBadge(text)}`. It reuses `app/plugins/panelHost.js`, the pin, width, edge handle, shortcut and space-reservation behaviour that the ServiceNow panel used to carry itself. The shortcut is a default; the user can change it (`plugins.<id>.shortcut`, generated). A shortcut that another Teams II feature holds is skipped with a warning, same as ServiceNow.
 - **`ctx.teams`** acts only on the Teams page's `webContents`. `paste` puts text on the clipboard, pastes, and restores the clipboard; it does not press Enter. `search` opens Teams search with the text pasted, not submitted.
+
+## Status text and states
+
+A plugin can show a short text and say what state it is in. Both are optional and need no manifest key (the tray and menu rows need `ui.tray`).
+
+```js
+ctx.state.define({ syncing: { label: "Syncing", color: "#3b82f6" } });   // your own state; built in: ok, info, warn, critical, idle, off
+ctx.state.set("sync", "ok", { text: "Up to date" });                      // report a state; get(key), onChange(fn)
+ctx.ui.text("tickets", { text: "12 tickets", short: "12", state: "warn", show: ["tray", "menu", "tab"] });
+ctx.ui.text("tickets", { text: "" });                                      // removes it
+const other = ctx.state.read("recorder", "status");                       // { state, text } or null; needs the state.read permission
+```
+
+`ctx.ui.text(key, { text, short?, state?, color?, show? })` is one entry that the app draws in up to three places:
+
+- `tray`: a line in the tray tooltip, the state glyph then the text.
+- `menu`: a read-only row at the top of Plugins > <your name>.
+- `tab`: the edge handle of your panel shows `short` (or `text`), first 4 characters, in the state's colour (or `color`, `#rrggbb`). Only an entry that lists `tab` drives the tab, so a plugin picks which text does. Panels you did not create with `ctx.ui.panel` can follow with `ctx.ui.onTab(fn)`.
+
+`show` defaults to `["tray", "menu"]`. A user can switch each place off with a `statusText` option (`{ tray, menu, tab }`, all on by default); the built-in plugins have it in their settings section, and a plugin of your own can declare an option of that name. Text is stripped of HTML and cut to 200 characters, state names match `^[a-z][a-z0-9_-]{0,31}$`, a plugin may define up to 16, and colours must be `#rrggbb`. A state's text and name are what other plugins read; the glyph and colour are only for drawing.
 
 ## Menu items
 

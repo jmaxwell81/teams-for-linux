@@ -22,6 +22,11 @@ module.exports = {
           "startHour": 8,
           "endHour": 17,
           "skipHolidays": true
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
         }
       },
       "describe": "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
@@ -62,6 +67,18 @@ module.exports = {
         "schedule.holidays": {
           "type": "array",
           "describe": "Extra days off as YYYY-MM-DD strings, e.g. [\"2026-12-24\"]. Edit config.json."
+        },
+        "statusText.tray": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        "statusText.menu": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        "statusText.tab": {
+          "type": "boolean",
+          "describe": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
         }
       },
       "applyMode": "restart"
@@ -89,6 +106,14 @@ module.exports = {
               "keepAlive.schedule.startHour",
               "keepAlive.schedule.endHour",
               "keepAlive.schedule.skipHolidays"
+            ]
+          },
+          {
+            "title": "Status text",
+            "fields": [
+              "keepAlive.statusText.tray",
+              "keepAlive.statusText.menu",
+              "keepAlive.statusText.tab"
             ]
           }
         ]
