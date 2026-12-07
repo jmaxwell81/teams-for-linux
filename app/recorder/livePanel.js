@@ -6,7 +6,7 @@ const { PanelHost } = require("../plugins/panelHost");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["recorder-live:get-state", "recorder-live:toggle", "recorder-live:set-option", "recorder-live:open-folder", "recorder-live:open-transcript", "recorder-live:set-pinned", "recorder-live:set-width", "recorder-live:hide", "recorder-live:handle-ready", "recorder-live:handle-open"];
+const CHANNELS = ["recorder-live:get-state", "recorder-live:toggle", "recorder-live:set-option", "recorder-live:open-folder", "recorder-live:open-transcript", "recorder-live:catch-up", "recorder-live:set-pinned", "recorder-live:set-width", "recorder-live:hide", "recorder-live:handle-ready", "recorder-live:handle-open"];
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
 const OPTIONS = {
   screenshots: { path: "recorder.screenshots", valid: (v) => typeof v === "boolean" },
@@ -191,6 +191,8 @@ class RecorderLivePanel {
       this.#openViewer(this.#recorder.getLiveState().folder ?? null);
       return true;
     });
+    // Summarize the last N seconds of the running recording with the configured summary model.
+    ipcMain.handle("recorder-live:catch-up", (event, seconds) => (mine(event) ? this.#recorder.catchUp(seconds) : { ok: false, error: "denied" }));
     ipcMain.handle("recorder-live:set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
     ipcMain.handle("recorder-live:set-width", (event, width) => mine(event) && this.#host.setWidth(width));
     ipcMain.handle("recorder-live:hide", (event) => mine(event) && (this.hide(), true));

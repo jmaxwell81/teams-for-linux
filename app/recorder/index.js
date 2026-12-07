@@ -3,7 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
-const { summarizeFolder } = require("./summarizer");
+const { summarizeFolder, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
@@ -105,6 +105,22 @@ class RecorderManager {
   /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
   summarize(folder) {
     return summarizeFolder(folder, this.#config.summary);
+  }
+
+  /**
+   * "Catch me up": summarize the last `seconds` of the running recording with the summary model. Resolves with
+   * { ok, text | error } and never throws.
+   */
+  async catchUp(seconds) {
+    const span = Math.max(10, Math.min(3600, Math.round(Number(seconds)) || 120));
+    if (!this.#session) return { ok: false, error: "Not recording." };
+    try {
+      const from = Date.now() - this.#session.startTime - span * 1000;
+      const rows = this.#session.merged().filter((e) => e.source !== "chat" && Number(e.timestamp) >= from);
+      return { ok: true, text: await catchUp(rows, this.#config.summary, span), seconds: span };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
   }
 
   /** True while a call is live or ending in any window (see callState.js). */

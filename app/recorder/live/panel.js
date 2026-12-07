@@ -73,6 +73,7 @@
     $("state").textContent = live.recording ? "Recording" : saved ? "Saved" : "Idle";
     $("state").dataset.state = live.recording ? "recording" : saved ? "saved" : "idle";
     $("btn-toggle").textContent = live.recording ? "Stop recording" : "Start recording";
+    if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
@@ -108,6 +109,27 @@
   $("btn-folder").addEventListener("click", () => api.openFolder());
   $("btn-viewer").addEventListener("click", () => api.openTranscript());
   $("btn-transcript").addEventListener("click", () => api.openTranscript());
+  // Catch me up: the last N seconds of this recording, summarized by the configured model.
+  $("btn-catchup").addEventListener("click", async () => {
+    const out = $("catch-out");
+    const button = $("btn-catchup");
+    button.disabled = true;
+    out.hidden = false;
+    out.className = "catch-out busy";
+    out.textContent = "Summarizing...";
+    try {
+      const res = await api.catchUp($("catch-secs").value);
+      out.className = res.ok ? "catch-out" : "catch-out err";
+      out.replaceChildren();
+      if (res.ok) for (const line of res.text.split("\n").filter((l) => l.trim())) out.append(el("div", "catch-line", line.replace(/^\s*[-*\u2022]\s*/, "\u2022 ")));
+      else out.textContent = res.error || "Could not summarize.";
+    } catch {
+      out.className = "catch-out err";
+      out.textContent = "Could not summarize.";
+    } finally {
+      button.disabled = state?.recording !== true;
+    }
+  });
   $("btn-pin").addEventListener("click", () => api.setPinned(!state.pinned));
   $("btn-close").addEventListener("click", () => api.hide());
   $("jump").addEventListener("click", () => {

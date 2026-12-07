@@ -153,6 +153,33 @@ async function complete(prompt, resolved, fetchFn, timeoutMs) {
   return stripThink(json.choices?.[0]?.message?.content ?? "");
 }
 
+const CATCH_UP_MAX_CHARS = 16000;
+
+/**
+ * A quick "what did I miss" for the last stretch of a live meeting: a few bullets, no sections.
+ * @param {{elapsed?: string, author?: string, text?: string}[]} entries - the transcript rows of that stretch
+ * @param {object} cfg - recorder.summary config (the same model as the end-of-meeting summary)
+ * @param {number} seconds - how far back the rows reach, for the prompt
+ * @returns {Promise<string>}
+ */
+async function catchUp(entries, cfg, seconds, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  const resolved = resolveConfig(cfg);
+  if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
+  const lines = entries.map((e) => `[${e.elapsed || ""}] ${e.author || "Unknown"}: ${e.text || ""}`);
+  let body = lines.join("\n");
+  if (body.length > CATCH_UP_MAX_CHARS) body = body.slice(-CATCH_UP_MAX_CHARS);
+  if (!body.trim()) throw new Error(`nothing was said in the last ${seconds} seconds`);
+  const prompt = `The reader just rejoined a live Teams meeting and needs to catch up fast. Below is what was said in the last ${seconds} seconds.
+
+Reply with 3 to 6 short bullets: what is being discussed right now, any decision made, and anything asked of someone (name them). Plain language, no preamble, no headings. If a question was just put to "Maxwell, Joel" or to the reader, say so first.
+
+TRANSCRIPT:
+${body}`;
+  const text = await complete(prompt, resolved, fetchFn, timeoutMs);
+  if (!text.trim()) throw new Error("the model returned nothing");
+  return text.trim();
+}
+
 /**
  * Summary + decisions + action items for a recording, as markdown.
  * @param {object} meta - parsed meta.json
@@ -204,4 +231,4 @@ async function summarizeFolder(folder, cfg, opts) {
   }
 }
 
-module.exports = { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS };
+module.exports = { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS, catchUp };

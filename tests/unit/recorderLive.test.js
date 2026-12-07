@@ -137,3 +137,21 @@ describe('RecorderLivePanel wiring', () => {
 		assert.ok(OPTIONS.screenshotIntervalSec.valid(5) && !OPTIONS.screenshotIntervalSec.valid(0) && !OPTIONS.audio.valid('yes'));
 	});
 });
+
+describe('catch me up', () => {
+	const { catchUp } = require('../../app/recorder/summarizer');
+	it('sends only the given rows to the configured model and returns its bullets', async () => {
+		let sent;
+		const fetchFn = async (url, init) => {
+			sent = { url, body: JSON.parse(init.body) };
+			return { ok: true, json: async () => ({ choices: [{ message: { content: '<think>x</think>- one\n- two' } }] }) };
+		};
+		const text = await catchUp([{ elapsed: '01:00', author: 'Ann', text: 'ship it friday' }], { provider: 'openai', endpoint: 'http://127.0.0.1:8082/v1', model: 'm' }, 120, { fetchFn });
+		assert.strictEqual(text, '- one\n- two');
+		assert.strictEqual(sent.url, 'http://127.0.0.1:8082/v1/chat/completions');
+		assert.match(sent.body.messages[0].content, /last 120 seconds[\s\S]*Ann: ship it friday/);
+	});
+	it('says so when nothing was said in the window', async () => {
+		await assert.rejects(catchUp([], { provider: 'openai', endpoint: 'http://127.0.0.1:8082' }, 60, { fetchFn: async () => ({}) }), /nothing was said in the last 60 seconds/);
+	});
+});

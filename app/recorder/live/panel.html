@@ -27,6 +27,16 @@
     <span>Saved.</span>
     <button type="button" id="btn-transcript" class="btn">Open transcript</button>
   </div>
+  <section class="catchup" aria-label="Catch me up">
+    <button type="button" id="btn-catchup" class="btn primary">Catch me up</button>
+    <label>last <select id="catch-secs" aria-label="How far back to summarize">
+      <option value="60">1 min</option>
+      <option value="120" selected>2 min</option>
+      <option value="300">5 min</option>
+      <option value="600">10 min</option>
+    </select></label>
+    <div id="catch-out" class="catch-out" hidden role="status"></div>
+  </section>
   <main id="rows" tabindex="-1" aria-live="polite"></main>
   <button type="button" id="jump" class="btn jump" hidden>Jump to latest</button>
   <section class="controls" aria-label="Recording options">
