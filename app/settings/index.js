@@ -9,7 +9,7 @@ const { migrateImportFile, pendingSkipped } = require("./migrate");
 const { applyLive } = require("./live");
 const { getAuthService } = require("../plugins/servicenow/authFactory");
 const { registerPluginsIpc } = require("./pluginsIpc");
-const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("./presets");
+const { platformPresets, detectPreset, UA_KEY, EMULATE_KEY } = require("../plugins/platform/presets");
 
 const UI_DIR = path.join(__dirname, "ui");
 

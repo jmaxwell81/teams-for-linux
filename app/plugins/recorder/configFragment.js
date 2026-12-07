@@ -1,0 +1,297 @@
+"use strict";
+
+// Config this built-in plugin owns: option definitions merged into app/config/options.js and the Teams II settings
+// sections, field limits and live-apply paths merged into app/settings/schema.js (see app/plugins/builtinConfig.js).
+module.exports = {
+  "order": 10,
+  "options": {
+    "recorder": {
+      "default": {
+        "enabled": false,
+        "saveDir": "~/Documents/Teams Recordings",
+        "screenshots": false,
+        "screenshotIntervalSec": 5,
+        "autoStartOnMeeting": false,
+        "audio": false,
+        "captureMeetingChat": true,
+        "weekStart": 1,
+        "chatSaveButton": false,
+        "chatSaveMenu": true,
+        "recentRecordings": 15,
+        "endGraceSec": 20,
+        "transcribe": {
+          "endpoint": "",
+          "model": "whisper-1"
+        },
+        "summary": {
+          "enabled": false,
+          "provider": "ollama",
+          "endpoint": "",
+          "model": ""
+        },
+        "livePanel": {
+          "enabled": true,
+          "autoShow": true,
+          "shortcut": "Ctrl+Alt+T",
+          "handle": true
+        }
+      },
+      "describe": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
+      "type": "object",
+      "fields": {
+        "enabled": {
+          "type": "boolean",
+          "describe": "Enable the meeting recorder. Adds a Start/Stop meeting recording item to the app and tray menu. Live Captions must be turned on in the Teams meeting."
+        },
+        "saveDir": {
+          "type": "string",
+          "describe": "Folder the recordings are written to; one subfolder per meeting. A leading ~ is expanded to your home directory."
+        },
+        "screenshots": {
+          "type": "boolean",
+          "describe": "Also capture a screenshot of the Teams window every screenshotIntervalSec seconds while recording."
+        },
+        "screenshotIntervalSec": {
+          "type": "number",
+          "describe": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
+        },
+        "autoStartOnMeeting": {
+          "type": "boolean",
+          "describe": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
+        },
+        "captureMeetingChat": {
+          "type": "boolean",
+          "describe": "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped."
+        },
+        "chatSaveButton": {
+          "type": "boolean",
+          "describe": "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default off (use recorder.chatSaveMenu, the right-click item); applies at once."
+        },
+        "chatSaveMenu": {
+          "type": "boolean",
+          "describe": "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on."
+        },
+        "recentRecordings": {
+          "type": "number",
+          "describe": "How many of the newest recordings the recording list shows (1-500). Typing in its filter searches all of them. Default 15."
+        },
+        "weekStart": {
+          "type": "number",
+          "describe": "First day of the week for Archive this chat > This week, 0 = Sunday ... 6 = Saturday. Default 1 (Monday, 00:00 in your local time zone)."
+        },
+        "endGraceSec": {
+          "type": "number",
+          "describe": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
+        },
+        "audio": {
+          "type": "boolean",
+          "describe": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
+        },
+        "summary.enabled": {
+          "type": "boolean",
+          "describe": "After you stop, send the transcript to a local LLM and write summary.md (summary, decisions, action items with owner and due date when stated) beside it. Off by default. A failure never affects the saved transcript. Adds a Summarize button to the viewer."
+        },
+        "summary.provider": {
+          "type": "string",
+          "choices": [
+            "ollama",
+            "openai"
+          ],
+          "describe": "ollama uses the Ollama API (default http://localhost:11434); openai uses any OpenAI-compatible /v1/chat/completions server such as llama-server (default http://localhost:8082)."
+        },
+        "summary.endpoint": {
+          "type": "string",
+          "describe": "Base URL of the summary server. Unset uses the provider's default. Meeting text is sent there, so use a server you run."
+        },
+        "summary.model": {
+          "type": "string",
+          "describe": "Model name (Ollama defaults to llama3; llama-server ignores it)."
+        },
+        "transcribe.endpoint": {
+          "type": "string",
+          "describe": "Speech-to-text fallback: URL of an OpenAI-compatible /v1/audio/transcriptions server you run yourself (whisper.cpp server, faster-whisper-server), e.g. http://localhost:8080. When captions are off or empty, 30-second audio chunks are sent there and the text is added to the transcript marked as speech-to-text. Needs recorder.audio. Empty (off) by default; nothing is bundled."
+        },
+        "transcribe.model": {
+          "type": "string",
+          "describe": "Model name sent to the speech-to-text endpoint (many local servers ignore it)."
+        },
+        "transcribe.language": {
+          "type": "string",
+          "describe": "Language code sent to the speech-to-text endpoint (e.g. en); unset lets the server detect it."
+        },
+        "shortcut": {
+          "type": "string",
+          "describe": "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default."
+        },
+        "livePanel.enabled": {
+          "type": "boolean",
+          "describe": "Show the live transcript in a side panel docked on the right edge of the Teams window while you record, with switches for screenshots, audio and meeting chat. On by default; needs recorder.enabled."
+        },
+        "livePanel.autoShow": {
+          "type": "boolean",
+          "describe": "Open the live transcript panel when a recording starts (by hand or automatically). The panel then stays open after the recording and the viewer window is not opened over it."
+        },
+        "livePanel.shortcut": {
+          "type": "string",
+          "describe": "Global keyboard shortcut that shows or hides the live transcript panel. Default Ctrl+Alt+T; empty turns it off. Skipped when another Teams II feature or application already uses it. Applies after a restart."
+        },
+        "livePanel.handle": {
+          "type": "boolean",
+          "describe": "Show a small tab on the right edge of the Teams window that opens the live transcript panel."
+        }
+      },
+      "applyMode": "restart"
+    }
+  },
+  "settings": {
+    "sections": [
+      {
+        "id": "recorder",
+        "title": "Plugin: Meeting recorder",
+        "toggle": "recorder.enabled",
+        "groups": [
+          {
+            "title": "Recording",
+            "fields": [
+              "recorder.saveDir",
+              "recorder.autoStartOnMeeting",
+              "recorder.captureMeetingChat",
+              "recorder.endGraceSec",
+              "recorder.weekStart",
+              "recorder.chatSaveButton",
+              "recorder.chatSaveMenu",
+              "recorder.recentRecordings"
+            ]
+          },
+          {
+            "title": "Screenshots and audio",
+            "fields": [
+              "recorder.screenshots",
+              "recorder.screenshotIntervalSec",
+              "recorder.audio"
+            ]
+          },
+          {
+            "title": "Live transcript panel",
+            "fields": [
+              "recorder.livePanel.enabled",
+              "recorder.livePanel.autoShow",
+              "recorder.livePanel.shortcut",
+              "recorder.livePanel.handle"
+            ]
+          },
+          {
+            "title": "Speech-to-text fallback",
+            "fields": [
+              "recorder.transcribe.endpoint",
+              "recorder.transcribe.model"
+            ]
+          },
+          {
+            "title": "Summary",
+            "fields": [
+              "recorder.summary.enabled",
+              "recorder.summary.provider",
+              "recorder.summary.endpoint",
+              "recorder.summary.model"
+            ]
+          }
+        ]
+      }
+    ],
+    "limits": {
+      "recorder.screenshotIntervalSec": {
+        "min": 1,
+        "max": 3600,
+        "integer": true
+      },
+      "recorder.weekStart": {
+        "widget": "select",
+        "choices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "choiceLabels": [
+          "Sunday",
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday"
+        ]
+      },
+      "recorder.endGraceSec": {
+        "min": 0,
+        "max": 3600,
+        "integer": true
+      },
+      "recorder.enabled": {
+        "note": "Turning it on applies at once, but captions are only captured once the Teams page has reloaded (Ctrl+R)."
+      },
+      "recorder.saveDir": {
+        "widget": "path"
+      },
+      "recorder.chatSaveButton": {
+        "label": "Save chat button"
+      },
+      "recorder.chatSaveMenu": {
+        "label": "Save chat in right-click menu"
+      },
+      "recorder.recentRecordings": {
+        "label": "Recordings shown in the list",
+        "min": 1,
+        "max": 500,
+        "integer": true
+      },
+      "recorder.livePanel.enabled": {
+        "label": "Live transcript panel"
+      },
+      "recorder.livePanel.autoShow": {
+        "label": "Open the panel when recording starts"
+      },
+      "recorder.livePanel.handle": {
+        "label": "Edge handle"
+      },
+      "recorder.livePanel.shortcut": {
+        "widget": "shortcut",
+        "allowEmpty": true,
+        "label": "Shortcut",
+        "note": "Default Ctrl+Alt+T, restart to apply. Empty turns it off."
+      },
+      "recorder.transcribe.endpoint": {
+        "widget": "url",
+        "allowEmpty": true
+      },
+      "recorder.summary.endpoint": {
+        "widget": "url",
+        "allowEmpty": true
+      }
+    },
+    "livePaths": [
+      "recorder.enabled",
+      "recorder.saveDir",
+      "recorder.screenshots",
+      "recorder.screenshotIntervalSec",
+      "recorder.audio",
+      "recorder.autoStartOnMeeting",
+      "recorder.weekStart",
+      "recorder.chatSaveButton",
+      "recorder.chatSaveMenu",
+      "recorder.transcribe.endpoint",
+      "recorder.transcribe.model",
+      "recorder.summary.provider",
+      "recorder.summary.endpoint",
+      "recorder.summary.model",
+      "recorder.livePanel.enabled",
+      "recorder.livePanel.autoShow",
+      "recorder.livePanel.handle",
+      "recorder.captureMeetingChat"
+    ]
+  }
+};

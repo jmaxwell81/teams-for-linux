@@ -1,0 +1,11 @@
+{
+  "id": "microphone",
+  "name": "Microphone noise suppression",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Picks a system-level noise-filtered microphone (OpenKrisp, NoiseTorch, RNNoise) for Teams, or Chromium's built-in suppression, and shows the choice in the tray tooltip.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "config": "configFragment.js",
+  "alwaysOn": true
+}

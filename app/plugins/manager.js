@@ -110,6 +110,7 @@ class PluginManager {
     return rec.manifest?.configNamespace ?? `plugins.${rec.id}`;
   }
   isEnabled(rec) {
+    if (rec.manifest?.alwaysOn === true) return true;
     return readPath(this.#o.getConfig(), `${this.#ns(rec)}.enabled`) === true;
   }
   granted(id) {
@@ -390,8 +391,9 @@ class PluginManager {
         permissions: m ? describeTokens(m) : [],
         missing: m && !rec.builtin ? missingTokens(m, readPath(config, `plugins.${rec.id}.granted`)) : [],
         hasRenderer: Boolean(m?.renderer),
+        alwaysOn: m?.alwaysOn === true,
         settingsPaths: m ? (m.configNamespace ? [] : Object.keys(this.optionDefs().fields).filter((k) => k.startsWith(`${rec.id}.`)).map((k) => `plugins.${k}`)) : [],
-        sectionId: m?.configNamespace ? m.configNamespace : null,
+        sectionId: m?.alwaysOn ? m.id : m?.configNamespace ? m.configNamespace : null,
         source: rec.builtin ? "built-in" : "user",
       };
     });

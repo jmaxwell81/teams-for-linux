@@ -253,7 +253,7 @@ describe('KeepAlive.reconfigure', () => {
 });
 
 describe('platform presets', () => {
-	const { platformPresets, presetToChanges, detectPreset } = require('../../app/settings/presets');
+	const { platformPresets, presetToChanges, detectPreset } = require('../../app/plugins/platform/presets');
 	const { validateChanges } = require('../../app/settings/store');
 	const V = '156.0.8078.109';
 	const defaultUa = 'Mozilla/5.0 (X11; Linux x86_64) default';

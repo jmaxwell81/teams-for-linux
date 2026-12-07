@@ -8,6 +8,14 @@
   "license": "GPL-3.0-or-later",
   "main": "main.js",
   "ui": "panel/panel.html",
-  "permissions": ["ui.panel", "ui.tray", "teams.paste", "teams.search", "secrets", "core"],
-  "configNamespace": "servicenow"
+  "permissions": [
+    "ui.panel",
+    "ui.tray",
+    "teams.paste",
+    "teams.search",
+    "secrets",
+    "core"
+  ],
+  "configNamespace": "servicenow",
+  "config": "configFragment.js"
 }

@@ -13,7 +13,7 @@ const NAMESPACE_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
 const RESERVED_KEYS = new Set(["enabled", "granted", "shortcut"]);
 const OPTION_TYPES = new Set(["boolean", "number", "string"]);
 const WIDGETS = new Set(["toggle", "number", "select", "text", "url", "shortcut", "color"]);
-const KNOWN_KEYS = new Set(["id", "name", "version", "apiVersion", "description", "author", "license", "main", "ui", "renderer", "permissions", "network", "networkPost", "options", "configNamespace", "$schema"]);
+const KNOWN_KEYS = new Set(["id", "name", "version", "apiVersion", "description", "author", "license", "main", "ui", "renderer", "permissions", "network", "networkPost", "options", "configNamespace", "config", "alwaysOn", "rendererTools", "$schema"]);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -131,6 +131,30 @@ function validateManifest(raw, { dir, builtin = false }) {
     else if (typeof raw.configNamespace !== "string" || !NAMESPACE_RE.test(raw.configNamespace)) errors.push("configNamespace must be a single config key");
     else configNamespace = raw.configNamespace;
   }
+  // Built-in only: a config fragment module (see builtinConfig.js), an always-on switch (no enabled toggle, for
+  // plugins that are just a part of the app's config), and page-side tools that get a plugin-scoped ipc bridge.
+  let config = null;
+  let rendererTools = [];
+  let alwaysOn = false;
+  if (raw.config !== undefined || raw.alwaysOn !== undefined || raw.rendererTools !== undefined) {
+    if (!builtin) errors.push("config, alwaysOn and rendererTools are only allowed for built-in plugins");
+    else {
+      if (raw.config !== undefined) {
+        const problem = checkEntryPath(dir, raw.config, ".js");
+        if (problem) errors.push(`config: ${problem}`);
+        else config = raw.config;
+      }
+      if (raw.alwaysOn !== undefined) alwaysOn = raw.alwaysOn === true;
+      if (raw.rendererTools !== undefined) {
+        if (!Array.isArray(raw.rendererTools) || raw.rendererTools.length > 20) errors.push("rendererTools must be a list of up to 20 .js files");
+        else for (const rel of raw.rendererTools) {
+          const problem = checkEntryPath(dir, rel, ".js");
+          if (problem) errors.push(`rendererTools ${String(rel).slice(0, 60)}: ${problem}`);
+          else rendererTools.push(rel);
+        }
+      }
+    }
+  }
   let options = {};
   if (raw.options !== undefined) {
     if (configNamespace) errors.push("options are defined in options.js when configNamespace is used");
@@ -146,7 +170,7 @@ function validateManifest(raw, { dir, builtin = false }) {
       author: raw.author, license: raw.license,
       main: raw.main ?? null, ui: raw.ui ?? null, renderer: raw.renderer ?? null,
       permissions: perms, network: [...network], networkPost: post.map((p) => ({ host: p.host, reason: p.reason })),
-      options, configNamespace,
+      options, configNamespace, config, alwaysOn, rendererTools,
     },
   };
 }

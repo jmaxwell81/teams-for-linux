@@ -7,6 +7,12 @@
   "author": "Teams II",
   "license": "GPL-3.0-or-later",
   "main": "main.js",
-  "permissions": ["ui.tray", "ui.contextMenu", "cli", "core"],
-  "configNamespace": "recorder"
+  "permissions": [
+    "ui.tray",
+    "ui.contextMenu",
+    "cli",
+    "core"
+  ],
+  "configNamespace": "recorder",
+  "config": "configFragment.js"
 }

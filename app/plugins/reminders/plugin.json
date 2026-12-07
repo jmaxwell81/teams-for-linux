@@ -7,6 +7,10 @@
   "author": "Teams II",
   "license": "GPL-3.0-or-later",
   "main": "main.js",
-  "permissions": ["ui.tray", "core"],
-  "configNamespace": "reminders"
+  "permissions": [
+    "ui.tray",
+    "core"
+  ],
+  "configNamespace": "reminders",
+  "config": "configFragment.js"
 }

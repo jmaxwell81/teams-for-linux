@@ -7,6 +7,11 @@
   "author": "Teams II",
   "license": "GPL-3.0-or-later",
   "main": "main.js",
-  "permissions": ["ui.tray", "cli", "core"],
-  "configNamespace": "keepAlive"
+  "permissions": [
+    "ui.tray",
+    "cli",
+    "core"
+  ],
+  "configNamespace": "keepAlive",
+  "config": "configFragment.js"
 }
