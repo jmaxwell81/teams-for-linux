@@ -1,0 +1,113 @@
+"use strict";
+
+const RecorderManager = require("./index");
+const RecorderViewerWindow = require("./viewerWindow");
+const RecorderLivePanel = require("./livePanel");
+
+/**
+ * Entry of the built-in Meeting recorder plugin: the recorder, its live transcript panel, the recordings
+ * viewer and the chat archive. Everything the app shows or does for it is registered here and removed
+ * again by deactivate() / the framework's disposers, so switching recorder.enabled off leaves nothing
+ * behind (shortcut, IPC handlers, panels, timers) and switching it on needs no restart.
+ *
+ * The renderer half (app/browser/tools/captionRecorder.js, chatArchiver.js, chatSaveButton.js,
+ * audioRecorder.js) is loaded by app/browser/preload.js into the Teams page and talks to this plugin over
+ * the recorder:* IPC channels. Those tools read recorder.* from the config they are given and stay inert
+ * while the plugin is off, because nothing listens on the channels then.
+ */
+const RANGES = new Set(["today", "week", "all"]);
+let manager = null;
+let viewer = null;
+let live = null;
+
+exports.activate = (ctx) => {
+  const core = ctx.core;
+  const config = core.config();
+  const getTeams = () => core.getWindow()?.webContents ?? null;
+
+  manager = new RecorderManager(config, {
+    onStateChange: () => ctx.ui.refreshMenu(),
+    getMainWebContents: getTeams,
+    setTrayStatus: (text, key = "recorder") => ctx.ui.statusLine(text, key),
+    onFinished: (folder) => viewer?.open(folder),
+    // A saved recording opens the viewer window only when the live panel is not already showing it.
+    onRecordingFinished: (folder) => {
+      if (!live?.showsRecording()) viewer?.open(folder);
+    },
+    onLive: (state) => live?.onLive(state),
+    openSettings: (section) => core.openSettings(section),
+    onSummary: (folder) => viewer?.reloadIfShowing(folder),
+  });
+  viewer = new RecorderViewerWindow({
+    getSaveDir: () => manager.getSaveDir(),
+    getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
+    summarize: manager.isSummaryEnabled() ? (folder) => manager.summarize(folder) : null,
+  });
+  live = new RecorderLivePanel({
+    recorder: manager,
+    getConfig: () => config.recorder,
+    getWindow: core.getWindow,
+    getTeams,
+    stateFile: core.stateFile("recorder-live-panel.json"),
+    // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
+    save: core.saveSettings,
+    openViewer: (folder) => viewer?.open(folder),
+    onChange: () => ctx.ui.refreshMenu(),
+    reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),
+  });
+  // Accelerators this plugin holds, so other panels' shortcuts skip them.
+  core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut]);
+
+  manager.registerChatButtonIpc();
+  manager.initialize();
+  live.initialize();
+  viewer.registerIpc();
+
+  // Plugins > Meeting recorder
+  ctx.ui.menuItem({ label: () => (manager.isRecording() ? "Stop meeting recording" : "Start meeting recording"), click: () => manager.toggle() });
+  ctx.ui.menuItem({ label: "Live transcript panel", type: "checkbox", visible: () => live.isEnabled(), checked: () => live.isVisible(), click: () => live.toggle() });
+  ctx.ui.menuItem({ label: "Meeting recordings...", click: () => viewer.open(null) });
+  ctx.ui.menuItem({ label: "Cancel chat archive", visible: () => manager.isArchiving(), click: () => manager.cancelChatArchive() });
+  ctx.ui.menuItem({
+    label: "Archive this chat",
+    visible: () => !manager.isArchiving(),
+    submenu: [
+      { label: "Today", click: () => manager.archiveChat("today") },
+      { label: "This week", click: () => manager.archiveChat("week") },
+      { label: "All", click: () => manager.archiveChat("all") },
+    ],
+  });
+
+  // Right-click "Save chat transcript": the quiet way to archive the open chat (recorder.chatSaveMenu), for people who keep
+  // the in-page Save chat button off. Not offered over a call, where the recorder owns the chat.
+  ctx.ui.contextMenuItem({
+    label: "Save chat transcript",
+    visible: () => manager.isEnabled() && config.recorder?.chatSaveMenu !== false && !manager.isInCall(),
+    submenu: [
+      { label: "Today", click: () => manager.archiveChat("today") },
+      { label: "This week", click: () => manager.archiveChat("week") },
+      { label: "All", click: () => manager.archiveChat("all") },
+    ],
+  });
+
+  // teams-for-linux --archive-chat today|week|all
+  ctx.cli.flag("archive-chat", (range) => {
+    if (!RANGES.has(range)) return;
+    if (!manager.archiveChat(range)) ctx.log.warn("--archive-chat needs recorder.enabled and an open chat");
+  });
+
+  // Live settings: the recorder re-reads its options on every use and re-arms what it set up at start.
+  ctx.config.subscribe(() => {
+    manager.reconfigure();
+    live.reconfigure();
+  });
+
+  return { isInCall: () => manager.isInCall(), isRecording: () => manager.isRecording() };
+};
+
+exports.deactivate = async () => {
+  live?.dispose();
+  viewer?.dispose();
+  await manager?.dispose();
+  manager = viewer = live = null;
+};

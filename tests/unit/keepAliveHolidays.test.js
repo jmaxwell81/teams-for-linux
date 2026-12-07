@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const { usHolidays, inSchedule } = require('../../app/keepAlive/controller');
+const { usHolidays, inSchedule } = require('../../app/plugins/keepalive/controller');
 
 describe('keep-alive holidays', () => {
 	it('knows the 2026 US federal holidays, observed days included', () => {

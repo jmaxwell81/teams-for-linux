@@ -3,8 +3,8 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const { normalizeEndpoint, transcribeChunk, parseTranscription, windowHasCaptions, segmentsToEntries, TranscriptionQueue } =
-	require('../../app/recorder/transcriber');
-const { RecorderSession } = require('../../app/recorder/session');
+	require('../../app/plugins/recorder/transcriber');
+const { RecorderSession } = require('../../app/plugins/recorder/session');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');

@@ -7,7 +7,7 @@
  * The original captured whatever the user scrolled past by hand; this one
  * scrolls the open chat back itself, in steps, over Teams' virtualised message
  * list, until the range start has been passed or the top of the history is
- * reached, and sends each new message to the main process (app/recorder/
+ * reached, and sends each new message to the main process (app/plugins/recorder/
  * chatArchive.js), which writes the files.
  *
  * Identity, not "whatever is visible": the archive is bound to ONE conversation

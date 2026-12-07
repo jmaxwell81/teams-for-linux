@@ -7,13 +7,13 @@
  * While the main process is recording, this tool reads Teams' Live Captions
  * (and the meeting chat) out of the DOM and sends the rows it sees to the main
  * process, which folds the progressive re-emits into one row per utterance
- * (app/recorder/captionMerger.js). The merge state lives in main, not here, so
+ * (app/plugins/recorder/captionMerger.js). The merge state lives in main, not here, so
  * several webContents can feed one transcript (the main window, a pop-out
  * meeting window) and re-attaching after a navigation never duplicates lines.
  *
  * It also reports a call signal (a live RTCPeerConnection, or the in-call DOM
  * marker) so the main process can follow the CALL across windows; see
- * app/recorder/callState.js. Teams' markup changes without notice, so every
+ * app/plugins/recorder/callState.js. Teams' markup changes without notice, so every
  * selector list has fallbacks and every DOM read is wrapped.
  *
  * PII: caption text, author names and the meeting title are never logged.

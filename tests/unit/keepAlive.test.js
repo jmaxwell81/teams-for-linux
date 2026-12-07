@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { KeepAliveController, inSchedule, formatRemaining, describeStatus, describeSavedStatus } = require('../../app/keepAlive/controller');
+const { KeepAliveController, inSchedule, formatRemaining, describeStatus, describeSavedStatus } = require('../../app/plugins/keepalive/controller');
 
 // A fixed local time: Wednesday 2026-12-02 10:00.
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
@@ -125,7 +125,7 @@ describe('status text', () => {
 
 // The main-process part: nudges go into the page as input events, never as cursor or focus changes.
 const electronPath = require.resolve('electron');
-const kaPath = require.resolve('../../app/keepAlive');
+const kaPath = require.resolve('../../app/plugins/keepalive');
 
 describe('KeepAlive nudge', () => {
 	let dir;
@@ -181,7 +181,7 @@ describe('KeepAlive nudge', () => {
 	});
 
 	it('never uses powerSaveBlocker', () => {
-		const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'keepAlive', 'index.js'), 'utf8');
+		const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'plugins', 'keepalive', 'index.js'), 'utf8');
 		assert.doesNotMatch(src, /powerSaveBlocker\s*[.,}]/);
 	});
 });

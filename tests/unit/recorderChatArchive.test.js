@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { parseHtml } = require('./helpers/miniDom');
-const { computeSince, buildChatMarkdown, findPreviousArchive, ChatArchiveSession } = require('../../app/recorder/chatArchive');
-const { parseCliCommands, parseDuration } = require('../../app/cliCommands');
+const { computeSince, buildChatMarkdown, findPreviousArchive, ChatArchiveSession } = require('../../app/plugins/recorder/chatArchive');
+const { flagValue, parseDuration } = require('../../app/cliCommands');
 const archiver = require('../../app/browser/tools/chatArchiver');
 const captionTool = require('../../app/browser/tools/captionRecorder');
 
@@ -228,19 +228,12 @@ describe('buildChatMarkdown', () => {
 });
 
 describe('command line', () => {
-	it('parses --archive-chat in both spellings and ignores bad values', () => {
-		assert.deepStrictEqual(parseCliCommands(['app', '--archive-chat', 'week']), [{ type: 'archive-chat', range: 'week' }]);
-		assert.deepStrictEqual(parseCliCommands(['--archive-chat=today']), [{ type: 'archive-chat', range: 'today' }]);
-		assert.deepStrictEqual(parseCliCommands(['--archive-chat', 'month']), []);
-		assert.deepStrictEqual(parseCliCommands([]), []);
-		assert.deepStrictEqual(parseCliCommands(undefined), []);
-	});
-
-	it('parses --keep-alive actions and timed holds', () => {
-		for (const a of ['on', 'off', 'toggle', 'status']) assert.deepStrictEqual(parseCliCommands(['--keep-alive', a]), [{ type: 'keep-alive', action: a }]);
-		assert.deepStrictEqual(parseCliCommands(['--keep-alive=45m']), [{ type: 'keep-alive', action: 'for', ms: 45 * 60000 }]);
-		assert.deepStrictEqual(parseCliCommands(['--keep-alive']), [{ type: 'keep-alive', action: 'toggle' }]);
-		assert.deepStrictEqual(parseCliCommands(['--keep-alive', 'later']), []);
+	it('reads flag values in both spellings (the plugins validate them)', () => {
+		assert.strictEqual(flagValue(['app', '--archive-chat', 'week'], 'archive-chat'), 'week');
+		assert.strictEqual(flagValue(['--archive-chat=today'], 'archive-chat'), 'today');
+		assert.strictEqual(flagValue(['--keep-alive'], 'keep-alive'), '');
+		assert.strictEqual(flagValue(['--keep-alive=45m'], 'keep-alive'), '45m');
+		assert.strictEqual(flagValue([], 'archive-chat'), null);
 	});
 
 	it('parseDuration accepts s/m/h within one second to 24 hours', () => {

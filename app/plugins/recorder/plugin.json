@@ -1,0 +1,12 @@
+{
+  "id": "recorder",
+  "name": "Meeting recorder",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Saves live captions, the meeting chat, optional screenshots and audio of a Teams call to a folder, with a live transcript panel, a viewer window, summaries and chat archiving.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": ["ui.tray", "ui.contextMenu", "cli", "core"],
+  "configNamespace": "recorder"
+}

@@ -42,6 +42,7 @@ function createContext(rec, deps) {
   const http = createHttp({ manifest, granted, fetchImpl: (...a) => deps.fetchImpl(...a), onDenied: (call) => log.warn(`denied ${call}`) });
   const ns = manifest.configNamespace ?? `plugins.${id}`;
   const listeners = new Set();
+  const statusKeys = new Set();
   rec.listeners = listeners;
 
   const ctx = {
@@ -133,8 +134,12 @@ function createContext(rec, deps) {
       /** A line in the tray tooltip; empty text removes it. */
       statusLine(text, key = id) {
         need("ui.statusLine", "ui.tray");
-        deps.setTrayStatus?.(`${id}:${String(key).slice(0, 40)}`, String(text ?? "").slice(0, 200));
-        return own(() => deps.setTrayStatus?.(`${id}:${String(key).slice(0, 40)}`, ""));
+        const line = `${id}:${String(key).slice(0, 40)}`;
+        if (!statusKeys.has(line)) {
+          statusKeys.add(line);
+          own(() => deps.setTrayStatus?.(line, ""));
+        }
+        deps.setTrayStatus?.(line, String(text ?? "").slice(0, 200));
       },
       settingsSection() {
         // Options in the manifest get their settings section automatically; nothing to register.

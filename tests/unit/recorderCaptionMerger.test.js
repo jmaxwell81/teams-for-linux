@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const CaptionMerger = require('../../app/recorder/captionMerger');
+const CaptionMerger = require('../../app/plugins/recorder/captionMerger');
 
 describe('CaptionMerger progressive captions', () => {
 	it('adds a new utterance and folds growing partials into the same row', () => {

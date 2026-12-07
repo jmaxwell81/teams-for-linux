@@ -2,7 +2,6 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { flagValue } = require("../cliCommands");
 
 // `--<flag> status` is answered by the second launch (which exits at once) from a file the running
 // instance keeps up to date: <dir>/plugin-cli-<flag>.txt, written from the plugins' ctx.cli.flag status().
@@ -23,18 +22,23 @@ function writeStatuses(dir, statuses, previous = new Set()) {
   return now;
 }
 
-/** The text to print for `--<flag> status` in argv, "unknown" when the running instance has no such status, or null when argv holds no status request. */
+/** The text to print for a `--<flag> status` request in argv, or null when argv holds none. */
 function answerStatus(argv, dir) {
-  let names = [];
-  try {
-    names = fs.readdirSync(dir).map((f) => /^plugin-cli-([a-z-]+)\.txt$/.exec(f)?.[1]).filter(Boolean);
-  } catch {
-    // no directory yet
+  const list = Array.isArray(argv) ? argv.map(String) : [];
+  const asked = [];
+  list.forEach((arg, i) => {
+    const m = /^--([a-z][a-z-]{1,30})(?:=(.*))?$/.exec(arg);
+    if (m && (m[2] ?? list[i + 1]) === "status") asked.push(m[1]);
+  });
+  if (asked.length === 0) return null;
+  for (const name of asked) {
+    try {
+      return fs.readFileSync(fileFor(dir, name), "utf8").trimEnd();
+    } catch {
+      // not reported by the running instance
+    }
   }
-  for (const name of names) {
-    if (flagValue(argv, name) === "status") return fs.readFileSync(fileFor(dir, name), "utf8").trimEnd();
-  }
-  return null;
+  return "unknown (the running instance has no such status)";
 }
 
 module.exports = { writeStatuses, answerStatus };

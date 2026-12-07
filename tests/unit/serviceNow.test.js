@@ -164,7 +164,7 @@ describe('read-only guard: nothing but GET is ever sent', () => {
 			const src = fs.readFileSync(path.join(dir, f), 'utf8');
 			assert.doesNotMatch(src, /console\.[a-z]+\([^)]*(password|token|cookie|secret|authorization)/i, f);
 			assert.doesNotMatch(src, /keytar|setPassword/i, f);
-			if (f !== 'secrets.js') assert.doesNotMatch(src, /safeStorage/, f);
+			if (!['secrets.js', 'authFactory.js'].includes(f)) assert.doesNotMatch(src, /safeStorage/, f);
 			if (!['auth.js', 'oauth.js'].includes(f)) assert.doesNotMatch(src, /authorization/i, f);
 		}
 	});

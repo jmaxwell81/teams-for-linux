@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
-const { CallTracker, describeCall } = require('../../app/recorder/callState');
+const { CallTracker, describeCall } = require('../../app/plugins/recorder/callState');
 
 function setup(graceMs = 20000) {
 	let t = 1_000_000;

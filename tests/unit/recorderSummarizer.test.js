@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt } = require('../../app/recorder/summarizer');
+const { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt } = require('../../app/plugins/recorder/summarizer');
 
 const meta = (n = 3) => ({
 	title: 'Weekly Sync', recordedAt: '2026-12-01T10:00:00Z', participants: ['Ann', 'Bob'],

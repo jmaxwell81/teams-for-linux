@@ -7,7 +7,7 @@ const path = require('node:path');
 
 // The viewer is a plain browser page and unit tests have no DOM, so this
 // asserts on the page source: the CSP lock and the click-to-play wiring.
-const dir = path.join(__dirname, '..', '..', 'app', 'recorder', 'viewer');
+const dir = path.join(__dirname, '..', '..', 'app', 'plugins', 'recorder', 'viewer');
 const html = fs.readFileSync(path.join(dir, 'viewer.html'), 'utf8');
 const js = fs.readFileSync(path.join(dir, 'viewer.js'), 'utf8');
 

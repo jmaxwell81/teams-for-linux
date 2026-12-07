@@ -5,8 +5,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { searchRecordings, isInsideSaveDir } = require('../../app/recorder/search');
-const T = require('../../app/recorder/viewer/timeline');
+const { searchRecordings, isInsideSaveDir } = require('../../app/plugins/recorder/search');
+const T = require('../../app/plugins/recorder/viewer/timeline');
 
 describe('searchRecordings', () => {
 	let base;

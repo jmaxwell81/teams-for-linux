@@ -4,7 +4,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const { consolidateTranscript, removeDuplicates, boundaryOverlap, isContiguousSubsequence, isNearDuplicate, tokenize } =
-	require('../../app/recorder/dedup');
+	require('../../app/plugins/recorder/dedup');
 
 const e = (timestamp, author, text) => ({ elapsed: '00:00', timestamp, author, text });
 

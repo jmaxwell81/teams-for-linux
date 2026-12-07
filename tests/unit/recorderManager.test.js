@@ -8,7 +8,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 const electronPath = require.resolve('electron');
-const managerPath = require.resolve('../../app/recorder/index');
+const managerPath = require.resolve('../../app/plugins/recorder/index');
 
 let ipc;
 let base;

@@ -5,10 +5,10 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildMarkdown } = require('../../app/recorder/markdown');
-const { RecorderSession, sanitizeFileName } = require('../../app/recorder/session');
-const { averageHash, hammingDistance } = require('../../app/recorder/imageHash');
-const { msToTimestamp } = require('../../app/recorder/format');
+const { buildMarkdown } = require('../../app/plugins/recorder/markdown');
+const { RecorderSession, sanitizeFileName } = require('../../app/plugins/recorder/session');
+const { averageHash, hammingDistance } = require('../../app/plugins/recorder/imageHash');
+const { msToTimestamp } = require('../../app/plugins/recorder/format');
 
 const add = (index, author, text, extra = {}) => ({ op: 'add', index, entry: { elapsed: '00:01', timestamp: 1000, author, text, ...extra } });
 

@@ -4,7 +4,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { ReminderScheduler, classifyNotification } = require('../../app/reminders/scheduler');
+const { ReminderScheduler, classifyNotification } = require('../../app/plugins/reminders/scheduler');
 
 function make(opts = {}) {
 	let t = 0;
@@ -96,7 +96,7 @@ describe('classifyNotification', () => {
 });
 
 describe('wiring (source-level: the manager needs Electron)', () => {
-	const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'reminders', 'index.js'), 'utf8');
+	const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'plugins', 'reminders', 'index.js'), 'utf8');
 	it('replaces the previous toast before showing the next, defaults to critical urgency, and never logs text', () => {
 		assert.match(src, /this\.#close\(key\); \/\/ replace, never stack/);
 		assert.match(src, /"critical"/);

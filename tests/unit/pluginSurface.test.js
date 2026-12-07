@@ -18,10 +18,10 @@ describe('--plugin command line', () => {
 		assert.deepStrictEqual(p('--plugin', 'install', '/tmp/x.zip'), [{ type: 'plugin', action: 'install', arg: '/tmp/x.zip' }]);
 		assert.deepStrictEqual(p('--plugin', 'remove', 'clock'), [{ type: 'plugin', action: 'remove', arg: 'clock' }]);
 	});
-	it('ignores unknown actions and missing arguments, and keeps other commands', () => {
+	it('ignores unknown actions and missing arguments, and leaves plugin flags to the plugins', () => {
 		assert.deepStrictEqual(parseCliCommands(['x', '--plugin', 'rm-rf', 'a']), []);
 		assert.deepStrictEqual(parseCliCommands(['x', '--plugin', 'enable']), []);
-		assert.deepStrictEqual(parseCliCommands(['x', '--plugin', 'enable', '--keep-alive', 'on']), [{ type: 'keep-alive', action: 'on' }]);
+		assert.deepStrictEqual(parseCliCommands(['x', '--keep-alive', 'on', '--archive-chat', 'week']), []);
 	});
 });
 

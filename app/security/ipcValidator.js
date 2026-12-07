@@ -191,7 +191,7 @@ const allowedChannels = new Set([
   'recorder:audio-chunk',
   'recorder:asr-chunk',
   'recorder:command',
-  // Recording viewer window (app/recorder/viewer). Reads a saved recording and
+  // Recording viewer window (app/plugins/recorder/viewer). Reads a saved recording and
   // searches the others; only that local page may use them (appPageOnlyChannels).
   'recorder:viewer-load',
   'recorder:viewer-search',

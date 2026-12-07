@@ -145,12 +145,12 @@ describe('ctx permission enforcement', () => {
 	});
 
 	it('built-in plugins hold what they declare, user plugins do not', () => {
-		const r = { ...rec(['ui.tray']), builtin: true };
+		const r = { ...rec(['ui.tray', 'core']), builtin: true };
 		const f = fakeDeps();
 		const { ctx } = createContext(r, { ...f.deps, getConfig: () => ({}), granted: () => [] });
 		ctx.ui.menuItem({ label: 'x', click() {} });
 		assert.ok(ctx.core);
-		assert.deepStrictEqual(requiredTokens(r.manifest), ['ui.tray']);
+		assert.deepStrictEqual(requiredTokens(r.manifest), ['core', 'ui.tray']);
 		const user = build(['ui.tray'], ['ui.tray']);
 		assert.strictEqual(user.ctx.core, undefined);
 	});

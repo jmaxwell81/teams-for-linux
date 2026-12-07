@@ -1,0 +1,12 @@
+{
+  "id": "reminders",
+  "name": "Reminders",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Repeats desktop notifications for meeting starts, incoming calls, reminders and mentions until you act on them (focus Teams, join, end, click).",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": ["ui.tray", "core"],
+  "configNamespace": "reminders"
+}

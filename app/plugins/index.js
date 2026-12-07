@@ -49,6 +49,10 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
     }
   };
 
+  // Channel names given at run time: the ipcMain allow-list in app/index.js still decides whether they may be registered.
+  const registerHandler = ipcMain.handle.bind(ipcMain);
+  const addListener = ipcMain.on.bind(ipcMain);
+
   // Accelerators other features hold, so a panel's own shortcut never takes one. Built-in plugins add theirs with core.claimShortcuts.
   const claims = new Map();
   const reservedShortcuts = (exceptOwner = null) => [config.quickChat?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []), ...[...claims].filter(([owner]) => owner !== exceptOwner).flatMap(([, get]) => get())].filter((v) => typeof v === "string" && v !== "");
@@ -77,11 +81,11 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
       /** Main-process IPC under a fixed channel name (the channel must also be allow-listed in security/ipcValidator.js). */
       ipc: {
         on(channel, fn) {
-          ipcMain.on(channel, fn);
+          addListener(channel, fn);
           return track(() => ipcMain.removeListener(channel, fn));
         },
         handle(channel, fn) {
-          ipcMain.handle(channel, fn);
+          registerHandler(channel, fn);
           return track(() => ipcMain.removeHandler(channel));
         },
       },
@@ -95,7 +99,6 @@ function createPluginSystem({ config, configFile, getWindow, getTray = () => nul
     };
   };
 
-  const registerHandler = ipcMain.handle.bind(ipcMain);
   const teams = createTeamsBridge({ getTeams, clipboard: createClipboard({ clipboard, ClipboardItem }) });
 
   const deps = {

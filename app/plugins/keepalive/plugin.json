@@ -1,0 +1,12 @@
+{
+  "id": "keepalive",
+  "name": "Keep-alive",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Keeps Teams from showing Away by sending two small mouse moves into the page now and then, on a schedule you set. Never moves your real cursor.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": ["ui.tray", "cli", "core"],
+  "configNamespace": "keepAlive"
+}

@@ -2,7 +2,7 @@
 
 const { ipcMain, shell } = require("electron");
 const path = require("node:path");
-const { PanelHost } = require("../plugins/panelHost");
+const { PanelHost } = require("../panelHost");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.

@@ -1,4 +1,4 @@
-const { ipcMain } = require("electron");
+const { createIpcScope } = require("./ipcScope");
 const { computeSince, findPreviousArchive, ChatArchiveSession } = require("./chatArchive");
 
 const CHECKPOINT_MS = 2000;
@@ -17,6 +17,7 @@ class ChatArchiveManager {
   #sender = null;
   #timer = null;
   #registered = false;
+  #ipc = createIpcScope();
   #params = null;
   #interactive = false;
   #lastDir = null;
@@ -45,24 +46,24 @@ class ChatArchiveManager {
     const mine = (event) => this.#sender && event.sender === this.#sender;
 
     // The renderer found the open chat: its thread id and title.
-    ipcMain.on("recorder:archive-start", (event, info) => {
+    this.#ipc.on("recorder:archive-start", (event, info) => {
       if (!mine(event) || !this.#session) return;
       this.#bindThread(String(info?.threadId ?? "").slice(0, 200), info?.title);
     });
     // New messages from the scroll-back, already limited to the bound thread.
-    ipcMain.on("recorder:archive-batch", (event, payload) => {
+    this.#ipc.on("recorder:archive-batch", (event, payload) => {
       if (!mine(event) || !this.#session || !Array.isArray(payload?.messages)) return;
       this.#session.add(payload.messages.slice(0, 500));
       this.#schedule();
     });
     // Progress: how many messages so far.
-    ipcMain.on("recorder:archive-progress", (event, p) => {
+    this.#ipc.on("recorder:archive-progress", (event, p) => {
       if (!mine(event) || !this.#session) return;
       this.#hooks.setStatus?.(`Archiving chat: ${Number(p?.captured) || 0} messages, scrolling...`);
       this.#hooks.onState?.({ phase: "running", captured: Number(p?.captured) || 0 });
     });
     // The run ended (finished, cancelled, failed, nothing open). Always saves what was captured.
-    ipcMain.on("recorder:archive-done", (event, result) => {
+    this.#ipc.on("recorder:archive-done", (event, result) => {
       if (!mine(event) || !this.#session) return;
       this.#finish(result);
     });
@@ -97,6 +98,13 @@ class ChatArchiveManager {
     this.#hooks.onChange?.();
     target.send("recorder:archive-command", { action: "start", sinceMs: since });
     return true;
+  }
+
+  /** Remove the IPC listeners; a running archive is asked to stop first. */
+  dispose() {
+    this.cancel();
+    this.#ipc.dispose();
+    this.#registered = false;
   }
 
   cancel() {

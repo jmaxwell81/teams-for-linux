@@ -1,4 +1,5 @@
-const { globalShortcut, ipcMain, Notification, shell } = require("electron");
+const { globalShortcut, Notification, shell } = require("electron");
+const { createIpcScope } = require("./ipcScope");
 const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
@@ -51,6 +52,8 @@ class RecorderManager {
   #callEvents = [];
   #archive = null;
   #chatButtonIpc = false;
+  #ipc = createIpcScope();
+  #shortcut = null;
   #lastFolder = null;
   #applied = { screenshots: false, interval: 5, audio: false }; // what the running recording was started with
   #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
@@ -158,20 +161,20 @@ class RecorderManager {
     this.#chatButtonIpc = true;
     const fromMain = (event) => event.sender === this.#hooks.getMainWebContents?.();
     // The button script is ready (or the page reloaded): send the current switches.
-    ipcMain.on("recorder:chat-button-ready", (event) => {
+    this.#ipc.on("recorder:chat-button-ready", (event) => {
       if (fromMain(event)) this.#pushChatButtonConfig(event.sender);
     });
     // Save the open chat over a range.
-    ipcMain.on("recorder:chat-save", (event, req) => {
+    this.#ipc.on("recorder:chat-save", (event, req) => {
       if (!fromMain(event) || !["today", "week", "all"].includes(req?.range)) return;
       if (!this.isEnabled() || !this.#archive.start(req.range, { interactive: true })) this.#pushChatSaveState({ phase: "failed", message: this.isEnabled() ? "Could not start (a save is already running?)." : "Recorder is off." });
     });
     // Cancel a running save; what was captured is still written.
-    ipcMain.on("recorder:chat-save-cancel", (event) => {
+    this.#ipc.on("recorder:chat-save-cancel", (event) => {
       if (fromMain(event)) this.#archive.cancel();
     });
     // Open the saved transcript, its folder, or the settings window.
-    ipcMain.on("recorder:chat-save-open", (event, req) => {
+    this.#ipc.on("recorder:chat-save-open", (event, req) => {
       if (!fromMain(event)) return;
       const dir = this.#archive.getLastDir();
       if (req?.action === "transcript" && dir) this.#hooks.onFinished?.(dir);
@@ -254,6 +257,26 @@ class RecorderManager {
     this.#applied = { screenshots: shots, interval, audio };
   }
 
+  /** Switch everything off: stop a running recording (it is saved), then drop the IPC listeners, the shortcut and every timer. */
+  async dispose() {
+    if (this.isRecording() && !this.#stopping) await this.stop();
+    if (this.#archive.isRunning()) this.#archive.cancel();
+    this.#archive.dispose();
+    this.#ipc.dispose();
+    if (this.#shortcut) globalShortcut.unregister(this.#shortcut);
+    this.#shortcut = null;
+    clearInterval(this.#callTimer);
+    this.#callTimer = null;
+    clearTimeout(this.#checkpointTimer);
+    this.#checkpointTimer = null;
+    this.#screenshots?.stop();
+    this.#screenshots = null;
+    this.#initialized = false;
+    this.#chatButtonIpc = false;
+    this.#hooks.setTrayStatus?.("", "recorder");
+    this.#hooks.setTrayStatus?.("", "call");
+  }
+
   initialize() {
     if (!this.isEnabled()) {
       console.info("[Recorder] Meeting recorder is disabled");
@@ -273,6 +296,7 @@ class RecorderManager {
     if (shortcut) {
       const registered = globalShortcut.register(shortcut, () => this.toggle());
       if (registered) {
+        this.#shortcut = shortcut;
         console.info("[Recorder] Global keyboard shortcut registered");
       } else {
         console.warn("[Recorder] Global shortcut not available (may be in use by another application)");
@@ -287,14 +311,14 @@ class RecorderManager {
     // A renderer's captionRecorder tool is ready (the main window, a pop-out
     // meeting window, a page that just navigated). If a recording is running it
     // joins in; the merge state is in main, so nothing is duplicated.
-    ipcMain.on("recorder:register", (event) => {
+    this.#ipc.on("recorder:register", (event) => {
       this.#trackSender(event.sender);
       if (this.isRecording()) this.#sendStart(event.sender, true);
     });
 
     // Caption rows seen by one webContents. Merged here, so rows seen by two
     // windows at once collapse into one line.
-    ipcMain.on("recorder:captions", (event, payload) => {
+    this.#ipc.on("recorder:captions", (event, payload) => {
       if (!this.isRecording() || !this.#session || !Array.isArray(payload?.rows)) return;
       this.#activeSender = event.sender;
       const rows = payload.rows.slice(0, 200).filter((r) => typeof r?.author === "string" && typeof r?.text === "string");
@@ -310,20 +334,20 @@ class RecorderManager {
     });
 
     // Messages from the meeting's own chat pane (recorder.captureMeetingChat).
-    ipcMain.on("recorder:chat", (event, payload) => {
+    this.#ipc.on("recorder:chat", (event, payload) => {
       if (!this.isRecording() || !this.#session || this.#config.captureMeetingChat === false) return;
       this.#activeSender = event.sender;
       for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) this.#ingestChat(m, payload.threadId);
     });
 
     // Whether the chat reader is bound to the call's chat pane or waiting for it.
-    ipcMain.on("recorder:target-status", (_event, status) => {
+    this.#ipc.on("recorder:target-status", (_event, status) => {
       this.#targetStatus = status?.status === "waiting" ? "Meeting chat: waiting for the call's chat pane" : "";
       this.#refreshCallStatus();
     });
 
     // One window's view of the call (a live connection, the in-call marker).
-    ipcMain.on("recorder:call-signal", (event, signal) => {
+    this.#ipc.on("recorder:call-signal", (event, signal) => {
       const sender = event.sender;
       this.#trackSender(sender);
       this.#tracker.report(sender.id, {
@@ -336,7 +360,7 @@ class RecorderManager {
     });
 
     // Meeting title and the stage rectangle used to crop screenshots.
-    ipcMain.on("recorder:meta", (event, meta) => {
+    this.#ipc.on("recorder:meta", (event, meta) => {
       if (!this.isRecording() || !this.#session) return;
       if (typeof meta?.meetingName === "string") {
         this.#session.setTitle(meta.meetingName.slice(0, 200));
@@ -346,7 +370,7 @@ class RecorderManager {
     });
 
     // A 5-second slice of the mixed meeting audio (recorder.audio), appended to audio.webm.
-    ipcMain.on("recorder:audio-chunk", (event, payload) => {
+    this.#ipc.on("recorder:audio-chunk", (event, payload) => {
       if (!this.isRecording() || !this.#session || this.#config.audio !== true) return;
       const data = payload?.data;
       if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;
@@ -359,7 +383,7 @@ class RecorderManager {
     });
 
     // A self-contained ~30s audio file for the speech-to-text endpoint (recorder.transcribe.endpoint).
-    ipcMain.on("recorder:asr-chunk", (event, payload) => {
+    this.#ipc.on("recorder:asr-chunk", (event, payload) => {
       if (!this.isRecording() || !this.#session || !this.#asrQueue) return;
       const data = payload?.data;
       if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;

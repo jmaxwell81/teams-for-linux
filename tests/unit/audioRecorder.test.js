@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { RecorderSession } = require('../../app/recorder/session');
+const { RecorderSession } = require('../../app/plugins/recorder/session');
 
 // A fresh module instance per test: the tool is a singleton with patched globals.
 function load() {

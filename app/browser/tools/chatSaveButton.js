@@ -7,7 +7,7 @@
  * floating button at the top right of the message pane) with a menu: Today /
  * This week / All, and Cancel while it runs. It only asks the main process to
  * run the existing chat archive ("Archive this chat", see chatArchiver.js and
- * app/recorder/chatArchive.js), so the output is the same transcript folder
+ * app/plugins/recorder/chatArchive.js), so the output is the same transcript folder
  * as a meeting recording. Progress and the done state come back from main.
  *
  * Shown only in a chat or channel thread: never over a call surface (the call

@@ -63,7 +63,7 @@ describe('settings schema', () => {
 
 	it('marks the live paths and leaves the rest as restart', () => {
 		assert.strictEqual(index.get('keepAlive.enabled').apply, 'live');
-		assert.strictEqual(index.get('servicenow.enabled').apply, 'restart');
+		assert.strictEqual(index.get('servicenow.pollSec').apply, 'restart');
 		assert.strictEqual(index.get('media.microphone.noiseSuppression').apply, 'restart');
 		for (const p of LIVE_PATHS) assert.ok(index.has(p), `${p} is live but not editable`);
 	});
@@ -199,13 +199,13 @@ describe('settings live apply', () => {
 		assert.deepStrictEqual(classify(['keepAlive.enabled', 'servicenow.pollSec']), { live: ['keepAlive.enabled'], restart: ['servicenow.pollSec'] });
 	});
 
-	it('writes live leaves into the running config and re-arms only the touched modules', () => {
+	it('writes live leaves into the running config and tells the plugins which paths changed', () => {
 		const config = { recorder: { audio: false }, keepAlive: { enabled: false, nudgeIntervalSec: 60 }, servicenow: { pollSec: 300 } };
 		const calls = [];
-		const modules = { recorder: { reconfigure: () => calls.push('recorder') }, keepAlive: { reconfigure: () => calls.push('keepAlive') }, reminders: { reconfigure: () => calls.push('reminders') } };
+		const modules = { plugins: { onConfigChanged: (paths) => calls.push(...paths) } };
 		const clean = { 'keepAlive.enabled': true, 'keepAlive.nudgeIntervalSec': null, 'servicenow.pollSec': 60 };
 		const res = applyLive({ config, clean, written: Object.keys(clean), modules });
-		assert.deepStrictEqual(calls, ['keepAlive']);
+		assert.deepStrictEqual(calls, ['keepAlive.enabled', 'keepAlive.nudgeIntervalSec']);
 		assert.strictEqual(config.keepAlive.enabled, true);
 		assert.strictEqual(config.keepAlive.nudgeIntervalSec, 60, 'null resets to the default');
 		assert.strictEqual(config.servicenow.pollSec, 300, 'restart-only values stay as running');
@@ -230,7 +230,7 @@ describe('settings IPC allow-list', () => {
 });
 
 describe('KeepAlive.reconfigure', () => {
-	const KeepAlive = require('../../app/keepAlive');
+	const KeepAlive = require('../../app/plugins/keepalive');
 
 	it('starts and stops the timer when keepAlive.enabled changes at runtime', () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams2-ka-'));

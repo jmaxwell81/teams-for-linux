@@ -25,6 +25,7 @@ class Reminders {
   #shown = new Map(); // key -> Notification
   #events;
   #initialized = false;
+  #undo = [];
 
   /**
    * @param {object} o
@@ -60,29 +61,47 @@ class Reminders {
     if (this.#initialized || this.#events.size === 0) return;
     this.#initialized = true;
     // The renderer saw a "meeting started" banner.
-    ipcMain.on("meeting-started", () => this.#raise("meetingStarted", "meetingStarted"));
-    app.on("teams-incoming-call-started", (details) => {
+    this.#sub(ipcMain, "meeting-started", () => this.#raise("meetingStarted", "meetingStarted"));
+    this.#sub(app, "teams-incoming-call-started", (details) => {
       const caller = typeof details?.caller === "string" ? details.caller : "";
       this.#raise("incomingCall", "incomingCall", caller ? `${caller} is calling` : "Someone is calling");
     });
-    app.on("teams-incoming-call-ended", () => {
+    this.#sub(app, "teams-incoming-call-ended", () => {
       this.#scheduler.cancelEvent("incomingCall");
       this.#closeAll("incomingCall");
     });
     // Notifications Teams raised: reminders and mentions are recognised by their wording.
-    app.on("teams-notification", (n) => {
+    this.#sub(app, "teams-notification", (n) => {
       const event = classifyNotification(n, this.#config.patterns);
       if (event) this.#raise(`${event}:${String(n.title).slice(0, 80)}`, event, n.body, n.title);
     });
-    app.on("teams-call-connected", () => this.#stop("join"));
-    app.on("teams-call-disconnected", () => {
+    this.#sub(app, "teams-call-connected", () => this.#stop("join"));
+    this.#sub(app, "teams-call-disconnected", () => {
       this.#stop("end");
       this.#scheduler.resetSilence();
     });
-    this.#getWindow()?.on("focus", () => this.#stop("focus"));
+    const win = this.#getWindow();
+    if (win) this.#sub(win, "focus", () => this.#stop("focus"));
     this.#timer = setInterval(() => this.#tick(), TICK_MS);
     this.#timer.unref?.();
     console.info("[Reminders] Ready");
+  }
+
+  #sub(emitter, event, fn) {
+    emitter.on(event, fn);
+    this.#undo.push(() => emitter.removeListener(event, fn));
+  }
+
+  /** Remove every listener and the timer, and close what is showing (the plugin is being switched off). */
+  dispose() {
+    while (this.#undo.length) this.#undo.pop()();
+    clearInterval(this.#timer);
+    this.#timer = null;
+    for (const event of EVENTS) {
+      this.#scheduler.cancelEvent(event);
+      this.#closeAll(event);
+    }
+    this.#initialized = false;
   }
 
   /** The settings window changed reminders.enabled/urgency/sound: arm on first enable, drop live reminders on disable. */

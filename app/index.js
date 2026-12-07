@@ -7,9 +7,6 @@ const {
   nativeImage,
   session,
   webContents,
-  BrowserWindow,
-  net,
-  safeStorage,
 } = require("electron");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -32,18 +29,11 @@ const NotificationService = require("./notifications/service");
 const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
-const RecorderManager = require("./recorder");
 const { registerMicFilterStatus } = require("./micFilter");
 const { parseCliCommands } = require("./cliCommands");
-const KeepAlive = require("./keepAlive");
-const Reminders = require("./reminders");
 const { createPluginSystem } = require("./plugins");
+const { answerStatus } = require("./plugins/cliStatus");
 const TeamsIISettings = require("./settings");
-const { SecretStore } = require("./plugins/servicenow/secrets");
-const { AuthService } = require("./plugins/servicenow/authService");
-const { describeSavedStatus } = require("./keepAlive/controller");
-const RecorderViewerWindow = require("./recorder/viewerWindow");
-const RecorderLivePanel = require("./recorder/livePanel");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
@@ -165,11 +155,6 @@ let graphApiClient = null;
 let teamsStateService = null;
 let teamsControlService = null;
 let quickChatManager = null;
-let recorderManager = null;
-let recorderViewer = null;
-let recorderLive = null;
-let keepAlive = null;
-let reminders = null;
 let pluginSystem = null;
 let teamsIISettings = null;
 
@@ -419,15 +404,9 @@ if (gotTheLock) {
   });
 } else {
   console.info("App already running");
-  // `--keep-alive status` is answered here: this process is about to exit, and the
-  // running instance mirrors its state into a file for exactly this.
-  if (parseCliCommands(process.argv).some((c) => c.type === "keep-alive" && c.action === "status")) {
-    try {
-      process.stdout.write(`${describeSavedStatus(JSON.parse(require("node:fs").readFileSync(keepAliveStatusFile(), "utf8")))}\n`);
-    } catch {
-      process.stdout.write("unknown (keep-alive is not enabled in the running instance)\n");
-    }
-  }
+  // `--<flag> status` (for example `--keep-alive status`) is answered here from the file the running instance mirrors.
+  const answer = answerStatus(process.argv, app.getPath("userData"));
+  if (answer !== null) process.stdout.write(`${answer}\n`);
   // `--plugin list` is answered here from the file the running instance mirrors its plugin list into.
   if (parseCliCommands(process.argv).some((c) => c.type === "plugin" && c.action === "list")) {
     try {
@@ -726,155 +705,50 @@ function initializeQuickChat() {
   }
 }
 
-// Accelerators Teams II features hold. A panel's own shortcut skips these, so two features never fight for a key;
-// the live transcript panel passes false (its own key is not reserved against itself).
-function reservedShortcuts(withLivePanel) {
-  return [config.quickChat?.shortcut, config.recorder?.shortcut, withLivePanel ? config.recorder?.livePanel?.shortcut : null, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? [])].filter((v) => typeof v === "string");
-}
-
-function initializeRecorder() {
-  recorderManager = new RecorderManager(config, {
-    onStateChange: () => mainAppWindow.refreshMenu(),
-    getMainWebContents: () => mainAppWindow.getWindow()?.webContents ?? null,
-    setTrayStatus: (text, key = "recorder") => mainAppWindow.getTray()?.setStatusLine(key, text),
-    onFinished: (folder) => recorderViewer?.open(folder),
-    // A saved recording opens the viewer window only when the live panel is not already showing it.
-    onRecordingFinished: (folder) => {
-      if (!recorderLive?.showsRecording()) recorderViewer?.open(folder);
-    },
-    onLive: (live) => recorderLive?.onLive(live),
-    openSettings: (section) => teamsIISettings?.show(section),
-    onSummary: (folder) => recorderViewer?.reloadIfShowing(folder),
-  });
-  recorderViewer = new RecorderViewerWindow({
-    getSaveDir: () => recorderManager.getSaveDir(),
-    getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
-    summarize: recorderManager.isSummaryEnabled() ? (folder) => recorderManager.summarize(folder) : null,
-  });
-  recorderLive = new RecorderLivePanel({
-    recorder: recorderManager,
-    getConfig: () => config.recorder,
-    getWindow: () => mainAppWindow.getWindow(),
-    getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
-    stateFile: path.join(app.getPath("userData"), "recorder-live-panel.json"),
-    // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
-    save: (changes) => teamsIISettings?.save(changes) ?? { ok: false },
-    openViewer: (folder) => recorderViewer?.open(folder),
-    onChange: () => mainAppWindow.refreshMenu(),
-    reservedShortcuts: () => reservedShortcuts(false),
-  });
-  recorderManager.registerChatButtonIpc();
-  recorderManager.initialize();
-  recorderLive.initialize();
-  if (recorderManager.isEnabled()) recorderViewer.registerIpc();
-  mainAppWindow.setRecorderManager(recorderManager, recorderViewer, recorderLive);
-  mainAppWindow.setCliCommandHandler(handleCliCommands);
-}
-
-let serviceNowAuth = null;
-// Encrypted ServiceNow credentials (basic password, OAuth secret and tokens), shared by the panel and the settings window.
-function getServiceNowAuth() {
-  serviceNowAuth ??= new AuthService({
-    secrets: new SecretStore({ dir: app.getPath("userData"), safeStorage }),
-    netFetch: (url, init) => net.fetch(url, init),
-    BrowserWindow,
-    partition: "persist:servicenow",
-  });
-  return serviceNowAuth;
-}
-
-// The plugin system. The built-in ServiceNow panel is a plugin (app/plugins/servicenow): the pieces it needs
-// beyond the public ctx API are handed to it here, and only to built-in plugins.
+// The plugin system. Every Teams II feature (meeting recorder, ServiceNow panel, keep-alive, reminders, clock) is a
+// built-in plugin under app/plugins/. This hands the framework the generic services it offers plugins; nothing here
+// names a feature.
 async function initializePlugins() {
   pluginSystem = createPluginSystem({
     config,
     configFile: appConfig.configFilePath,
     getWindow: () => mainAppWindow.getWindow(),
+    getTray: () => mainAppWindow.getTray(),
     onChange: () => mainAppWindow.refreshMenu(),
-    core: (id, { teams }) => (id === "servicenow" ? {
-      config: () => config.servicenow,
-      configFile: appConfig.configFilePath,
-      getWindow: () => mainAppWindow.getWindow(),
-      getTeams: () => mainAppWindow.getWindow()?.webContents ?? null,
-      teamsBridge: teams,
-      stateFile: path.join(app.getPath("userData"), "servicenow-panel.json"),
-      onChange: () => mainAppWindow.refreshMenu(),
-      openSettings: (section) => teamsIISettings?.show(section),
-      authService: getServiceNowAuth(),
-      // Accelerators other Teams II features hold; the panel shortcut must not take them.
-      reservedShortcuts: () => reservedShortcuts(true),
-      setServiceNow: (panel) => mainAppWindow.setServiceNow(panel),
-    } : null),
+    openSettings: (section) => teamsIISettings?.show(section),
+    saveSettings: (changes) => teamsIISettings?.save(changes) ?? { ok: false },
   });
   mainAppWindow.setPlugins(pluginSystem.manager);
+  mainAppWindow.setCliCommandHandler(handleCliCommands);
   app.on("before-quit", () => {
     pluginSystem.shutdown();
   });
   await pluginSystem.start();
 }
 
-function initializeReminders() {
-  reminders = new Reminders({
-    config: config.reminders,
-    getWindow: () => mainAppWindow.getWindow(),
-    onChange: () => mainAppWindow.refreshMenu(),
-  });
-  reminders.initialize();
-  mainAppWindow.setReminders(reminders);
-}
-
-// The Teams II settings window and the tray quick toggles. Created after the
-// modules it re-arms live (recorder, keep-alive, reminders).
+// The Teams II settings window. Created after the plugin system, whose plugins it tells about live changes.
 function initializeSettings() {
   const settings = teamsIISettings = new TeamsIISettings({
     config,
     configFile: appConfig.configFilePath,
     isWatching: () => appConfig.isWatchingConfigFile,
-    getModules: () => ({ recorder: recorderManager, recorderLive, keepAlive, reminders, serviceNow: pluginSystem?.manager.api("servicenow"), plugins: pluginSystem?.manager }),
     plugins: pluginSystem,
     restart: restartApp,
-    authService: getServiceNowAuth(),
-    onChange: () => {
-      if (recorderManager?.isEnabled()) recorderViewer?.registerIpc();
-      mainAppWindow.refreshMenu();
-    },
+    onChange: () => mainAppWindow.refreshMenu(),
   });
   mainAppWindow.setSettings(settings);
   mainAppWindow.refreshMenu();
 }
 
-function keepAliveStatusFile() {
-  return path.join(app.getPath("userData"), "keep-alive-status.json");
-}
-
-function initializeKeepAlive() {
-  keepAlive = new KeepAlive({
-    config: config.keepAlive,
-    getTarget: () => mainAppWindow.getWindow()?.webContents ?? null,
-    isCallActive: () => recorderManager?.isInCall() === true,
-    statusFile: keepAliveStatusFile(),
-    onChange: () => mainAppWindow.refreshMenu(),
-  });
-  keepAlive.initialize();
-  mainAppWindow.setKeepAlive(keepAlive);
-}
-
-// Commands for this running instance, from its own argv or a second launch's.
+// Commands for this running instance, from its own argv or a second launch's: `--plugin ...`, then the flags
+// active plugins registered (ctx.cli.flag).
 function handleCliCommands(argv) {
   for (const command of parseCliCommands(argv)) {
-    if (command.type === "keep-alive") {
-      const result = keepAlive?.handle(command) ?? "disabled";
-      console.info(`[CLI] keep-alive: ${result}`);
-      continue;
-    }
     if (command.type === "plugin") {
       pluginSystem?.cli(command).catch((error) => console.error("[CLI] plugin command failed:", error.message));
-      continue;
-    }
-    if (command.type === "archive-chat") {
-      if (!recorderManager?.archiveChat(command.range)) console.warn("[CLI] --archive-chat needs recorder.enabled and an open chat");
     }
   }
+  pluginSystem?.handleCli(argv);
 }
 
 function initializeCacheManagement() {
@@ -1053,9 +927,6 @@ async function handleAppReady() {
       profilesManager.on("switch", () => setImmediate(() => teamsControlService.refreshState()));
     }
     initializeQuickChat();
-    initializeRecorder();
-    initializeKeepAlive();
-    initializeReminders();
     await initializePlugins();
     initializeSettings();
     registerMicFilterStatus(() => mainAppWindow.getTray());

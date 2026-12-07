@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { windowRows, throttle, MAX_ROWS, MAX_TEXT } = require('../../app/recorder/liveSnapshot');
+const { windowRows, throttle, MAX_ROWS, MAX_TEXT } = require('../../app/plugins/recorder/liveSnapshot');
 
 describe('live transcript rows', () => {
 	it('keeps the last MAX_ROWS rows and cuts long text', () => {
@@ -67,7 +67,7 @@ describe('throttle', () => {
 
 describe('RecorderManager live state', () => {
 	const electronPath = require.resolve('electron');
-	const managerPath = require.resolve('../../app/recorder/index');
+	const managerPath = require.resolve('../../app/plugins/recorder/index');
 	let base;
 	let main;
 	let ipc;
@@ -125,11 +125,11 @@ describe('RecorderManager live state', () => {
 
 describe('RecorderLivePanel wiring', () => {
 	it('lists every IPC channel it handles and allow-lists them', () => {
-		const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'recorder', 'livePanel.js'), 'utf8');
+		const source = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'plugins', 'recorder', 'livePanel.js'), 'utf8');
 		const handled = [...source.matchAll(/ipcMain\.handle\("(recorder-live:[a-z-]+)"/g)].map((m) => m[1]).sort();
 		const electronPath = require.resolve('electron');
 		require.cache[electronPath] = { id: electronPath, filename: electronPath, loaded: true, exports: { ipcMain: {}, shell: {}, WebContentsView: class {}, globalShortcut: {}, nativeTheme: { on() {} } } };
-		const { CHANNELS, OPTIONS } = require('../../app/recorder/livePanel');
+		const { CHANNELS, OPTIONS } = require('../../app/plugins/recorder/livePanel');
 		delete require.cache[electronPath];
 		assert.deepStrictEqual([...CHANNELS].sort(), handled);
 		const { allowedChannels } = require('../../app/security/ipcValidator');
@@ -139,7 +139,7 @@ describe('RecorderLivePanel wiring', () => {
 });
 
 describe('catch me up', () => {
-	const { catchUp } = require('../../app/recorder/summarizer');
+	const { catchUp } = require('../../app/plugins/recorder/summarizer');
 	it('sends only the given rows to the configured model and returns its bullets', async () => {
 		let sent;
 		const fetchFn = async (url, init) => {
@@ -157,7 +157,7 @@ describe('catch me up', () => {
 });
 
 describe('recording list', () => {
-	const { listRecordings } = require('../../app/recorder/search');
+	const { listRecordings } = require('../../app/plugins/recorder/search');
 	const mk = (root, name, meta) => {
 		fs.mkdirSync(path.join(root, name));
 		fs.writeFileSync(path.join(root, name, 'meta.json'), JSON.stringify(meta));
