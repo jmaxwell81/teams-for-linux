@@ -804,38 +804,8 @@ class Menus {
     }
   }
 
-  setRecorderManager(recorderManager, recorderViewer, recorderLive) {
-    this.recorderManager = recorderManager;
-    this.recorderViewer = recorderViewer;
-    this.recorderLive = recorderLive;
-  }
-
-  isRecorderLiveReady() {
-    return this.recorderLive?.isEnabled() === true;
-  }
-
-  isRecorderLiveVisible() {
-    return this.recorderLive?.isVisible() === true;
-  }
-
-  showRecorderLive() {
-    this.recorderLive?.show();
-  }
-
-  toggleRecorderLive() {
-    this.recorderLive?.toggle();
-  }
-
   setSettings(settings) {
     this.settings = settings;
-  }
-
-  getSetting(dotted) {
-    return this.settings?.getValue(dotted);
-  }
-
-  toggleSetting(dotted) {
-    this.settings?.toggle(dotted);
   }
 
   showTeamsIISettings(section = null) {
@@ -846,92 +816,14 @@ class Menus {
     this.pluginManager = manager;
   }
 
-  /** Tray and app menu entries that active plugins added with ctx.ui.menuItem. */
-  pluginMenuItems() {
-    return (this.pluginManager?.menuItems() ?? []).map(({ label, click }) => ({ label, click }));
-  }
-
-  /** Entries other plugins added with ctx.ui.menuItem, one group per plugin. */
+  /** Plugins > <name> submenus, as Electron templates evaluated now (see PluginManager.menuGroups). */
   pluginMenuGroups() {
-    return (this.pluginManager?.menuGroups() ?? []).map(({ id, name, items }) => ({ id, name, items: items.map(({ label, click }) => ({ label, click })) }));
+    return this.pluginManager?.menuGroups() ?? [];
   }
 
-  isServiceNowVisible() {
-    return this.serviceNow?.isVisible() === true;
-  }
-
-  setServiceNow(panel) {
-    this.serviceNow = panel;
-  }
-
-  isServiceNowReady() {
-    return this.serviceNow?.isEnabled() === true;
-  }
-
-  isServiceNowPinned() {
-    return this.serviceNow?.isPinned() === true;
-  }
-
-  showServiceNow() {
-    this.serviceNow?.show();
-  }
-
-  toggleServiceNow() {
-    this.serviceNow?.toggle();
-  }
-
-  pinServiceNow() {
-    this.serviceNow?.setPinned(!this.serviceNow.isPinned());
-  }
-
-  setReminders(reminders) {
-    this.reminders = reminders;
-  }
-
-  hasActiveReminders() {
-    return this.reminders?.hasActive() === true;
-  }
-
-  silenceReminders() {
-    this.reminders?.silence();
-  }
-
-  setKeepAlive(keepAlive) {
-    this.keepAlive = keepAlive;
-  }
-
-  isKeepAliveEnabled() {
-    return this.keepAlive?.isEnabled() === true;
-  }
-
-  isKeepAliveOn() {
-    return this.keepAlive?.isOn() === true;
-  }
-
-  keepAliveCommand(command) {
-    this.keepAlive?.handle(command);
-  }
-
-  archiveChat(range) {
-    this.recorderManager?.archiveChat(range);
-  }
-
-  cancelChatArchive() {
-    this.recorderManager?.cancelChatArchive();
-  }
-
-  showRecordings() {
-    this.recorderViewer?.open(null);
-  }
-
-  getRecorderMenuLabel() {
-    return this.recorderManager?.isRecording()
-      ? "Stop meeting recording"
-      : "Start meeting recording";
-  }
-
-  toggleRecorder() {
-    this.recorderManager?.toggle();
+  /** Right-click entries active plugins added with ctx.ui.contextMenuItem. */
+  pluginContextMenuItems() {
+    return this.pluginManager?.contextMenuItems() ?? [];
   }
 
   checkForUpdates() {
@@ -989,7 +881,7 @@ function assignContextMenuHandler(menus) {
 
     assignReplaceWordHandler(params, menu, menus);
     assignAddToDictionaryHandler(params, menu, menus);
-    assignSaveChatHandler(menu, menus);
+    assignPluginItems(menu, menus);
 
     if (menu.items.length > 0) {
       menu.popup();
@@ -997,22 +889,12 @@ function assignContextMenuHandler(menus) {
   };
 }
 
-// Right-click "Save chat transcript": the quiet way to archive the open chat (recorder.chatSaveMenu), for
-// people who keep the in-page Save chat button off. Not offered over a call, where the recorder owns the chat.
-function assignSaveChatHandler(menu, menus) {
-  const recorder = menus.recorderManager;
-  if (!recorder?.isEnabled() || menus.configGroup.startupConfig.recorder?.chatSaveMenu === false || recorder.isInCall()) return;
+// Right-click entries plugins added (ctx.ui.contextMenuItem), after the app's own entries.
+function assignPluginItems(menu, menus) {
+  const items = menus.pluginContextMenuItems();
+  if (items.length === 0) return;
   if (menu.items.length > 0) menu.append(new MenuItem({ type: "separator" }));
-  menu.append(
-    new MenuItem({
-      label: "Save chat transcript",
-      submenu: [
-        { label: "Today", click: () => menus.archiveChat("today") },
-        { label: "This week", click: () => menus.archiveChat("week") },
-        { label: "All", click: () => menus.archiveChat("all") },
-      ],
-    })
-  );
+  for (const item of items) menu.append(new MenuItem(item));
 }
 
 function assignReplaceWordHandler(params, menu, menus) {

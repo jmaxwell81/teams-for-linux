@@ -44,6 +44,7 @@ const LIVE_PATHS = new Set([
   "reminders.enabled",
   "reminders.urgency",
   "reminders.sound",
+  "servicenow.enabled",
   "servicenow.panel.handle",
   "servicenow.panel.openOnHover",
 ]);

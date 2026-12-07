@@ -7,6 +7,7 @@ const { createHttp } = require("./http");
 const { createSecrets } = require("./secrets");
 const { readPath } = require("../settings/schema");
 const { requiredTokens } = require("./permissions");
+const { validateMenuItem } = require("./menu");
 
 const HANDLER_RE = /^[a-z][a-z0-9-]{0,40}$/;
 
@@ -105,16 +106,35 @@ function createContext(rec, deps) {
         });
         return panel;
       },
+      /** Add an entry (or a nested submenu) under Plugins > <this plugin>. Returns a function that removes it. See menu.js for the accepted keys. */
       menuItem(item) {
         need("ui.menuItem", "ui.tray");
-        if (typeof item?.label !== "string" || typeof item.click !== "function") throw new Error("menuItem needs a label and a click function");
-        const entry = { label: item.label.slice(0, 80), click: item.click, plugin: id };
+        const entry = { ...validateMenuItem(item), plugin: id };
         rec.menu.push(entry);
         deps.onMenuChange();
         return own(() => {
           rec.menu = rec.menu.filter((m) => m !== entry);
           deps.onMenuChange();
         });
+      },
+      /** Add an entry to the right-click menu of the Teams page (same item shape; use `visible` to show it only when it applies). */
+      contextMenuItem(item) {
+        need("ui.contextMenuItem", "ui.contextMenu");
+        const entry = { ...validateMenuItem(item), plugin: id };
+        rec.contextMenu.push(entry);
+        return own(() => {
+          rec.contextMenu = rec.contextMenu.filter((m) => m !== entry);
+        });
+      },
+      /** Rebuild the app and tray menus now (labels, checked and enabled functions are read again). */
+      refreshMenu() {
+        deps.onMenuChange();
+      },
+      /** A line in the tray tooltip; empty text removes it. */
+      statusLine(text, key = id) {
+        need("ui.statusLine", "ui.tray");
+        deps.setTrayStatus?.(`${id}:${String(key).slice(0, 40)}`, String(text ?? "").slice(0, 200));
+        return own(() => deps.setTrayStatus?.(`${id}:${String(key).slice(0, 40)}`, ""));
       },
       settingsSection() {
         // Options in the manifest get their settings section automatically; nothing to register.
@@ -134,8 +154,22 @@ function createContext(rec, deps) {
       focus: () => (need("teams.focus", "teams.focus"), deps.teams.focus()),
     },
   };
-  // Built-in plugins also get the privileged app pieces they were wired with (never user plugins).
-  if (rec.builtin) ctx.core = deps.core?.(id) ?? null;
+  // Built-in plugins that declare "core" also get the privileged app pieces they were wired with. The manifest check
+  // keeps "core" and "cli" out of user plugins, and the builtin test here backs that up.
+  if (rec.builtin && manifest.permissions.includes("core")) ctx.core = deps.core?.(id, { own }) ?? null;
+  if (rec.builtin && manifest.permissions.includes("cli")) {
+    ctx.cli = {
+      /** Handle `--<name> <value>` (or `--<name>=<value>`) on the command line of this or a second launch. `status()` text is mirrored for `--<name> status` answered by a second launch. */
+      flag(name, handler, { status } = {}) {
+        if (typeof name !== "string" || !/^[a-z][a-z-]{1,30}$/.test(name) || typeof handler !== "function") throw new Error("bad cli flag");
+        const flag = { name, handler, status: typeof status === "function" ? status : null, plugin: id };
+        rec.cliFlags.push(flag);
+        return own(() => {
+          rec.cliFlags = rec.cliFlags.filter((f) => f !== flag);
+        });
+      },
+    };
+  }
 
   return {
     ctx,

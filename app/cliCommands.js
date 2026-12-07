@@ -6,12 +6,8 @@
  * (`second-instance`), which is the channel the app already uses for deep
  * links; this parses that argv.
  *
- *   --archive-chat today|week|all
- *   --keep-alive on|off|toggle|status|<duration>     (45m, 2h, 90s)
  *   --plugin list | enable <id> | disable <id> | install <path-or-url> | remove <id>
  */
-
-const ARCHIVE_RANGES = new Set(["today", "week", "all"]);
 
 /** "90s" | "45m" | "2h" -> milliseconds, or null. At least 1 second, at most 24 hours. */
 function parseDuration(text) {
@@ -32,29 +28,14 @@ function flagValue(argv, name) {
 }
 
 /**
+ * The commands the app itself owns: only `--plugin`. Other flags (`--archive-chat`, `--keep-alive`) belong to
+ * built-in plugins, which register them with ctx.cli.flag and read the value with flagValue.
  * @param {string[]} argv
- * @returns {Array<{type: "archive-chat", range: string} | {type: "keep-alive", action: "on"|"off"|"toggle"|"status"|"for", ms?: number}>}
+ * @returns {Array<{type: "plugin", action: string, arg?: string}>}
  */
 function parseCliCommands(argv) {
-  const commands = [];
-  const args = Array.isArray(argv) ? argv : [];
-
-  const range = flagValue(args, "archive-chat");
-  if (range !== null && ARCHIVE_RANGES.has(range)) commands.push({ type: "archive-chat", range });
-
-  const keep = flagValue(args, "keep-alive");
-  if (keep !== null) {
-    if (["on", "off", "toggle", "status"].includes(keep)) commands.push({ type: "keep-alive", action: keep });
-    else if (keep === "") commands.push({ type: "keep-alive", action: "toggle" });
-    else {
-      const ms = parseDuration(keep);
-      if (ms !== null) commands.push({ type: "keep-alive", action: "for", ms });
-    }
-  }
-
-  const plugin = pluginCommand(args);
-  if (plugin) commands.push(plugin);
-  return commands;
+  const plugin = pluginCommand(Array.isArray(argv) ? argv : []);
+  return plugin ? [plugin] : [];
 }
 
 const PLUGIN_ACTIONS = new Set(["list", "enable", "disable", "install", "remove"]);

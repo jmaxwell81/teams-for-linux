@@ -7,72 +7,18 @@ const themeIcon = require("./themeIcon");
 // state. A toggle goes through the same validate, write and live-apply path as
 // the window, so tray and window cannot disagree.
 function buildTeamsIIMenu(Menus) {
-  const toggle = (label, dotted) => ({
-    label,
-    type: "checkbox",
-    checked: Menus.getSetting(dotted) === true,
-    click: () => Menus.toggleSetting(dotted),
-  });
-  // ServiceNow, the recorder and every other plugin live under Plugins (buildPluginsMenu), not here.
   return {
     label: "Teams II",
     submenu: [
       { label: "Teams II settings...", click: () => Menus.showTeamsIISettings() },
-      { type: "separator" },
-      toggle("Keep-alive", "keepAlive.enabled"),
-      toggle("Reminders", "reminders.enabled"),
     ],
   };
 }
 
-// Plugins > ServiceNow, Plugins > Meeting recorder, Plugins > <any other plugin>: each plugin's own
-// switches and actions in one submenu, the same on the app menu and the tray.
+// Plugins > <plugin name>: each plugin's own entries (ctx.ui.menuItem), the same on the app menu and the tray.
+// Nothing here knows any plugin; see PluginManager.menuGroups.
 function buildPluginsMenu(Menus) {
-  const toggle = (label, dotted) => ({ label, type: "checkbox", checked: Menus.getSetting(dotted) === true, click: () => Menus.toggleSetting(dotted) });
-  const serviceNow = {
-    label: "ServiceNow",
-    submenu: Menus.isServiceNowReady()
-      ? [
-          { label: "Show panel", click: () => Menus.showServiceNow() },
-          { label: "Panel visible", type: "checkbox", checked: Menus.isServiceNowVisible(), click: () => Menus.toggleServiceNow() },
-          { label: "Pin panel", type: "checkbox", checked: Menus.isServiceNowPinned(), click: () => Menus.pinServiceNow() },
-          { type: "separator" },
-          { label: "ServiceNow settings...", click: () => Menus.showTeamsIISettings("servicenow") },
-        ]
-      : [
-          { label: "Off (enable in settings)", enabled: false },
-          { label: "ServiceNow settings...", click: () => Menus.showTeamsIISettings("servicenow") },
-        ],
-  };
-  const recorderOn = Menus.configGroup.startupConfig.recorder?.enabled === true;
-  const recorder = {
-    label: "Meeting recorder",
-    submenu: [
-      toggle("Enabled", "recorder.enabled"),
-      ...(recorderOn
-        ? [
-            { type: "separator" },
-            { label: Menus.getRecorderMenuLabel(), click: () => Menus.toggleRecorder() },
-            ...(Menus.isRecorderLiveReady() ? [{ label: "Live transcript panel", type: "checkbox", checked: Menus.isRecorderLiveVisible(), click: () => Menus.toggleRecorderLive() }] : []),
-            { label: "Meeting recordings...", click: () => Menus.showRecordings() },
-            Menus.recorderManager?.isArchiving()
-              ? { label: "Cancel chat archive", click: () => Menus.cancelChatArchive() }
-              : {
-                  label: "Archive this chat",
-                  submenu: [
-                    { label: "Today", click: () => Menus.archiveChat("today") },
-                    { label: "This week", click: () => Menus.archiveChat("week") },
-                    { label: "All", click: () => Menus.archiveChat("all") },
-                  ],
-                },
-          ]
-        : []),
-      { type: "separator" },
-      { label: "Recorder settings...", click: () => Menus.showTeamsIISettings("recorder") },
-    ],
-  };
-  const others = Menus.pluginMenuGroups().map(({ name, items }) => ({ label: name, submenu: items }));
-  return { label: "Plugins", submenu: [serviceNow, recorder, ...others] };
+  return { label: "Plugins", submenu: Menus.pluginMenuGroups().map(({ name, items }) => ({ label: name, submenu: items })) };
 }
 
 exports = module.exports = (Menus) => ({
@@ -104,22 +50,6 @@ exports = module.exports = (Menus) => ({
       : []),
     buildTeamsIIMenu(Menus),
     buildPluginsMenu(Menus),
-    ...(Menus.configGroup.startupConfig.reminders?.enabled && Menus.hasActiveReminders()
-      ? [{ label: "Silence reminders", click: () => Menus.silenceReminders() }]
-      : []),
-    ...(Menus.configGroup.startupConfig.keepAlive?.enabled && Menus.isKeepAliveEnabled()
-      ? [
-          {
-            label: Menus.isKeepAliveOn() ? "Keep alive: on" : "Keep alive: off",
-            submenu: [
-              { label: "Toggle", type: "checkbox", checked: Menus.isKeepAliveOn(), click: () => Menus.keepAliveCommand({ action: "toggle" }) },
-              { label: "On for 30 minutes", click: () => Menus.keepAliveCommand({ action: "for", ms: 30 * 60000 }) },
-              { label: "On for 1 hour", click: () => Menus.keepAliveCommand({ action: "for", ms: 60 * 60000 }) },
-              { label: "On for 2 hours", click: () => Menus.keepAliveCommand({ action: "for", ms: 120 * 60000 }) },
-            ],
-          },
-        ]
-      : []),
     {
       label: "Refresh",
       accelerator: "ctrl+R",

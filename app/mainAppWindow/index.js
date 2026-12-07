@@ -1023,35 +1023,16 @@ exports.setPlugins = function (manager) {
   menus?.setPlugins(manager);
 };
 
-exports.setServiceNow = function (panel) {
-  menus?.setServiceNow(panel);
-};
-
-exports.setReminders = function (reminders) {
-  menus?.setReminders(reminders);
-};
-
 exports.setSettings = function (settings) {
   menus?.setSettings(settings);
 };
 
-exports.setKeepAlive = function (keepAlive) {
-  menus?.setKeepAlive(keepAlive);
-};
-
-exports.setRecorderManager = function (recorderManager, recorderViewer, recorderLive) {
-  if (menus) {
-    menus.setRecorderManager(recorderManager, recorderViewer, recorderLive);
-  }
-};
-
-// Rebuild the app and tray menus so state-dependent labels (the recorder's
-// Start/Stop item) reflect the current state.
+// Rebuild the app and tray menus so state-dependent labels (plugin entries) reflect the current state.
 exports.refreshMenu = function () {
   menus?.updateMenu();
 };
 
-// Commands from the command line (`--archive-chat`, `--keep-alive`) sent by a second launch.
+// Commands from the command line (`--plugin ...` and the flags plugins register) sent by a second launch.
 let cliCommandHandler = null;
 exports.setCliCommandHandler = function (handler) {
   cliCommandHandler = handler;

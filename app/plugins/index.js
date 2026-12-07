@@ -4,6 +4,7 @@ const { Notification, app, clipboard, ClipboardItem, ipcMain, net, safeStorage, 
 const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeStatuses } = require("./cliStatus");
 const { PluginManager } = require("./manager");
 const { PluginService } = require("./service");
 const { PanelHost } = require("./panelHost");
@@ -25,9 +26,11 @@ const UI_DIR = path.join(__dirname, "ui");
  * @param {string} o.configFile
  * @param {() => Electron.BrowserWindow | null} o.getWindow
  * @param {() => void} o.onChange - menu refresh
- * @param {(id: string) => object} o.core - privileged pieces for built-in plugins (never handed to user plugins)
+ * @param {() => ({setStatusLine(key: string, text: string): void} | null)} [o.getTray]
+ * @param {(section?: string) => void} [o.openSettings] - opens the Teams II settings window on a section
+ * @param {(changes: Record<string, unknown>) => ({ok: boolean})} [o.saveSettings] - the settings window's validate, write and live-apply path
  */
-function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
+function createPluginSystem({ config, configFile, getWindow, getTray = () => null, onChange, openSettings = () => {}, saveSettings = () => ({ ok: false }) }) {
   const userData = app.getPath("userData");
   const getTeams = () => getWindow()?.webContents ?? null;
   const panels = new Set();
@@ -44,6 +47,52 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
         if (node && typeof node === "object") delete node[leaf];
       } else setPath(config, p, v);
     }
+  };
+
+  // Accelerators other features hold, so a panel's own shortcut never takes one. Built-in plugins add theirs with core.claimShortcuts.
+  const claims = new Map();
+  const reservedShortcuts = (exceptOwner = null) => [config.quickChat?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []), ...[...claims].filter(([owner]) => owner !== exceptOwner).flatMap(([, get]) => get())].filter((v) => typeof v === "string" && v !== "");
+
+  // The privileged pieces a built-in plugin that declares the "core" permission receives (never user plugins).
+  const core = (id, { own }) => {
+    const track = (fn) => own(fn);
+    return {
+      config: () => config,
+      configFile,
+      getWindow,
+      getTeams,
+      teamsBridge: teams,
+      userData,
+      stateFile: (name) => path.join(userData, name),
+      onChange,
+      openSettings,
+      saveSettings,
+      reservedShortcuts: () => reservedShortcuts(id),
+      claimShortcuts(get) {
+        claims.set(id, get);
+        return track(() => claims.delete(id));
+      },
+      /** Another active plugin's api (what its activate() returned), or null. */
+      api: (otherId) => manager.api(otherId),
+      /** Main-process IPC under a fixed channel name (the channel must also be allow-listed in security/ipcValidator.js). */
+      ipc: {
+        on(channel, fn) {
+          ipcMain.on(channel, fn);
+          return track(() => ipcMain.removeListener(channel, fn));
+        },
+        handle(channel, fn) {
+          ipcMain.handle(channel, fn);
+          return track(() => ipcMain.removeHandler(channel));
+        },
+      },
+      /** Events the app emits (teams-notification, teams-call-connected, ...). */
+      appEvents: {
+        on(event, fn) {
+          app.on(event, fn);
+          return track(() => app.removeListener(event, fn));
+        },
+      },
+    };
   };
 
   const registerHandler = ipcMain.handle.bind(ipcMain);
@@ -66,10 +115,15 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
         unregisterPluginChannel(channel);
       },
     },
-    onMenuChange: onChange,
+    onMenuChange: () => {
+      onChange();
+      mirrorCli();
+    },
     notify: (title, body) => new Notification({ title, body }).show(),
     teams: { paste: ({ text }) => teams.paste({ text }), search: (text) => teams.search(text), focus: () => teams.focus() },
-    core: (id) => core(id, { teams }),
+    core,
+    openSettings,
+    setTrayStatus: (key, text) => getTray()?.setStatusLine(key, text),
     createPanel({ id, title, uiFile, shortcut, handle }) {
       const root = path.dirname(uiFile);
       const page = path.basename(uiFile);
@@ -91,7 +145,7 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
         handle: handle ? { webPreferences: { preload: path.join(UI_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(UI_DIR, "handle.html")) } : false,
         handleEvent: "plugin-handle-state",
         shortcut,
-        reservedShortcuts: () => [config.quickChat?.shortcut, config.recorder?.shortcut, config.servicenow?.panel?.shortcut, ...[].concat(config.globalShortcuts ?? [], config.shortcuts?.global ?? []).filter((v) => typeof v === "string")],
+        reservedShortcuts: () => reservedShortcuts(id),
         onShortcutProblem: (reason) => console.warn(`[plugin:${id}] shortcut ${reason === "reserved" ? "is used by another Teams II feature" : "is not available"}`),
         getPanelConfig: () => ({ handle, reserveSpace: true }),
       });
@@ -134,14 +188,22 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
     }
   };
 
+  let cliNames = new Set();
+  function mirrorCli() {
+    cliNames = writeStatuses(userData, manager.cliStatus(), cliNames);
+  }
+
   return {
     manager,
     service,
+    /** Run the command-line flags active plugins registered (ctx.cli.flag). */
+    handleCli: (argv) => manager.handleCli(argv),
     statusFile,
     /** Activate the enabled plugins, then inject renderer tools whenever the Teams page (re)loads. */
     async start() {
       await manager.start();
       mirror();
+      mirrorCli();
       const wc = getTeams();
       const inject = () => {
         for (const { id, code } of manager.rendererScripts()) wc.executeJavaScript(code).catch((e) => console.warn(`[plugin:${id}] renderer script failed: ${e.message}`));
@@ -159,7 +221,10 @@ function createPluginSystem({ config, configFile, getWindow, onChange, core }) {
       return message;
     },
     mirror,
-    shutdown: () => manager.shutdown(),
+    shutdown: async () => {
+      await manager.shutdown();
+      mirrorCli();
+    },
   };
 }
 

@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { PERMISSIONS } = require("./permissions");
+const { PERMISSIONS, BUILTIN_ONLY } = require("./permissions");
 
 const API_VERSION = 1;
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
@@ -109,6 +109,7 @@ function validateManifest(raw, { dir, builtin = false }) {
     errors.push(`permissions must be a list of: ${Object.keys(PERMISSIONS).join(", ")}`);
   }
   const perms = Array.isArray(permissions) ? [...new Set(permissions)] : [];
+  if (!builtin) for (const p of perms) if (BUILTIN_ONLY.has(p)) errors.push(`permission ${p} is only available to built-in plugins`);
   if (perms.includes("ui.panel") && !raw.ui) errors.push("ui.panel needs a ui page");
   if (perms.includes("renderer.inject") && !raw.renderer) errors.push("renderer.inject needs a renderer entry");
   if (raw.renderer && !perms.includes("renderer.inject")) errors.push("renderer needs the renderer.inject permission");

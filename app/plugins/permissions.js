@@ -10,12 +10,18 @@ const PERMISSIONS = {
   storage: "Keep files in its own data folder",
   notifications: "Show desktop notifications",
   "ui.panel": "Show a docked side panel with an edge handle",
-  "ui.tray": "Add an entry to the tray and app menu",
+  "ui.tray": "Add entries to the Plugins menu (app menu and tray) and a tray tooltip line",
+  "ui.contextMenu": "Add entries to the right-click menu of the Teams page",
   "teams.paste": "Paste text into the Teams compose box (never sends)",
   "teams.search": "Open Teams search with text (never submits)",
   "teams.focus": "Move focus to the Teams page",
   "renderer.inject": "Run a script inside the Teams page (sees what the page sees)",
+  cli: "Handle its own command-line flags (built-in plugins only)",
+  core: "Use the app's internal services: the window, settings, main-process IPC (built-in plugins only)",
 };
+
+// Never grantable to a plugin the user installs: only a manifest inside the app may declare these.
+const BUILTIN_ONLY = new Set(["cli", "core"]);
 
 /** Tokens a manifest needs granted before it may run. */
 function requiredTokens(manifest) {
@@ -43,4 +49,4 @@ function describeTokens(manifest) {
   return lines;
 }
 
-module.exports = { PERMISSIONS, requiredTokens, missingTokens, describeTokens };
+module.exports = { PERMISSIONS, BUILTIN_ONLY, requiredTokens, missingTokens, describeTokens };

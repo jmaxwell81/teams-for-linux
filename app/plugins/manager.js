@@ -6,6 +6,8 @@ const { readManifest } = require("./manifest");
 const { requiredTokens, missingTokens, describeTokens } = require("./permissions");
 const { createContext } = require("./context");
 const { readPath } = require("../settings/schema");
+const { resolveMenuItems } = require("./menu");
+const { flagValue } = require("../cliCommands");
 
 const ACTIVATE_TIMEOUT_MS = 10000;
 
@@ -79,7 +81,7 @@ class PluginManager {
       if (dup) errors.push(`id "${f.id}" is already used by another plugin`);
       if (idMismatch) errors.push(`folder name must equal the plugin id "${f.result.manifest.id}"`);
       const old = this.#records.get(f.id);
-      const rec = old && old.dir === f.dir && !dup ? old : { id: f.id, dir: f.dir, builtin: f.builtin, panels: [], menu: [], state: "disabled", error: "", api: null };
+      const rec = old && old.dir === f.dir && !dup ? old : { id: f.id, dir: f.dir, builtin: f.builtin, panels: [], menu: [], contextMenu: [], cliFlags: [], state: "disabled", error: "", api: null };
       if (dup) {
         rec.id = `${f.id}#dup`;
       }
@@ -151,6 +153,8 @@ class PluginManager {
     rec.dispose = dispose;
     rec.panels = [];
     rec.menu = [];
+    rec.contextMenu = [];
+    rec.cliFlags = [];
     try {
       let mod = {};
       if (rec.manifest.main) {
@@ -190,6 +194,8 @@ class PluginManager {
     rec.mod = null;
     rec.panels = [];
     rec.menu = [];
+    rec.contextMenu = [];
+    rec.cliFlags = [];
   }
 
   async deactivate(id) {
@@ -241,7 +247,7 @@ class PluginManager {
       const mine = paths.filter((p) => p.startsWith(ns));
       if (mine.length === 0) continue;
       const wantsOn = this.isEnabled(rec);
-      if (mine.includes(`${ns}enabled`) && !rec.builtin) {
+      if (mine.includes(`${ns}enabled`)) {
         if (wantsOn && rec.state !== "active") await this.activate(id);
         else if (!wantsOn && rec.state === "active") await this.deactivate(id);
       }
@@ -267,12 +273,75 @@ class PluginManager {
   menuItems() {
     return this.#order.flatMap((id) => this.#records.get(id)?.menu ?? []);
   }
-  /** Menu entries by plugin, for the Plugins submenu: [{ id, name, items }] (plugins with none are left out). */
+
+  /**
+   * What Plugins > <name> holds, as Electron templates evaluated now: [{ id, name, items }].
+   * An active plugin shows its own entries; a built-in plugin also gets an Enabled switch and a settings entry
+   * (and shows only those while it is off, so it can be switched back on). Other plugins with no entries are left out.
+   */
   menuGroups() {
-    return this.#order
-      .map((id) => this.#records.get(id))
-      .filter((rec) => rec?.state === "active" && rec.menu.length > 0)
-      .map((rec) => ({ id: rec.id, name: rec.manifest?.name ?? rec.id, items: rec.menu }));
+    const log = (m) => this.#o.deps.log.warn("[plugin menu]", m);
+    const groups = [];
+    for (const id of this.#order) {
+      const rec = this.#records.get(id);
+      if (!rec?.manifest) continue;
+      const active = rec.state === "active";
+      if (!active && !rec.builtin) continue;
+      const items = active ? resolveMenuItems(rec.menu, log) : [];
+      if (!rec.builtin && items.length === 0) continue;
+      if (rec.builtin) {
+        const name = rec.manifest.name;
+        if (rec.state === "error") items.push({ label: `Failed to start: ${rec.error}`.slice(0, 80), enabled: false });
+        if (items.length > 0) items.push({ type: "separator" });
+        items.push({ label: "Enabled", type: "checkbox", checked: active, click: () => this.setEnabled(id, !active).catch((e) => log(e.message)) });
+        items.push({ label: `${name} settings...`, click: () => this.#o.deps.openSettings?.(rec.manifest.configNamespace ?? "plugins") });
+      }
+      groups.push({ id, name: rec.manifest.name, items });
+    }
+    return groups;
+  }
+
+  /** Right-click entries of active plugins, as Electron templates evaluated now. */
+  contextMenuItems() {
+    const log = (m) => this.#o.deps.log.warn("[plugin context menu]", m);
+    return this.#order.flatMap((id) => {
+      const rec = this.#records.get(id);
+      return rec?.state === "active" ? resolveMenuItems(rec.contextMenu, log) : [];
+    });
+  }
+
+  /** Run the handlers of the command-line flags active plugins registered (ctx.cli.flag) for `argv`. */
+  handleCli(argv) {
+    for (const id of this.#order) {
+      const rec = this.#records.get(id);
+      if (rec?.state !== "active") continue;
+      for (const flag of [...rec.cliFlags]) {
+        const value = flagValue(argv, flag.name);
+        if (value === null) continue;
+        try {
+          Promise.resolve(flag.handler(value)).catch((e) => this.#o.deps.log.warn(`[plugin:${id}] --${flag.name} failed: ${e.message}`));
+        } catch (error) {
+          this.#o.deps.log.warn(`[plugin:${id}] --${flag.name} failed: ${error.message}`);
+        }
+      }
+    }
+  }
+
+  /** Text for `--<flag> status`, by flag name, from active plugins that gave a status(). */
+  cliStatus() {
+    const out = {};
+    for (const id of this.#order) {
+      const rec = this.#records.get(id);
+      if (rec?.state !== "active") continue;
+      for (const f of rec.cliFlags) if (f.status) {
+        try {
+          out[f.name] = String(f.status());
+        } catch {
+          // a status that throws is just absent
+        }
+      }
+    }
+    return out;
   }
 
   /** Scripts of active plugins that hold renderer.inject, to run in the Teams page. */

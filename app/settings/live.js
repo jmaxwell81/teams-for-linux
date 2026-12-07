@@ -1,7 +1,7 @@
 // Applies the settings that can change without a relaunch to the running app.
-// The modules read their config object on every use (recorder, keep-alive,
-// reminders), so writing the new leaf into that same object is the change; the
-// modules' reconfigure() then re-arms whatever was set up at start.
+// Plugins read their config object on every use, so writing the new leaf into
+// that same object is the change; the plugin manager then tells each plugin
+// which of its paths changed (ctx.config.subscribe) so it can re-arm.
 const { LIVE_PATHS, fieldIndex } = require("./schema");
 
 function setPath(object, dotted, value) {
@@ -28,7 +28,7 @@ function classify(written, live = LIVE_PATHS) {
  * @param {object} o.config - the running startup config
  * @param {Record<string, unknown>} o.clean - validated changes (null = back to default)
  * @param {string[]} o.written - paths that actually changed on disk
- * @param {{recorder?: object, recorderLive?: object, keepAlive?: object, reminders?: object, serviceNow?: object, plugins?: object}} o.modules
+ * @param {{plugins?: {onConfigChanged: (paths: string[]) => void}}} o.modules
  * @returns {{live: string[], restart: string[]}}
  */
 function applyLive({ config, clean, written, modules = {}, index = fieldIndex() }) {
@@ -37,13 +37,8 @@ function applyLive({ config, clean, written, modules = {}, index = fieldIndex() 
   for (const p of result.live) {
     setPath(config, p, clean[p] === null ? index.get(p)?.default : clean[p]);
   }
-  const touched = (root) => result.live.some((p) => p.startsWith(`${root}.`));
-  for (const root of ["recorder", "keepAlive", "reminders"]) {
-    if (touched(root)) modules[root]?.reconfigure?.();
-  }
-  if (touched("recorder")) modules.recorderLive?.reconfigure?.();
-  if (touched("servicenow.panel")) modules.serviceNow?.reconfigure?.();
-  if (touched("plugins")) modules.plugins?.onConfigChanged?.(result.live);
+  // Plugins (built-in ones keep their option paths, e.g. recorder.*) hear their own changed paths through ctx.config.subscribe.
+  if (result.live.length > 0) modules.plugins?.onConfigChanged?.(result.live);
   return result;
 }
 
