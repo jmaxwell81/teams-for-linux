@@ -370,3 +370,116 @@ describe('panel page and wiring (source-level)', () => {
 		assert.match(main, /login\.do/);
 	});
 });
+
+describe('group by', () => {
+	const { cleanGroupBy, groupQuery, groupListUrl, parseStats } = require('../../app/plugins/servicenow/groups');
+	const { moveItem } = require('../../app/settings/ui/order');
+	const { validateChanges } = require('../../app/settings/store');
+	const stats = {
+		result: [
+			{ stats: { count: '3' }, groupby_fields: [{ field: 'business_service', value: 'abc123', display_value: 'Payroll' }] },
+			{ stats: { count: '12' }, groupby_fields: [{ field: 'business_service', value: 'def456', display_value: 'Email' }] },
+			{ stats: { count: '5' }, groupby_fields: [{ field: 'business_service', value: '', display_value: '' }] },
+			{ stats: { count: 'x' }, groupby_fields: [] },
+		],
+	};
+
+	it('cleans group-by fields to at most two distinct valid names', () => {
+		assert.deepStrictEqual(cleanGroupBy(['business_service', ' category ', 'business_service', 'a b', 5, 'x']), ['business_service', 'category']);
+		assert.deepStrictEqual(cleanGroupBy('category, caller_id.name'), ['category', 'caller_id.name']);
+		assert.deepStrictEqual(cleanGroupBy(undefined), []);
+		assert.deepStrictEqual(resolveConfig({ instance: INSTANCE, filters: [{ name: 'A', table: 'incident', query: '', groupBy: ['category', 'x y'] }, { name: 'B', table: 'incident', query: '' }] }).filters.map((f) => f.groupBy), [['category'], []]);
+	});
+
+	it('narrows the queue query to one group and encodes the list URL', () => {
+		const v = [{ field: 'business_service', value: 'abc123' }, { field: 'category', value: 'a^b' }];
+		assert.strictEqual(groupQuery('active=true^priority=1', v), 'active=true^priority=1^business_service=abc123^category=a^^b');
+		assert.strictEqual(groupQuery('', [{ field: 'category', value: '' }]), 'categoryISEMPTY');
+		assert.strictEqual(groupQuery('a=1^EQ', [{ field: 'f', value: 'x' }]), 'a=1^f=x');
+		assert.strictEqual(groupQuery('a=1^NQb=2', [{ field: 'f', value: 'x' }]), 'a=1^f=x^NQb=2^f=x');
+		assert.strictEqual(groupListUrl(INSTANCE, 'incident', 'active=true', [{ field: 'category', value: 'net work' }]), `${INSTANCE}/incident_list.do?sysparm_query=${encodeURIComponent('active=true^category=net work')}`);
+		assert.strictEqual(groupListUrl(INSTANCE, 'incident', 'active=true'), `${INSTANCE}/incident_list.do?sysparm_query=active%3Dtrue`);
+	});
+
+	it('parses Stats API groups, biggest first, skipping rows without a count', () => {
+		const groups = parseStats(stats, ['business_service']);
+		assert.deepStrictEqual(groups.map((g) => [g.label, g.count, g.values[0].value]), [['Email', 12, 'def456'], ['(empty)', 5, ''], ['Payroll', 3, 'abc123']]);
+		assert.strictEqual(parseStats(null, ['x']).length, 0);
+		const two = parseStats({ result: [{ stats: { count: '2' }, groupby_fields: [{ field: 'b', value: '2', display_value: 'Two' }, { field: 'a', value: '1', display_value: 'One' }] }] }, ['a', 'b']);
+		assert.strictEqual(two[0].label, 'One / Two');
+	});
+
+	it('builds a read-only Stats URL and fetches groups and one group\'s records', async () => {
+		const urls = [];
+		const fetchFn = async (url, init) => {
+			urls.push([url, init.method]);
+			const body = url.includes('/stats/') ? stats : { result: [{ number: 'INC1' }] };
+			return { ok: true, status: 200, headers: new Map([['content-type', 'application/json']]), json: async () => body };
+		};
+		const client = createClient({ instance: INSTANCE, fetchFn });
+		const filter = { table: 'incident', query: 'active=true', fields: ['number'], groupBy: ['business_service'] };
+		const { count, groups } = await client.fetchGroups(filter);
+		assert.strictEqual(count, 20);
+		const u = new URL(urls[0][0]);
+		assert.strictEqual(u.pathname, '/api/now/stats/incident');
+		assert.strictEqual(u.searchParams.get('sysparm_group_by'), 'business_service');
+		assert.strictEqual(u.searchParams.get('sysparm_count'), 'true');
+		assert.strictEqual(u.searchParams.get('sysparm_query'), 'active=true');
+		const records = await client.fetchGroupRecords(filter, groups[0].values, 7);
+		assert.strictEqual(records.length, 1);
+		const t = new URL(urls[1][0]);
+		assert.strictEqual(t.searchParams.get('sysparm_query'), 'active=true^business_service=def456');
+		assert.strictEqual(t.searchParams.get('sysparm_limit'), '7');
+		assert.ok(urls.every(([, m]) => m === 'GET'));
+	});
+
+	it('polls a grouped queue without listing tickets, and loads a group on demand', async () => {
+		const calls = [];
+		const filters = [{ id: 'f0', name: 'G', table: 'incident', query: 'active=true', fields: ['number'], thresholds: { warn: 5, critical: 10 }, groupBy: ['business_service'] }];
+		const client = {
+			checkSession: async () => true,
+			fetchGroups: async () => ({ count: 20, groups: parseStats(stats, ['business_service']) }),
+			fetchGroupRecords: async (f, values) => { calls.push(values[0].value); return [{ number: { display_value: 'INC1' }, sys_id: { value: 's1' } }]; },
+		};
+		let t = 0;
+		const p = new Poller({ client, filters, instance: INSTANCE, pollSec: 60, maxTickets: 5, now: () => t, timers: { setTimeout: () => null, clearTimeout() {} } });
+		await p.refresh({ force: true });
+		const e = p.state.filters[0];
+		assert.strictEqual(e.count, 20);
+		assert.deepStrictEqual(e.tickets, []);
+		assert.strictEqual(e.groups[0].url, `${INSTANCE}/incident_list.do?sysparm_query=${encodeURIComponent('active=true^business_service=def456')}`);
+		assert.strictEqual(e.listUrl, `${INSTANCE}/incident_list.do?sysparm_query=active%3Dtrue`);
+		const key = e.groups[0].key;
+		assert.strictEqual((await p.groupTickets('f0', key))[0].number, 'INC1');
+		await p.groupTickets('f0', key);
+		assert.strictEqual(calls.length, 1, 'cached');
+		assert.strictEqual(p.findTicket('f0', 'INC1').number, 'INC1');
+		assert.strictEqual(await p.groupTickets('f0', 'nope'), null);
+		await p.refresh({ force: true });
+		await p.groupTickets('f0', key);
+		assert.strictEqual(calls.length, 2, 'a poll drops the cache');
+	});
+
+	it('moves queues up, down and to a dragged position', () => {
+		assert.deepStrictEqual(moveItem(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
+		assert.deepStrictEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
+		assert.deepStrictEqual(moveItem(['a', 'b', 'c'], 1, 9), ['a', 'c', 'b']);
+		assert.deepStrictEqual(moveItem(['a', 'b'], 5, 0), ['a', 'b']);
+	});
+
+	it('keeps the configured order of queues and validates groupBy', () => {
+		const filters = ['Z', 'A', 'M'].map((name) => ({ name, table: 'incident', query: '' }));
+		assert.deepStrictEqual(resolveConfig({ instance: INSTANCE, filters }).filters.map((f) => f.name), ['Z', 'A', 'M']);
+		const ok = validateChanges({ 'servicenow.filters': [{ name: 'G', table: 'incident', query: '', groupBy: ['business_service', 'category'], }, { name: 'H', table: 'incident', query: '', groupBy: [] }] });
+		assert.deepStrictEqual(ok.errors, {});
+		assert.strictEqual(ok.clean['servicenow.filters'][1].groupBy, undefined);
+		for (const bad of [['a', 'b', 'c'], ['a', 'a'], ['a b'], 'category', [5]]) {
+			assert.ok(validateChanges({ 'servicenow.filters': [{ name: 'G', table: 'incident', query: '', groupBy: bad }] }).errors['servicenow.filters'], JSON.stringify(bad));
+		}
+	});
+
+	it('allows the group-tickets channel only for the panel IPC guard', () => {
+		const src = fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'security', 'ipcValidator.js'), 'utf8');
+		assert.strictEqual(src.split("'servicenow:group-tickets'").length - 1, 2, 'in the allowed list and the sender-checked list');
+	});
+});

@@ -147,6 +147,7 @@ const allowedChannels = new Set([
   'servicenow:search',
   'servicenow:open',
   'servicenow:open-settings',
+  'servicenow:group-tickets',
 
   // Meeting recorder (recorder.enabled). The captionRecorder renderer tool
   // registers itself and reports caption/chat rows, the meeting title and
@@ -393,6 +394,7 @@ const appPageOnlyChannels = new Set([
   'servicenow:search',
   'servicenow:open',
   'servicenow:open-settings',
+  'servicenow:group-tickets',
   'close-view',
   'desktop-capturer-get-sources',
   'get-screen-sharing-displays',

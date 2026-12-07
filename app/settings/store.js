@@ -49,6 +49,10 @@ function validateFilters(value) {
     if (f.link_type !== "bookmark" && !filterTarget(f)) return `filter ${n} needs a table (and query), or a ServiceNow list address (jsonUri or url)`;
     if (f.enabled !== undefined && typeof f.enabled !== "boolean") return `filter ${n}: enabled must be on or off`;
     if (f.fields !== undefined && !(Array.isArray(f.fields) && f.fields.every((x) => typeof x === "string" && FIELD_NAME.test(x)))) return `filter ${n}: fields must be a list of field names`;
+    if (f.groupBy !== undefined) {
+      const g = f.groupBy;
+      if (!(Array.isArray(g) && g.length <= 2 && g.every((x) => typeof x === "string" && FIELD_NAME.test(x)) && new Set(g).size === g.length)) return `filter ${n}: group by takes up to two different field names`;
+    }
     if (f.thresholds !== undefined) {
       const t = f.thresholds;
       const bad = !isPlainObject(t) || Object.entries(t).some(([k, v]) => !["warn", "critical"].includes(k) || !Number.isFinite(v) || v < 0);
@@ -126,7 +130,7 @@ function normalize(field, value) {
   if (field.widget === "instance" && value.trim() !== "") return parseInstanceInput(value).instance;
   if (field.widget === "tags") return [...new Set(value)];
   if (typeof value === "string") return value.trim();
-  if (field.widget === "filters") return value.map((f) => ({ ...f, name: f.name.trim(), ...(typeof f.query === "string" ? { query: f.query.trim() } : {}) }));
+  if (field.widget === "filters") return value.map(({ groupBy, ...f }) => ({ ...f, ...(groupBy?.length ? { groupBy } : {}), name: f.name.trim(), ...(typeof f.query === "string" ? { query: f.query.trim() } : {}) }));
   return value;
 }
 

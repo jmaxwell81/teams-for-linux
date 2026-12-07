@@ -9,6 +9,9 @@
 
   let state = null;
   const open = new Set(); // filter ids that are expanded
+  const openGroups = new Set(); // `${filterId}\0${groupKey}` of expanded groups
+  const groupData = new Map(); // same key -> {tickets} | {error} | {loading: true}
+  let lastUpdate = null;
   let toastTimer = null;
 
   function el(tag, className, text) {
@@ -84,6 +87,66 @@
     return row;
   }
 
+  const gid = (filterId, key) => `${filterId}\0${key}`;
+
+  function openLink(label, title, url) {
+    const b = el("button", "btn open-all", label);
+    b.type = "button";
+    b.title = title;
+    b.addEventListener("click", (e) => { e.stopPropagation(); api.open(url); });
+    return b;
+  }
+
+  async function loadGroup(filterId, key) {
+    const id = gid(filterId, key);
+    if (!groupData.has(id)) groupData.set(id, { loading: true });
+    const r = await api.groupTickets(filterId, key);
+    groupData.set(id, r?.ok ? { tickets: r.tickets } : { error: r?.error || "Could not load" });
+    render();
+  }
+
+  function toggleGroup(filterId, key) {
+    const id = gid(filterId, key);
+    if (openGroups.has(id)) openGroups.delete(id);
+    else { openGroups.add(id); loadGroup(filterId, key); }
+    render();
+  }
+
+  // A grouped queue lists its groups (value and count, biggest first); a group opens to its tickets.
+  function groupRows(f) {
+    const out = [];
+    if (f.listUrl) {
+      const bar = el("div", "tile-tools");
+      bar.append(openLink("Open all", `Open the list of all ${f.count ?? ""} in ServiceNow`, f.listUrl));
+      out.push(bar);
+    }
+    if (f.groups.length === 0 && !f.error) out.push(el("div", "empty", f.count === 0 ? "Nothing here." : "No data yet."));
+    for (const g of f.groups) {
+      const id = gid(f.id, g.key);
+      const isOpen = openGroups.has(id);
+      const wrap = el("div", "group-block");
+      const row = el("div", "group-row");
+      const head = el("button", "group-head");
+      head.type = "button";
+      head.dataset.nav = "1";
+      head.setAttribute("aria-expanded", String(isOpen));
+      head.append(el("span", "chev", isOpen ? "▾" : "▸"), el("span", "group-name", g.label), el("span", "group-count", String(g.count)));
+      head.addEventListener("click", () => toggleGroup(f.id, g.key));
+      row.append(head, openLink("Open all", `Open these ${g.count} in ServiceNow`, g.url));
+      wrap.append(row);
+      if (isOpen) {
+        const data = groupData.get(id) ?? { loading: true };
+        if (data.loading) wrap.append(el("div", "empty", "Loading..."));
+        else if (data.error) wrap.append(el("div", "tile-error", data.error));
+        else if (data.tickets.length === 0) wrap.append(el("div", "empty", "Nothing here."));
+        else for (const t of data.tickets) wrap.append(ticketRow(f.id, t));
+        if (!data.loading && !data.error && g.count > data.tickets.length) wrap.append(el("div", "empty", `Showing ${data.tickets.length} of ${g.count}. Use Open all for the rest.`));
+      }
+      out.push(wrap);
+    }
+    return out;
+  }
+
   function tile(f) {
     const isOpen = open.has(f.id);
     const root = el("section", "tile");
@@ -109,17 +172,21 @@
     const body = el("div", "tile-body");
     const inner = el("div", "tile-inner");
     if (f.error) inner.append(el("div", "tile-error", f.error));
+    const grouped = f.groupBy?.length > 0;
     const tools = el("div", "tile-tools");
-    for (const [label, kind, title] of [["Copy list", "list", "Copy every ticket (Shift+C)"], ["Copy table", "table", "Copy as a table"], ["Insert list", "insert-list", "Insert into the Teams message box"]]) {
+    if (!grouped) for (const [label, kind, title] of [["Copy list", "list", "Copy every ticket (Shift+C)"], ["Copy table", "table", "Copy as a table"], ["Insert list", "insert-list", "Insert into the Teams message box"]]) {
       const b = el("button", "btn", label);
       b.type = "button";
       b.title = title;
       b.addEventListener("click", () => act(() => (kind === "insert-list" ? api.insert("list", f.id) : api.copy(kind, f.id)), "Done"));
       tools.append(b);
     }
-    inner.append(tools);
-    if (f.tickets.length === 0 && !f.error) inner.append(el("div", "empty", f.count === 0 ? "Nothing here." : "No data yet."));
-    for (const t of f.tickets) inner.append(ticketRow(f.id, t));
+    if (grouped) inner.append(...groupRows(f));
+    else {
+      inner.append(tools);
+      if (f.tickets.length === 0 && !f.error) inner.append(el("div", "empty", f.count === 0 ? "Nothing here." : "No data yet."));
+      for (const t of f.tickets) inner.append(ticketRow(f.id, t));
+    }
     body.append(inner);
     root.append(head, body);
     return root;
@@ -259,6 +326,15 @@
   $("btn-pin").addEventListener("click", () => api.setPinned(!state.pinned));
   $("btn-close").addEventListener("click", () => api.hide());
 
-  api.onState((s) => { state = s; render(); if ($("search").value.trim()) runSearch(); });
+  api.onState((s) => {
+    state = s;
+    // A new poll: groups that are open are read again (the main process dropped its cache) and keep showing the old list meanwhile.
+    if (s.updatedAt !== lastUpdate) {
+      lastUpdate = s.updatedAt;
+      for (const id of openGroups) { const [fid, key] = id.split("\0"); if (groupData.get(id)?.tickets) loadGroup(fid, key); }
+    }
+    render();
+    if ($("search").value.trim()) runSearch();
+  });
   api.getState().then((s) => { state = s; render(); });
 })();

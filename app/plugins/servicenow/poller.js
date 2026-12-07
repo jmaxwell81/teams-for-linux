@@ -3,8 +3,10 @@
 const { toTicket, levelFor, changeSince } = require("./format");
 const { UnauthenticatedError } = require("./api");
 const { classifyFailure } = require("./errors");
+const { groupListUrl } = require("./groups");
 
 const HISTORY = 24;
+const GROUP_CACHE_MS = 30 * 1000; // an expanded group is re-read at most this often; a poll also drops it
 const BACKOFF_MAX_MS = 15 * 60 * 1000;
 const RETRY_FLOOR_MS = 60 * 1000; // never retry a failing instance more often than once a minute
 const DNS_MAX_TRIES = 5; // a host that does not resolve is almost always a typo; stop until Retry or a restart
@@ -41,6 +43,7 @@ class Poller {
   #stopped = false;
   #debug;
   #authMode;
+  #groupCache = new Map(); // `${filterId}\0${groupKey}` -> {at, tickets}
   state = { status: "ok", error: "", reason: "", host: "", updatedAt: null, filters: [] };
 
   /**
@@ -67,7 +70,7 @@ class Poller {
     this.#now = now;
     this.#onUpdate = onUpdate;
     this.timers = timers;
-    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "" }));
+    this.state.filters = filters.map((f) => ({ id: f.id, name: f.name, table: f.table, thresholds: f.thresholds, count: null, level: "ok", change: { delta: 0, direction: "flat" }, history: [], tickets: [], error: "", groupBy: f.groupBy ?? [], groups: [], listUrl: "" }));
   }
 
   start() {
@@ -128,7 +131,14 @@ class Poller {
   async #pollFilter(filter) {
     const entry = this.state.filters.find((e) => e.id === filter.id);
     try {
-      const { count, records } = await this.#client.fetchFilter(filter, this.#limit);
+      // A grouped queue lists no tickets: one Stats call gives every group's real count (their sum is the queue's).
+      const grouped = filter.groupBy?.length > 0;
+      const { count, records, groups } = grouped ? { ...(await this.#client.fetchGroups(filter)), records: [] } : await this.#client.fetchFilter(filter, this.#limit);
+      if (grouped) {
+        entry.groups = groups.map((g) => ({ ...g, url: groupListUrl(this.#instance, filter.table, filter.query, g.values) }));
+        entry.listUrl = groupListUrl(this.#instance, filter.table, filter.query);
+        for (const k of [...this.#groupCache.keys()]) if (k.startsWith(`${filter.id}\0`)) this.#groupCache.delete(k);
+      }
       entry.history = [...entry.history, count].slice(-HISTORY);
       entry.count = count;
       entry.level = levelFor(count, filter.thresholds);
@@ -141,6 +151,28 @@ class Poller {
       // One bad filter (a typo in its query) must not blank the others.
       entry.error = error.message;
     }
+  }
+
+  /** The tickets of one group of a grouped queue (named by the key a poll produced), read now unless cached. null: no such group. */
+  async groupTickets(filterId, key) {
+    const filter = this.#filters.find((f) => f.id === filterId);
+    const group = this.state.filters.find((f) => f.id === filterId)?.groups.find((g) => g.key === key);
+    if (!filter || !group) return null;
+    const cacheKey = `${filterId}\0${key}`;
+    const hit = this.#groupCache.get(cacheKey);
+    if (hit && this.#now() - hit.at < GROUP_CACHE_MS) return hit.tickets;
+    const records = await this.#client.fetchGroupRecords(filter, group.values, this.#limit);
+    const tickets = records.map((r) => toTicket(r, filter, this.#instance));
+    this.#groupCache.set(cacheKey, { at: this.#now(), tickets });
+    return tickets;
+  }
+
+  /** A ticket of a queue by number: from its list, or from a group that was opened. */
+  findTicket(filterId, number) {
+    const own = this.state.filters.find((f) => f.id === filterId)?.tickets.find((t) => t.number === number);
+    if (own) return own;
+    for (const [k, v] of this.#groupCache) if (k.startsWith(`${filterId}\0`)) { const t = v.tickets.find((x) => x.number === number); if (t) return t; }
+    return undefined;
   }
 
   #set(patch) {

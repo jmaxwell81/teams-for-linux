@@ -65,7 +65,7 @@ Use placeholder names like these; put your own instance in your own `config.json
 |--------|---------|-------------|
 | `servicenow.enabled` | `false` | Enable the panel |
 | `servicenow.instance` | none | `https://<name>.service-now.com` (https only) |
-| `servicenow.filters` | `[]` | `{ name, table, query, fields?, thresholds? }`. `query` is an encoded query |
+| `servicenow.filters` | `[]` | `{ name, table, query, fields?, thresholds?, groupBy? }`. `query` is an encoded query |
 | `servicenow.fields` | number, short_description, state, assigned_to, priority, opened_at | Fields for filters that set none. Dot-walked fields such as `caller.name` work |
 | `servicenow.pollSec` | `300` | Seconds between polls (minimum 30) |
 | `servicenow.maxTickets` | `25` | Tickets listed per filter (1-100); the count is always the real total |
@@ -81,7 +81,13 @@ Use placeholder names like these; put your own instance in your own `config.json
 
 ## Filters and the ticket monitor's config
 
-Filters live in `servicenow.filters` in your Teams II `config.json`, which is the single source of truth. Each can carry `id`, `name`, `url`, `jsonUri` and `link_type` (the ticket monitor's queue keys) or an explicit `table` and `query`. What is polled comes from `table` and `query` when set, otherwise from `jsonUri`, otherwise from `url` (classic, JSONv2 and next-experience forms). `link_type: "bookmark"` keeps a link in the list without polling it. The settings window shows all of these and has On/Off, Up/Down and Remove; **Remove** can be undone until you press Save.
+Filters live in `servicenow.filters` in your Teams II `config.json`, which is the single source of truth. Each can carry `id`, `name`, `url`, `jsonUri` and `link_type` (the ticket monitor's queue keys) or an explicit `table` and `query`. What is polled comes from `table` and `query` when set, otherwise from `jsonUri`, otherwise from `url` (classic, JSONv2 and next-experience forms). `link_type: "bookmark"` keeps a link in the list without polling it. The settings window shows each queue as one compact card (drag handle, On/Off, name, a summary with its table and group-bys). Drag the handle or press Up/Down to reorder: the order is the order of `servicenow.filters` and of the tiles. **Edit** opens the card (table, addresses, query, fields, thresholds, group by), **Duplicate** copies it, and **Remove** can be undone until you press Save.
+
+## Group by
+
+Set `groupBy` on a queue (up to two field names, e.g. `["business_service"]` or `["business_service", "category"]`; any table) and its tile stops listing tickets. Expanded, it shows one row per distinct value, such as `Payroll - 12`, biggest first, with an **Open all** link per row and one on the tile. With two fields each row is one combination (`Payroll / Network`). Click a row to see its tickets (the same rows as an ungrouped tile, up to `maxTickets`); that is a second request, made when you open the row and read again after each poll while it stays open.
+
+Counts come from the read-only Stats API (`GET /api/now/stats/<table>?sysparm_group_by=...&sysparm_count=true`), so they cover every ticket, not just the first `maxTickets`. The tile count is the sum of its groups. **Open all** opens `<instance>/<table>_list.do?sysparm_query=<queue query>^<field>=<value>` in the browser, using the stored value (the sys_id for a reference field). The Stats API needs read access to the table, like the Table API. Grouped queues are not covered by the panel search or Copy list.
 
 If `servicenow.importFile` is set and `servicenow.filters` is empty, the queues are copied into `servicenow.filters` once at startup (with a log line), together with the file's refresh interval, colours, extra fields, per-table fields and debug flag where your config has no value of its own, and the file is not read at runtime again. The file's `settings.domain` never replaces an instance that is already set. After that, `importFile` is only the path the **Import from Ticket Monitor config** button opens. Import merges by name: new queues are added and existing ones are left alone unless you tick **Overwrite queues with the same name**. A queue that cannot be used is listed under Filters with its reason (no url or jsonUri, not https, another host than your instance, not a `*_list.do` list, over the 40 queue limit), with an **Add as filter** button to fix it by hand. The file is read, never changed.
 
