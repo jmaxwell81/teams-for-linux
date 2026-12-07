@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const dedup = require("./dedup");
 const { buildMarkdown } = require("./markdown");
 const { msToTimestamp } = require("./format");
@@ -48,7 +49,7 @@ function consolidateCaptions(transcript) {
 
 /**
  * One recording on disk: <saveDir>/<date-title>/{transcript.md, meta.json,
- * screenshots/NNNN.jpg, audio.webm, summary.md}. No Electron dependency, so the
+ * screenshot-NNNN.jpg, audio.webm, summary.md}. No Electron dependency, so the
  * on-disk format is unit-testable. checkpoint() rewrites transcript.md and
  * meta.json atomically; the manager calls it a couple of seconds after every
  * change, so a crash loses at most that window. meta.json carries
@@ -62,6 +63,7 @@ class RecorderSession {
   #transcript = [];
   #asr = []; // speech-to-text rows, kept apart so renderer indices stay valid
   #shots = [];
+  #shotDigests = new Set();
   #endTime = null;
   #state = "recording";
   #dir = null;
@@ -99,7 +101,7 @@ class RecorderSession {
     const name = [dateStamp(this.#startTime), sanitizeFileName(this.#title)].filter(Boolean).join(" ");
     let dir = path.join(this.#baseDir, name);
     for (let n = 2; fs.existsSync(dir); n++) dir = path.join(this.#baseDir, `${name} (${n})`);
-    fs.mkdirSync(path.join(dir, "screenshots"), { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
     this.#dir = dir;
     this.#openedWithTitle = Boolean(this.#title);
     return dir;
@@ -158,10 +160,13 @@ class RecorderSession {
     return [...this.#transcript, ...this.#asr].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
-  /** Save a screenshot; returns the file name relative to the session folder. */
+  /** Save a screenshot next to the transcript; returns its file name, or null when the same picture was already saved. */
   addShot(jpegBuffer, timestamp) {
+    const digest = crypto.createHash("sha1").update(jpegBuffer).digest("hex");
+    if (this.#shotDigests.has(digest)) return null;
+    this.#shotDigests.add(digest);
     this.open();
-    const file = path.join("screenshots", `${String(this.#shots.length + 1).padStart(4, "0")}.jpg`);
+    const file = `screenshot-${String(this.#shots.length + 1).padStart(4, "0")}.jpg`;
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
     this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
     return file;

@@ -4,15 +4,17 @@ const { averageHash, hammingDistance } = require("./imageHash");
 
 const MAX_WIDTH = 960;
 const JPEG_QUALITY = 70;
-// Two screenshots whose 8x8 average hashes differ in this many bits or fewer
-// are treated as the same picture and the newer one is dropped.
-const DUPLICATE_HAMMING_MAX = 2;
+// A screenshot whose 16x16 average hash differs from ANY already-saved one in this many bits or fewer (of 256) is the same
+// picture and is dropped before it is saved, so a slide shown twice is kept once.
+const HASH_SIZE = 16;
+const DUPLICATE_HAMMING_MAX = 8;
+const KEEP_HASHES = 400;
 
 /**
  * Captures the Teams window with webContents.capturePage(), resized to 960px
  * wide, on a fixed interval, and hands each JPEG to `onShot(buffer, elapsedMs)`.
  * Skips frames while the window is hidden/minimised (capturePage then returns an
- * empty image) and frames identical to the previous one.
+ * empty image) and any frame that matches one already saved.
  */
 class ScreenshotCapturer {
   #getTarget;
@@ -21,7 +23,7 @@ class ScreenshotCapturer {
   #getElapsed;
   #timer = null;
   #busy = false;
-  #lastHash = null;
+  #hashes = [];
 
   /**
    * @param {object} o
@@ -40,7 +42,7 @@ class ScreenshotCapturer {
   start(intervalSec) {
     this.stop();
     const ms = Math.max(1, Number(intervalSec) || 5) * 1000;
-    this.#lastHash = null;
+    this.#hashes = [];
     this.#timer = setInterval(() => this.captureOnce(), ms);
   }
 
@@ -59,9 +61,9 @@ class ScreenshotCapturer {
       let image = await wc.capturePage(rect ?? undefined);
       if (image.isEmpty()) return false;
       if (image.getSize().width > MAX_WIDTH) image = image.resize({ width: MAX_WIDTH, quality: "good" });
-      const hash = averageHash(image.resize({ width: 8, height: 8, quality: "good" }).toBitmap());
-      if (this.#lastHash !== null && hammingDistance(this.#lastHash, hash) <= DUPLICATE_HAMMING_MAX) return false;
-      this.#lastHash = hash;
+      const hash = averageHash(image.resize({ width: HASH_SIZE, height: HASH_SIZE, quality: "good" }).toBitmap(), HASH_SIZE, HASH_SIZE);
+      if (this.#hashes.some((h) => hammingDistance(h, hash) <= DUPLICATE_HAMMING_MAX)) return false;
+      this.#hashes = [...this.#hashes, hash].slice(-KEEP_HASHES);
       this.#onShot(image.toJPEG(JPEG_QUALITY), this.#getElapsed());
       return true;
     } catch (error) {

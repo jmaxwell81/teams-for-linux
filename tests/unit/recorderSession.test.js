@@ -78,15 +78,23 @@ describe('RecorderSession on disk', () => {
 		assert.ok(!s.apply(null));
 	});
 
-	it('saves screenshots as screenshots/NNNN.jpg and lists them in meta.json', () => {
+	it('saves screenshots as screenshot-NNNN.jpg beside the transcript and lists them in meta.json', () => {
 		const s = new RecorderSession({ baseDir: base });
 		s.addShot(Buffer.from('a'), 5000);
 		s.addShot(Buffer.from('b'), 10000);
-		assert.ok(fs.existsSync(path.join(s.dir, 'screenshots', '0001.jpg')));
-		assert.ok(fs.existsSync(path.join(s.dir, 'screenshots', '0002.jpg')));
+		assert.ok(fs.existsSync(path.join(s.dir, 'screenshot-0001.jpg')));
+		assert.ok(fs.existsSync(path.join(s.dir, 'screenshot-0002.jpg')));
 		s.checkpoint();
 		const meta = JSON.parse(fs.readFileSync(path.join(s.dir, 'meta.json'), 'utf8'));
-		assert.deepStrictEqual(meta.shots.map((x) => [x.file, x.elapsed]), [['screenshots/0001.jpg', '00:05'], ['screenshots/0002.jpg', '00:10']]);
+		assert.deepStrictEqual(meta.shots.map((x) => [x.file, x.elapsed]), [['screenshot-0001.jpg', '00:05'], ['screenshot-0002.jpg', '00:10']]);
+	});
+
+	it('drops a screenshot that is byte-identical to one already saved', () => {
+		const s = new RecorderSession({ baseDir: base });
+		assert.ok(s.addShot(Buffer.from('a'), 1000));
+		assert.strictEqual(s.addShot(Buffer.from('b'), 2000), 'screenshot-0002.jpg');
+		assert.strictEqual(s.addShot(Buffer.from('a'), 3000), null);
+		assert.strictEqual(s.shotCount, 2);
 	});
 
 	it('appends audio chunks incrementally', () => {
