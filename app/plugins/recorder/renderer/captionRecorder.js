@@ -136,7 +136,15 @@ function normalizeMeetingName(s) {
 	return /^calendar$/i.test(name) ? "" : name;
 }
 
-function detectMeetingName(doc) {
+/** The meeting chat's name in the chat list ("Meeting join Weekly Sync" becomes "Weekly Sync"), found by the meeting's thread id. */
+function meetingNameFromChatList(doc, threadId) {
+	if (!threadId) return "";
+	const el = queryOne(doc, `[id="title-chat-list-item_${String(threadId).replaceAll('"', "")}"]`);
+	const name = String(el?.textContent ?? "").replaceAll(/\s+/g, " ").trim().replace(/^meeting join\s+/i, "");
+	return normalizeMeetingName(name).slice(0, 200);
+}
+
+function detectMeetingName(doc, threadId = "") {
 	for (const sel of MEETING_TITLE_SELECTORS) {
 		const t = queryOne(doc, sel)?.textContent?.trim();
 		if (t) {
@@ -148,7 +156,8 @@ function detectMeetingName(doc) {
 	title = title.replace(/^\(\d+\)\s*/, ""); // "(3) " unread count
 	title = title.replace(/\s*[|–-]\s*Microsoft Teams.*$/i, ""); // " | Microsoft Teams" suffix
 	title = normalizeMeetingName(title);
-	return title && !/^microsoft teams$/i.test(title) ? title : "";
+	if (title && !/^microsoft teams$/i.test(title)) return title;
+	return meetingNameFromChatList(doc, threadId);
 }
 
 /** [{ author, text }] for every caption row inside `root` (default: the whole document). */
@@ -582,7 +591,7 @@ class CaptionRecorder {
 	#reportMeta() {
 		const meta = {};
 		if (!this.#meetingName) {
-			const name = detectMeetingName(this.#doc);
+			const name = detectMeetingName(this.#doc, this.#meetingThreadId);
 			if (name) {
 				this.#meetingName = name;
 				meta.meetingName = name;
@@ -612,6 +621,7 @@ module.exports.helpers = {
 	inCallSurface,
 	meetingChatBodies,
 	detectMeetingName,
+	meetingNameFromChatList,
 	normalizeMeetingName,
 	findFirst,
 	findStageRect,

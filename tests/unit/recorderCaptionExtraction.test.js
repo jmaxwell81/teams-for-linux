@@ -121,3 +121,12 @@ describe('captionRecorder tool end to end', () => {
 		handler({}, { action: 'stop' });
 	});
 });
+
+describe('meeting name from the chat list', () => {
+	it('uses the meeting chat title for the thread, without the "Meeting join" prefix', () => {
+		const el = { textContent: '  Meeting join   Weekly Sync ' };
+		const doc = { querySelector: (sel) => (sel.includes('19:abc@thread.v2') ? el : null), querySelectorAll: () => [] };
+		assert.strictEqual(tool.helpers.meetingNameFromChatList(doc, '19:abc@thread.v2'), 'Weekly Sync');
+		assert.strictEqual(tool.helpers.meetingNameFromChatList(doc, ''), '');
+	});
+});
