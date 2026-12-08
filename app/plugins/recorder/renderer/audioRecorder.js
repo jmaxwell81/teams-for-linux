@@ -26,6 +26,7 @@
 
 const LOG = "[AudioRecorder]";
 const SLICE_MS = 5000; // crash-safety granularity of audio.webm
+const SCAN_MS = 2000;
 const MAX_CHUNK_BYTES = 8 * 1024 * 1024;
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm"];
 
@@ -34,6 +35,9 @@ class AudioRecorder {
   #env = null;
   #remote = new Set(); // live remote audio tracks seen on peer connections
   #local = null; // newest live local microphone track
+  #pcs = new Set(); // peer connections, so their receivers can be tapped even when no "track" event was seen
+  #scanTimer = null;
+  #tapped = "";
   #active = false;
   #ctx = null;
   #dest = null;
@@ -81,9 +85,12 @@ class AudioRecorder {
   #patchPeerConnection() {
     const Orig = this.#env.RTCPeerConnection;
     if (!Orig) return;
+    const self = this;
     const onTrack = (track) => this.#onRemoteTrack(track);
     function PatchedRTC(...args) {
       const pc = new Orig(...args);
+      self.#pcs.add(pc);
+      pc.addEventListener("connectionstatechange", () => pc.connectionState === "closed" && self.#pcs.delete(pc));
       pc.addEventListener("track", (e) => {
         if (e.track?.kind === "audio") onTrack(e.track);
       });
@@ -129,6 +136,50 @@ class AudioRecorder {
     }
   }
 
+  // The speaker side: every live audio track a peer connection receives, and every audio/video element that plays a
+  // MediaStream (same-origin frames included), is tapped, so remote voices are recorded even when no "track" event reached us.
+  #scanRemote() {
+    if (!this.#active) return;
+    const found = new Set(this.#remote);
+    for (const pc of this.#pcs) {
+      try {
+        for (const r of pc.getReceivers()) if (r.track?.kind === "audio") found.add(r.track);
+      } catch {
+        // closed connection
+      }
+    }
+    for (const doc of this.#documents()) {
+      for (const el of doc.querySelectorAll("audio,video")) {
+        const stream = el.srcObject;
+        if (stream?.getAudioTracks) for (const t of stream.getAudioTracks()) found.add(t);
+      }
+    }
+    found.delete(this.#local);
+    for (const track of found) {
+      if (track.readyState === "live" && !this.#sources.has(track)) {
+        track.addEventListener("ended", () => this.#disconnect(track), { once: true });
+        this.#connect(track);
+      }
+    }
+    const summary = `${this.#local ? 1 : 0} local, ${this.#sources.size - (this.#sources.has(this.#local) ? 1 : 0)} remote`;
+    if (summary !== this.#tapped) {
+      this.#tapped = summary;
+      console.info(`${LOG} Tapped ${summary}`);
+    }
+  }
+
+  #documents() {
+    const docs = [this.#env.document].filter(Boolean);
+    for (const frame of this.#env.document?.querySelectorAll?.("iframe") ?? []) {
+      try {
+        if (frame.contentDocument) docs.push(frame.contentDocument);
+      } catch {
+        // cross-origin frame
+      }
+    }
+    return docs;
+  }
+
   #disconnect(track) {
     const source = this.#sources.get(track);
     if (!source) return;
@@ -158,6 +209,8 @@ class AudioRecorder {
       this.#active = true;
       if (this.#local) this.#connect(this.#local);
       for (const t of this.#remote) this.#connect(t);
+      this.#scanRemote();
+      this.#scanTimer = setInterval(() => this.#scanRemote(), SCAN_MS);
 
       const mimeType = this.#mime();
       const options = { audioBitsPerSecond: 32000, ...(mimeType ? { mimeType } : {}) };
@@ -205,6 +258,9 @@ class AudioRecorder {
     const wasActive = this.#active;
     this.#active = false;
     clearTimeout(this.#asrTimer);
+    clearInterval(this.#scanTimer);
+    this.#scanTimer = null;
+    this.#tapped = "";
     for (const rec of [this.#asrRecorder, this.#recorder]) {
       try {
         if (rec && rec.state !== "inactive") rec.stop();
