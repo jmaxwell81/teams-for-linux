@@ -129,11 +129,11 @@ function anyVisible(doc, selectors) {
 	return false;
 }
 
-/** Strip Teams' "Calendar | ..." prefix; a bare "Calendar" is not a meeting name. */
+/** Strip Teams' section prefix ("Calendar | ", "Activity | ", "Chat | ", "Calls | ") and "Meeting join "; a bare section name is not a meeting name. */
 function normalizeMeetingName(s) {
 	let name = String(s ?? "").trim();
-	name = name.replace(/^calendar\s*[|｜›>:\-–—]\s*/i, "").trim();
-	return /^calendar$/i.test(name) ? "" : name;
+	name = name.replace(/^(?:calendar|activity|chat|calls)\s*[|｜›>:\-–—]\s*/i, "").replace(/^meeting join\s+/i, "").trim();
+	return /^(?:calendar|activity|chat|calls)$/i.test(name) ? "" : name;
 }
 
 /** The meeting chat's name in the chat list ("Meeting join Weekly Sync" becomes "Weekly Sync"), found by the meeting's thread id. */
