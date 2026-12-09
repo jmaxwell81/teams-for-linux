@@ -11,7 +11,7 @@ const path = require('node:path');
 const { parseHtml } = require('./helpers/miniDom');
 
 const tool = require('../../app/plugins/recorder/renderer/captionRecorder');
-const { readCaptionRows, parseChatMessage, detectMeetingName, normalizeMeetingName, findFirst, ROOT_SELECTORS } = tool.helpers;
+const { readCaptionRows, parseChatMessage, detectMeetingName, pickCalendarEvent, normalizeMeetingName, findFirst, ROOT_SELECTORS } = tool.helpers;
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8');
 
@@ -55,6 +55,30 @@ describe('caption extraction against real Teams markup', () => {
 		assert.strictEqual(detectMeetingName(clientDoc), 'Weekly Sync');
 		assert.strictEqual(normalizeMeetingName('Calendar | Standup'), 'Standup');
 		assert.strictEqual(normalizeMeetingName('Calendar'), '');
+	});
+});
+
+describe('calendar fallback for the meeting name', () => {
+	const at = (h, m) => Date.UTC(2026, 11, 9, h, m);
+	const ev = (subject, s, e, extra = {}) => ({ subject, start: { dateTime: s }, end: { dateTime: e }, isOnlineMeeting: true, ...extra });
+	const events = [
+		ev('ERP-Lite: PoC', '2026-12-09T14:00:00.0000000', '2026-12-09T14:30:00.0000000'),
+		ev('ServiceNow Team Standup', '2026-12-09T15:00:00.0000000', '2026-12-09T15:30:00.0000000'),
+		ev('Hotel booked', '2026-12-04T00:00:00.0000000', '2026-12-12T00:00:00.0000000', { isAllDay: true }),
+		ev('Cancelled sync', '2026-12-09T15:00:00.0000000', '2026-12-09T15:30:00.0000000', { isCancelled: true }),
+	];
+
+	it('picks the running meeting that starts nearest the recording start', () => {
+		assert.strictEqual(pickCalendarEvent(events, at(14, 58), at(15, 20)), 'ServiceNow Team Standup');
+	});
+
+	it('ignores events that ended before the recording and all-day events', () => {
+		assert.strictEqual(pickCalendarEvent(events, at(16, 0), at(16, 5)), '');
+	});
+
+	it('prefers a meeting with a join link over a plain appointment', () => {
+		const list = [ev('Focus time', '2026-12-09T15:00:00.0000000', '2026-12-09T16:00:00.0000000', { isOnlineMeeting: false }), ev('Review', '2026-12-09T15:05:00.0000000', '2026-12-09T16:00:00.0000000')];
+		assert.strictEqual(pickCalendarEvent(list, at(15, 0), at(15, 10)), 'Review');
 	});
 });
 

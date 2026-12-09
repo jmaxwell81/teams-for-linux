@@ -160,6 +160,44 @@ function detectMeetingName(doc, threadId = "") {
 	return meetingNameFromChatList(doc, threadId);
 }
 
+/**
+ * The calendar event this call most likely is: not all-day or cancelled, still
+ * running (or starting within 10 min), starting nearest the recording's start.
+ * Meetings with a join link win over plain appointments.
+ */
+function pickCalendarEvent(events, startMs, nowMs = Date.now()) {
+	let best = "";
+	let bestGap = Infinity;
+	for (const e of Array.isArray(events) ? events : []) {
+		const start = Date.parse(`${e?.start?.dateTime}Z`);
+		const end = Date.parse(`${e?.end?.dateTime}Z`);
+		if (!e?.subject || e.isAllDay || e.isCancelled || !(start <= nowMs + 600000 && end >= startMs)) continue;
+		const gap = Math.abs(start - startMs) + (e.isOnlineMeeting ? 0 : 3600000);
+		const name = normalizeMeetingName(e.subject);
+		if (name && gap < bestGap) {
+			best = name;
+			bestGap = gap;
+		}
+	}
+	return best.slice(0, 200);
+}
+
+/** Calendar lookup with the Teams session's own Graph token (the same one graphApi uses); "" when it is unavailable. */
+async function meetingNameFromCalendar(startMs) {
+	try {
+		const auth = await globalThis.teamsForLinuxReactHandler?.acquireToken?.("https://graph.microsoft.com", {});
+		if (!auth?.token) return "";
+		const from = new Date(startMs - 4 * 3600000).toISOString();
+		const to = new Date(Date.now() + 600000).toISOString();
+		const url = `https://graph.microsoft.com/v1.0/me/calendarView?startDateTime=${from}&endDateTime=${to}&$select=subject,start,end,isAllDay,isCancelled,isOnlineMeeting&$top=50`;
+		const res = await fetch(url, { headers: { Authorization: `Bearer ${auth.token}`, Prefer: 'outlook.timezone="UTC"' } });
+		if (!res.ok) return "";
+		return pickCalendarEvent((await res.json()).value, startMs);
+	} catch {
+		return "";
+	}
+}
+
 /** [{ author, text }] for every caption row inside `root` (default: the whole document). */
 function readCaptionRows(root) {
 	const rows = [];
@@ -381,6 +419,7 @@ class CaptionRecorder {
 	#lastTargetStatus = "";
 	#meetingName = "";
 	#lastStageKey = "";
+	#calendarTriedAt = 0;
 	#observer = null;
 	#observedRoot = null;
 	#warnedNoCaptions = false;
@@ -474,6 +513,7 @@ class CaptionRecorder {
 		this.#meetingThreadId = "";
 		this.#lastTargetStatus = "";
 		this.#warnedNoCaptions = false;
+		this.#calendarTriedAt = 0;
 
 		// A second recording on this page must not scrape the previous meeting's
 		// still-visible captions; a resume after reload must keep capturing.
@@ -595,6 +635,15 @@ class CaptionRecorder {
 			if (name) {
 				this.#meetingName = name;
 				meta.meetingName = name;
+			} else if (Date.now() - this.#calendarTriedAt > 60000) {
+				// Joined from Calendar or a call link: the page title never names the meeting. Ask the calendar, once a minute.
+				this.#calendarTriedAt = Date.now();
+				meetingNameFromCalendar(this.#activeSince).then((n) => {
+					if (n && this.#active && !this.#meetingName) {
+						this.#meetingName = n;
+						this.#ipc.send("plugin:recorder:meta", { meetingName: n });
+					}
+				});
 			}
 		}
 		const stage = findStageRect(this.#doc);
@@ -621,6 +670,7 @@ module.exports.helpers = {
 	inCallSurface,
 	meetingChatBodies,
 	detectMeetingName,
+	pickCalendarEvent,
 	meetingNameFromChatList,
 	normalizeMeetingName,
 	findFirst,
