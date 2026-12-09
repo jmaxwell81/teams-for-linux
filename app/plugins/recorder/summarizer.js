@@ -231,4 +231,36 @@ async function summarizeFolder(folder, cfg, opts) {
   }
 }
 
-module.exports = { summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS, catchUp };
+/**
+ * Summarize finished recordings that have no summary.md (the server was down or busy when they ended),
+ * newest first, one at a time. Returns how many were written.
+ */
+async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldStop = () => false, summarize = summarizeFolder } = {}) {
+  let names = [];
+  try {
+    names = fs.readdirSync(baseDir);
+  } catch {
+    return 0;
+  }
+  const todo = [];
+  for (const name of names) {
+    const folder = path.join(baseDir, name);
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
+      const age = Date.now() - Date.parse(meta.recordedAt);
+      if (meta.state !== "complete" || meta.summary || fs.existsSync(path.join(folder, "summary.md"))) continue;
+      if (!Array.isArray(meta.transcript) || meta.transcript.length < minRows || !(age < days * 86400000)) continue;
+      todo.push({ folder, at: Date.parse(meta.recordedAt) });
+    } catch {
+      // not a recording folder
+    }
+  }
+  let written = 0;
+  for (const { folder } of todo.sort((a, b) => b.at - a.at)) {
+    if (shouldStop()) break;
+    if ((await summarize(folder, cfg)).ok) written++;
+  }
+  return written;
+}
+
+module.exports = { summarizeMissing, summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS, catchUp };

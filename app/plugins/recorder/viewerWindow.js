@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { buildShotsZip } = require("./shotsExport");
+const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
@@ -121,6 +122,14 @@ class ViewerWindow {
       } catch (error) {
         return { ok: false, error: error.message };
       }
+    });
+
+    // Rename the open recording (title, files and folder).
+    this.#ipc.handle("plugin:recorder:local-viewer-rename", (event, title) => {
+      if (!fromViewer(event) || !this.#folder || !isInsideSaveDir(this.#getSaveDir(), this.#folder)) return { ok: false, error: "unavailable" };
+      const result = renameRecording(this.#folder, title);
+      if (result.ok) this.#folder = result.folder;
+      return result;
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).

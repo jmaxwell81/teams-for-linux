@@ -253,6 +253,7 @@
     const mins = Math.round((meta.duration || 0) / 60000);
     $("meta-line").textContent = `${new Date(meta.recordedAt).toLocaleString()} · ${mins} min · ${meta.participants.length} participants`;
     $("btn-reveal").hidden = false;
+    $("btn-rename").hidden = false;
     $("btn-export").hidden = meta.shots.length === 0;
     $("btn-library").hidden = false;
     $("btn-summary").hidden = !data.canSummarize;
@@ -317,6 +318,42 @@
     b.textContent = r.ok ? `Saved ${r.count} images` : r.canceled ? label : r.error || "Export failed.";
     b.disabled = false;
     if (!r.canceled) setTimeout(() => { b.textContent = label; }, 3000);
+  });
+  $("btn-rename").addEventListener("click", () => {
+    const h1 = $("title");
+    if (h1.querySelector("input")) return;
+    const old = data.meta.title || "";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "title-edit";
+    input.maxLength = 200;
+    input.value = old;
+    h1.textContent = "";
+    h1.append(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      let title = old;
+      if (save && input.value.trim() && input.value.trim() !== old) {
+        const r = await window.recorderViewer.rename(input.value).catch(() => ({ ok: false, error: "Rename failed." }));
+        if (r.ok) {
+          data.meta.title = r.title;
+          data.folder = r.folder;
+          title = r.title;
+        } else {
+          $("meta-line").textContent = r.error || "Rename failed.";
+        }
+      }
+      h1.textContent = title || "Meeting recording";
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
   });
   $("btn-summary").addEventListener("click", async () => {
     const btn = $("btn-summary");

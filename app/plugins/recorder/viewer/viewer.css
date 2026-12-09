@@ -84,3 +84,5 @@ input:focus { outline: none; border-color: var(--accent); }
 .lib-title { font-weight: 600; flex: 1; }
 .lib-date { opacity: 0.75; font-size: 12px; white-space: nowrap; }
 .lib-sub-line { opacity: 0.8; font-size: 12px; margin-top: 3px; }
+
+.title-edit { font: inherit; width: min(36em, 100%); padding: 0 .25em; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; }

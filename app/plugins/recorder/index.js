@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
-const { summarizeFolder, catchUp } = require("./summarizer");
+const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
@@ -303,6 +303,14 @@ class RecorderManager {
       this.#refreshCallStatus();
     }, 1000);
     this.#callTimer.unref?.();
+    // Summaries missed because the model server was down or busy when a recording ended.
+    if (this.isSummaryEnabled()) {
+      const sweep = setTimeout(async () => {
+        const n = await summarizeMissing(this.getSaveDir(), this.#config.summary, { shouldStop: () => this.isRecording() });
+        if (n) this.#notify("Meeting summaries caught up", `${n} earlier recording${n === 1 ? "" : "s"} now ${n === 1 ? "has" : "have"} a summary.md.`);
+      }, 45000);
+      sweep.unref?.();
+    }
     const shortcut = this.#config.shortcut;
     if (shortcut) {
       const registered = globalShortcut.register(shortcut, () => this.toggle());
