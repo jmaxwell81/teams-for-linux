@@ -51,6 +51,8 @@ User-facing features and integrations.
 | **Plugins** | `app/plugins/` | Plugin loader, permissions, `ctx` API, panel host, installer, `plugin://` pages | [Plugins](../plugins.md) |
 | **ServiceNow Panel** | `app/plugins/servicenow/` | Built-in plugin: read-only side panel with live ticket counts and lists for ServiceNow filters, copy/insert into Teams | [ServiceNow Panel](../servicenow-panel.md) |
 | **Reminders** | `app/plugins/reminders/` | Repeat alerts for easy-to-miss Teams toasts, replacing each other | [Reminders](../reminders.md) |
+| **AppBus** | `app/plugins/appbus/`, `app/notifications/observed.js` | Local socket mesh that shares notifications with other desktop apps, with declarative rules, history and a shared conformance-vector file | [AppBus](../appbus.md), [spec](./appbus-spec.md) |
+| **MCP server** | `app/plugins/mcp/` | Local MCP endpoint (127.0.0.1, bearer token) that gives AI agents the AppBus tools | [AppBus](../appbus.md) |
 | **WebAuthn / FIDO2** | `app/webauthn/` | Hardware security key support for Linux via fido2-tools interception of navigator.credentials | [ADR-021](./adr/021-webauthn-fido2-linux.md) |
 | **Client Certificate PIN** | `app/clientCertificate/` | Linux smartcard/NSS client-certificate PIN dialog built on the shared secure prompt ([#2639](https://github.com/IsmaelMartinez/teams-for-linux/issues/2639)) | [README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/clientCertificate/README.md) |
 | **Profiles Manager** | `app/profilesManager/` | Multi-account profile storage, switching, and lifecycle management | [ADR-020](./adr/020-multi-account-profile-switcher.md) |

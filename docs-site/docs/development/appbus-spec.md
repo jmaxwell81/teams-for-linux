@@ -19,6 +19,8 @@ Brokerless mesh. Each app runs one **node**: a local socket server plus a client
 
 Discovery: a node lists the registry, connects to every other `<app>`, and rescans every 5 s (and on a failed send). A dead socket file is removed after a failed connect.
 
+One connection per pair carries events both ways. A node dials only the apps whose name sorts after its own and accepts connections from any app, so a pair normally ends up with one connection. If both ends did dial (an implementation that dials everyone), the connection whose dialer sorts first is kept and the other is closed after `peer.hello`; duplicates that slip through are harmless because receivers drop repeated ids. A connection that has not sent `peer.hello` within 5 s is closed. A line longer than the cap closes the connection.
+
 ## 2. Framing and envelope
 
 UTF-8 JSON, one object per line (`\n`), max 256 KiB per line. Unknown fields are ignored and unknown `type`s are delivered, so apps can add data without a version bump.
@@ -87,12 +89,22 @@ One file per app, `appbus-rules.json`, in that app's data dir. Declarative only:
   - `{ "forward": { "to": ["outlook-ii"] } }`: egress only; `*` means every peer.
   - `{ "drop": true }`: end processing, nothing further happens.
   - `{ "tag": "label" }`: adds to `data.tags` (visible to later rules and MCP).
+- **Semantics pinned by the vectors**: a type pattern of `*` alone (or no `when.type`) matches every type; an inner `*` matches exactly one segment; a trailing `.*` needs at least one more segment. `contains` and `in` ignore case; `regex` is case-sensitive unless it starts with `(?i)`. A missing field reads as the empty string, a number as its text, an array field matches when any element does (`not` negates the whole). `priority` defaults to 100. Actions in the result: `notify` is listed once however many rules ask; `forward` is only valid in egress rules (the validator rejects it in ingress ones); `set` cannot write `tags`, use `tag`. `drop` ends processing and the result is `[{ "drop": true }]` alone, with the event as modified so far. `set` and `tag` change the returned event and are not listed in `actions`. Rules that only `set` or `tag` do not count as acting, so the default still applies.
 - **`stop`**: when true, no lower-priority rule runs after this one matched. Rules run in ascending `priority`, then file order.
 - **Defaults** apply when no rule acted: `ingress` is `notify` or `drop`; `egress` is `forward:*`, `forward:<app,..>` or `drop`.
 - **Limits**: 200 rules, 20 actions per rule, 64 KiB file.
-- **`version`**: integer, strictly increasing. A writer must send the version it read plus one. This is the optimistic lock that makes concurrent human and agent edits safe.
+- **`version`**: integer, strictly increasing. A writer must send the version it read plus one. This is the optimistic lock that makes concurrent human and agent edits safe. A hand edit of the file that does not raise the version is refused like any invalid file. A rollback writes the old content as a new version (current plus one).
 
-Rule evaluation is a pure function `evaluate(rules, stage, event) -> { event, actions }` so it is unit-testable and identical in every language. The vectors file holds cases of `{ rules, stage, event, expect }`.
+Rule evaluation is a pure function `evaluate(rules, stage, event) -> { event, actions }` so it is unit-testable and identical in every language. `actions` holds `{ "notify": {} }`, `{ "forward": { "to": [...] } }` or `{ "drop": true }`, and the default action when no rule acted.
+
+### Conformance vectors
+
+`appbus-vectors.json` (format 1, kept identical in every app) has four lists:
+
+- `cases`: `{ name, rules, stage, event, expect: { actions, event } }`. `evaluate(rules, stage, event)` must deep-equal `expect`.
+- `invalid`: `{ name, rules, pointers }`. The validator must report exactly those JSON pointers (any order).
+- `valid`: `{ name, rules }`. The validator must report nothing.
+- `transport`: `{ kind: "receive", self, seen, line | raw, padData?, expect: { result: "deliver" | "drop", reason? } }` (reasons: `oversize`, `invalid`, `version`, `loop`, `duplicate`; `padData: N` means add a string of N characters as `data.pad` before encoding); `{ kind: "send", self, event, peers, to, expect: { to, hops } }`; `{ kind: "subscribe", types, type, expect }`.
 
 ## 5. Agent access (MCP)
 
@@ -109,7 +121,9 @@ Each app exposes the same MCP tools, backed by the node in that app. Names are i
 | `rules_set` | replace the file; requires `expected_version`; refused when validation fails or the version is stale; keeps the previous file in history |
 | `rules_history` / `rules_rollback` | list the last 20 versions and restore one |
 
-Safety: `rules_set` and `bus_publish` can be switched off per app with the option `mcp.allowWrites` (default on, because rules are declarative and every change is in history and shown in the app). The MCP endpoint binds `127.0.0.1` only and needs a bearer token stored `0600`, as Outlook II's `olmcp` does today.
+Transport: MCP Streamable HTTP, JSON-RPC over `POST /mcp` (protocol 2025-03-26, no sessions). Results are JSON text; a refused change (stale version, invalid document) comes back as a tool result with `isError: true` and the reason, so an agent can act on it. `rules_rollback` takes `{ version, expected_version? }` and writes the restored rules as a new version. An app may add tools of its own, for example Teams II's menu actions, but not rename these.
+
+Safety: `rules_set` and `bus_publish` (and `rules_rollback`) can be switched off per app with the option `mcp.allowWrites` (default on, because rules are declarative and every change is in history and shown in the app). The MCP endpoint binds `127.0.0.1` only, needs a bearer token stored `0600`, rejects any request carrying an `Origin` header or a `Host` other than the loopback address and its port, and caps bodies at 1 MB, as Outlook II's `olmcp` does today. Teams II listens on port 47893 by default and also hides the write tools from `tools/list` when they are off.
 
 ## 6. Adding an app
 

@@ -41,6 +41,7 @@ const sidebars: SidebarsConfig = {
         'meeting-recorder',
         'keep-alive',
         'reminders',
+        'appbus',
         'servicenow-panel',
         'plugins',
         'certificate',
@@ -59,6 +60,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'development/ipc-api',
             'development/dbus-control',
+            'development/appbus-spec',
             'development/log-config',
             'development/release-info',
           ],
