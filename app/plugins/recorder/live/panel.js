@@ -302,6 +302,30 @@
     out.replaceChildren();
   }
 
+  // The "Saved." line: where the summary stands, with the elapsed time and an estimate while it runs (ticks from startedAt).
+  let sumTick = null;
+  function renderSaved() {
+    const live = state?.live;
+    const saved = Boolean(live) && !live.recording && live.rows.length > 0 && Boolean(live.folder);
+    const sum = live?.summary ?? { phase: "idle" };
+    const busy = sum.phase === "queued" || sum.phase === "running";
+    $("saved-text").textContent = !saved
+      ? ""
+      : sum.phase === "queued"
+        ? "Saved. Waiting to summarize..."
+        : sum.phase === "running"
+          ? `Saved. Summarizing... ${window.SummaryProgress.progressText(sum)}`.trim()
+          : sum.phase === "done"
+            ? `Saved. Summary ready${summaryStale ? " (not updated for your edits)" : ""}.`
+            : sum.phase === "failed"
+              ? `Saved. Summary failed: ${sum.error || "see the log"}`
+              : sum.phase === "cancelled"
+                ? "Saved. Summary cancelled."
+                : "Saved.";
+    $("btn-cancel-summary").hidden = !(saved && busy);
+  }
+  $("btn-cancel-summary").addEventListener("click", () => api.cancelSummary());
+
   function render() {
     if (!state) return;
     const { live } = state;
@@ -319,9 +343,10 @@
     $("btn-new").hidden = !live.recording;
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
-    const sum = live.summary ?? { phase: "idle" };
     if (live.recording) summaryStale = false;
-    $("saved-text").textContent = !saved ? "" : sum.phase === "running" ? "Saved. Summarizing..." : sum.phase === "done" ? `Saved. Summary ready${summaryStale ? " (not updated for your edits)" : ""}.` : sum.phase === "failed" ? `Saved. Summary failed: ${sum.error || "see the log"}` : "Saved.";
+    renderSaved();
+    clearInterval(sumTick);
+    sumTick = !live.recording && live.summary?.phase === "running" ? setInterval(renderSaved, 1000) : null;
     renderElapsed();
     clearInterval(tick);
     tick = live.recording ? setInterval(renderElapsed, 1000) : null;

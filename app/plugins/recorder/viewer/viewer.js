@@ -352,20 +352,35 @@
   }
 
   // Where this recording's summary stands: waiting for another, running, failed (with the reason). Finished and idle show nothing here.
+  let summaryTick = null;
   function setSummaryStatus(status) {
     const box = $("summary-status");
     const phase = status?.phase ?? "idle";
+    clearInterval(summaryTick);
     box.replaceChildren();
     box.dataset.phase = phase;
+    const cancel = () => {
+      const btn = el("button", "btn", "Cancel summary");
+      btn.type = "button";
+      btn.addEventListener("click", () => window.recorderViewer.cancelSummary());
+      return btn;
+    };
     if (phase === "queued") {
-      box.append(el("span", "spin"), el("span", null, "Waiting for another summary to finish…"));
+      box.append(el("span", "spin"), el("span", null, "Waiting for another summary to finish…"), cancel());
     } else if (phase === "running") {
-      box.append(el("span", "spin"), el("span", null, "Summarizing this recording… it can take a few minutes. The summary appears here when it is ready."));
+      // Ticks once a second from the start time the main process recorded: no pushes needed for the clock.
+      const text = el("span");
+      const draw = () => (text.textContent = `Summarizing this recording… ${window.SummaryProgress.progressText(status) || "it can take a few minutes"}. The summary appears here when it is ready.`);
+      draw();
+      summaryTick = setInterval(draw, 1000);
+      box.append(el("span", "spin"), text, cancel());
     } else if (phase === "failed") {
       const retry = status.retrying ? " Trying again automatically." : " Use Summarize to try again.";
       box.append(el("span", null, `Summary failed: ${status.error || "the summary server did not answer"}.${retry}`));
+    } else if (phase === "cancelled") {
+      box.append(el("span", null, "Summary cancelled. Use Summarize to try again."));
     }
-    box.hidden = !["queued", "running", "failed"].includes(phase);
+    box.hidden = !["queued", "running", "failed", "cancelled"].includes(phase);
     if (!box.hidden) $("summary-block").open = true; // someone is waiting for it: show the status
     const btn = $("btn-summary");
     if (!btn.hidden) {

@@ -8,7 +8,7 @@ const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-edit"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -234,6 +234,8 @@ class RecorderLivePanel {
       this.#openViewer(this.#recorder.getLiveState().folder ?? null);
       return true;
     });
+    // Stop the summary of the recording the panel shows (running or waiting).
+    ipcMain.handle("plugin:recorder:local-live-cancel-summary", (event) => mine(event) && this.#recorder.cancelSummary(this.#recorder.getLiveState().folder));
     // Summarize the last N seconds of the running recording with the configured summary model.
     ipcMain.handle("plugin:recorder:local-live-catch-up", (event, seconds) => (mine(event) ? this.#recorder.catchUp(seconds) : { ok: false, error: "denied" }));
     // Read the open meeting chat now and add its messages (time sent, author) to the running recording.

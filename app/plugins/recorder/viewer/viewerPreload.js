@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   addImage: (bytes, caption) => ipcRenderer.invoke("plugin:recorder:local-viewer-add-image", bytes, String(caption ?? "")),
   pickImage: (caption) => ipcRenderer.invoke("plugin:recorder:local-viewer-pick-image", String(caption ?? "")),
   editEntry: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-edit-entry", { uid: req?.uid, index: req?.index, expected: req?.expected, text: req?.text }),
-  onSummary: (callback) => ipcRenderer.on("plugin:recorder:local-viewer-summary", (_event, state) => callback(state)),
+  onSummary: (callback) => {
+    ipcRenderer.on("plugin:recorder:local-viewer-summary", (_event, state) => callback(state));
+  },
+  cancelSummary: () => ipcRenderer.invoke("plugin:recorder:local-viewer-cancel-summary"),
   summarize: () => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize"),
 });

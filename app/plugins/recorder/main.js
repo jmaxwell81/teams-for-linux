@@ -63,6 +63,7 @@ exports.activate = (ctx) => {
     onLive: (state) => live?.onLive(state),
     openSettings: (section) => core.openSettings(section),
     onSummaryState: (folder) => viewer?.pushSummaryState(folder),
+    summaryHistoryFile: core.stateFile("recorder-summary-times.json"),
     onShotAdded: (folder) => viewer?.reloadIfShowing(folder),
     // Interval screenshots of a saved region: one silent native-resolution grab of a monitor, the same backends as the manual Region.
     grabDisplay: (spec, opts) => snap.grabDisplay(spec, opts),
@@ -72,6 +73,7 @@ exports.activate = (ctx) => {
     getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
     summarize: manager.isSummaryEnabled() ? (folder) => manager.summarizeQueued(folder) : null,
     getSummaryStatus: (folder) => manager.getSummaryStatus(folder),
+    cancelSummary: (folder) => manager.cancelSummary(folder),
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
   });

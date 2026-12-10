@@ -48,6 +48,7 @@ class ViewerWindow {
   #getSaveDir;
   #summarize;
   #getSummaryStatus;
+  #cancelSummary;
   #addImage;
   #editEntry;
   #getRecentCount;
@@ -64,8 +65,9 @@ class ViewerWindow {
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    */
-  constructor({ getSaveDir, summarize = null, getSummaryStatus = () => ({ phase: "idle" }), getRecentCount = () => 15, addImage = null, editEntry = null }) {
+  constructor({ getSaveDir, summarize = null, getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null }) {
     this.#getSummaryStatus = getSummaryStatus;
+    this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
     this.#editEntry = editEntry;
     this.#getSaveDir = getSaveDir;
@@ -192,6 +194,9 @@ class ViewerWindow {
       if (!fromViewer(event) || !this.#folder || !this.#summarize) return { ok: false, error: "unavailable" };
       return this.#summarize(this.#folder);
     });
+
+    // Stop the open recording's summary (running or waiting); no automatic retry follows.
+    this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
   }
 
   /** Remove the IPC handlers and close the window. */

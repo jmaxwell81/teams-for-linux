@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld("recorderLive", {
   snap: (mode, caption) => ipcRenderer.invoke("plugin:recorder:local-live-snap", { mode: String(mode), caption: String(caption ?? "") }),
   chooseRegion: () => ipcRenderer.invoke("plugin:recorder:local-live-choose-region"),
   edit: (uid, text) => ipcRenderer.invoke("plugin:recorder:local-live-edit", { uid: String(uid ?? ""), text }),
+  cancelSummary: () => ipcRenderer.invoke("plugin:recorder:local-live-cancel-summary"),
   hide: () => ipcRenderer.invoke("plugin:recorder:local-live-hide"),
 });

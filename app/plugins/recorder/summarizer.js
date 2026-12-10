@@ -133,25 +133,27 @@ function resolveConfig(cfg) {
   };
 }
 
-async function postJson(url, body, fetchFn, timeoutMs) {
+async function postJson(url, body, fetchFn, timeoutMs, signal) {
+  signal?.throwIfAborted();
   const res = await fetchFn(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
 /** One prompt in, one completion out. */
-async function complete(prompt, resolved, fetchFn, timeoutMs) {
+async function complete(prompt, resolved, fetchFn, timeoutMs, signal) {
   if (resolved.provider === "ollama") {
     const json = await postJson(
       `${resolved.base}/api/generate`,
       { model: resolved.model, prompt, stream: false, think: false, options: { num_ctx: 32768 } },
       fetchFn,
       timeoutMs,
+      signal,
     );
     return stripThink(json.response ?? "");
   }
@@ -160,6 +162,7 @@ async function complete(prompt, resolved, fetchFn, timeoutMs) {
     { model: resolved.model, messages: [{ role: "user", content: prompt }], stream: false },
     fetchFn,
     timeoutMs,
+    signal,
   );
   return stripThink(json.choices?.[0]?.message?.content ?? "");
 }
@@ -197,7 +200,7 @@ ${body}`;
  * @param {object} cfg - recorder.summary config
  * @returns {Promise<string>}
  */
-async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS } = {}) {
+async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
   if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
@@ -205,7 +208,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const lines = transcriptLines(meta);
   if (lines.length === 0) throw new Error("the transcript is empty");
   const full = lines.join("\n");
-  const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs);
+  const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs, signal);
 
   if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full));
 
@@ -249,7 +252,7 @@ async function summarizeFolder(folder, cfg, opts) {
  * Summarize finished recordings that have no summary.md (the server was down or busy when they ended),
  * newest first, one at a time. Returns how many were written.
  */
-async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldStop = () => false, summarize = summarizeFolder } = {}) {
+async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldStop = () => false, skip = () => false, summarize = summarizeFolder } = {}) {
   let names = [];
   try {
     names = fs.readdirSync(baseDir);
@@ -259,6 +262,7 @@ async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldSt
   const todo = [];
   for (const name of names) {
     const folder = path.join(baseDir, name);
+    if (skip(folder)) continue;
     try {
       const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
       const age = Date.now() - Date.parse(meta.recordedAt);

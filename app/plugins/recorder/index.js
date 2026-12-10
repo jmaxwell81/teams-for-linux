@@ -1,9 +1,11 @@
 const { globalShortcut, Notification, shell } = require("electron");
 const { createIpcScope } = require("./ipcScope");
+const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
+const summaryHistory = require("./summaryHistory");
 const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
@@ -61,7 +63,6 @@ class RecorderManager {
   #ipc = createIpcScope();
   #shortcut = null;
   #lastFolder = null;
-  #summaryState = { phase: "idle" };
   #applied = { screenshots: false, interval: 5, audio: false, source: "teams" }; // what the running recording was started with
   #shotHint = ""; // why interval screenshots capture the Teams window instead of the chosen region
   #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
@@ -69,6 +70,9 @@ class RecorderManager {
   #summaryQueue = Promise.resolve();
   #summaryPending = 0;
   #summaryByFolder = new Map();
+  #summaryRun = null; // { folder, controller } of the summary in flight, so Cancel can abort its request
+  #summaryDropped = new Set(); // queued folders cancelled before their turn
+  #summaryCancelled = new Set(); // folders the user cancelled: the sweep leaves them alone until Summarize is used by hand
   #sweepTimer = null;
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
@@ -123,8 +127,8 @@ class RecorderManager {
   }
 
   /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
-  summarize(folder) {
-    return summarizeFolder(folder, this.#config.summary);
+  summarize(folder, signal) {
+    return summarizeFolder(folder, this.#config.summary, { signal });
   }
 
   /**
@@ -233,7 +237,7 @@ class RecorderManager {
       autoStartOnMeeting: c.autoStartOnMeeting === true,
     };
     const s = this.#session;
-    options.summary = this.#summaryState;
+    options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     if (s) {
       return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: withShotSrc(windowRows(s.merged()), s.dir), folder: s.dir, ...options };
     }
@@ -791,12 +795,12 @@ class RecorderManager {
     this.#setFolderSummary(folder, { phase: "queued", attempt });
     this.#showSummaryQueue();
     this.#summaryQueue = this.#summaryQueue
-      .then(() => this.#summarizeInBackground(folder, attempt))
+      .then(() => (this.#summaryDropped.delete(folder) ? { ok: false, cancelled: true, error: "cancelled" } : this.#summarizeInBackground(folder, attempt)))
       .then((result) => {
         done?.(result);
         // A failure (server busy or restarting) is tried again twice, a few minutes apart, whatever is recording by then.
-        // A summary someone asked for by hand (done) is not retried behind their back.
-        if (!result.ok && attempt < 3 && !done) {
+        // A summary someone asked for by hand (done) is not retried behind their back, and neither is a cancelled one.
+        if (!result.ok && !result.cancelled && attempt < 3 && !done) {
           this.#setFolderSummary(folder, { phase: "failed", attempt, error: String(result.error ?? "").slice(0, 200), retrying: true });
           const retry = setTimeout(() => this.#enqueueSummary(folder, attempt + 1), SUMMARY_RETRY_MS);
           retry.unref?.();
@@ -809,13 +813,15 @@ class RecorderManager {
       });
   }
 
-  // The summary state of each folder, for the viewer window showing it (queued, running, done, failed + error).
+  // The summary state of each folder, the one source for the viewer window and the live panel (queued, running + startedAt/etaMs,
+  // done, failed + error, cancelled).
   #setFolderSummary(folder, state) {
     this.#summaryByFolder.set(folder, state);
     this.#hooks.onSummaryState?.(folder);
+    this.#notifyLive();
   }
 
-  /** @returns {{phase: "idle"|"queued"|"running"|"done"|"failed", attempt?: number, error?: string, retrying?: boolean}} */
+  /** @returns {{phase: "idle"|"queued"|"running"|"done"|"failed"|"cancelled", attempt?: number, startedAt?: number, etaMs?: number|null, error?: string, retrying?: boolean}} */
   getSummaryStatus(folder) {
     return this.#summaryByFolder.get(folder) ?? { phase: "idle" };
   }
@@ -823,11 +829,24 @@ class RecorderManager {
   /** A summary asked for by hand (the viewer's button): waits its turn behind running ones; resolves with { ok, text | error }. */
   summarizeQueued(folder) {
     if (!this.isSummaryEnabled()) return Promise.resolve({ ok: false, error: "Summaries are not enabled." });
+    this.#summaryCancelled.delete(folder);
     return new Promise((resolve) => this.#enqueueSummary(folder, 1, resolve));
   }
 
+  /** Cancel the summary of `folder`: abort the request when it is running, drop it when it is queued. No retry follows. */
+  cancelSummary(folder) {
+    const phase = this.getSummaryStatus(folder).phase;
+    if (phase !== "queued" && phase !== "running") return false;
+    this.#summaryCancelled.add(folder);
+    this.#setFolderSummary(folder, { phase: "cancelled" });
+    if (this.#summaryRun?.folder === folder) this.#summaryRun.controller.abort();
+    else this.#summaryDropped.add(folder);
+    this.#showSummaryQueue();
+    return true;
+  }
+
   #showSummaryQueue() {
-    const n = this.#summaryPending;
+    const n = this.#summaryPending - this.#summaryDropped.size;
     this.#hooks.setTrayStatus?.(n > 0 ? `Summarizing meeting${n > 1 ? ` (${n} waiting)` : ""}...` : "", "summary");
   }
 
@@ -836,33 +855,50 @@ class RecorderManager {
     if (!this.isSummaryEnabled() || this.#summaryPending > 0) return;
     this.#summaryPending++;
     try {
-      const n = await summarizeMissing(this.getSaveDir(), this.#config.summary, { shouldStop: () => this.#summaryPending > 1 });
+      const n = await summarizeMissing(this.getSaveDir(), this.#config.summary, {
+        shouldStop: () => this.#summaryPending > 1,
+        skip: (folder) => this.#summaryCancelled.has(folder),
+        summarize: (folder) => this.#summarizeInBackground(folder, 1, true),
+      });
       if (n) this.#notify("Meeting summaries caught up", `${n} earlier recording${n === 1 ? "" : "s"} now ${n === 1 ? "has" : "have"} a summary.md.`);
     } finally {
       this.#summaryPending--;
     }
   }
 
-  /** @returns {Promise<{ok: boolean, text?: string, error?: string}>} */
-  async #summarizeInBackground(folder, attempt = 1) {
+  /** @returns {Promise<{ok: boolean, text?: string, error?: string, cancelled?: boolean}>} */
+  async #summarizeInBackground(folder, attempt = 1, quiet = false) {
     console.info("[Recorder] Summarizing the recording");
-    this.#summaryState = { phase: "running", folder };
-    this.#setFolderSummary(folder, { phase: "running", attempt });
-    this.#notify("Summarizing the meeting", "summary.md will appear next to the transcript in a minute or two.");
-    this.#notifyLive();
-    const result = await this.summarize(folder);
+    const startedAt = Date.now();
+    const file = this.#hooks.summaryHistoryFile;
+    let size = 0;
+    try {
+      size = fs.statSync(path.join(folder, "meta.json")).size;
+    } catch {
+      // the summarizer reports a missing meta.json
+    }
+    const etaMs = file ? summaryHistory.estimate(summaryHistory.load(file), size) : null;
+    const controller = new AbortController();
+    this.#summaryRun = { folder, controller };
+    this.#setFolderSummary(folder, { phase: "running", attempt, startedAt, etaMs });
+    if (!quiet) this.#notify("Summarizing the meeting", "summary.md will appear next to the transcript in a minute or two.");
+    const result = await this.summarize(folder, controller.signal);
+    this.#summaryRun = null;
+    if (controller.signal.aborted) {
+      console.info("[Recorder] Summary cancelled");
+      return { ok: false, cancelled: true, error: "cancelled" };
+    }
     if (result.ok) {
       console.info("[Recorder] Summary saved");
-      this.#summaryState = { phase: "done", folder };
+      if (file) summaryHistory.record(file, { ms: Math.max(1, Date.now() - startedAt), size });
       this.#setFolderSummary(folder, { phase: "done" });
-      this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
+      if (!quiet) this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
       this.#hooks.onSummary?.(folder);
     } else {
       console.warn(`[Recorder] Summary failed: ${result.error}`);
-      this.#summaryState = { phase: "failed", folder, error: String(result.error ?? "").slice(0, 200) };
       this.#setFolderSummary(folder, { phase: "failed", attempt, error: String(result.error ?? "").slice(0, 200), retrying: false });
       this.#hooks.setTrayStatus?.("Summary failed, trying again later (or retry from the recordings viewer)", "summary");
-      this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
+      if (!quiet) this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
     }
     this.#notifyLive.flush();
     return result;
