@@ -9,7 +9,8 @@ const path = require('node:path');
 // asserts on the page source: the CSP lock and the click-to-play wiring.
 const dir = path.join(__dirname, '..', '..', 'app', 'plugins', 'recorder', 'viewer');
 const html = fs.readFileSync(path.join(dir, 'viewer.html'), 'utf8');
-const js = fs.readFileSync(path.join(dir, 'viewer.js'), 'utf8');
+// The page script is split by feature (viewer.js, player.js, ...): assert on all of them together.
+const js = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && f !== 'viewerPreload.js').map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 
 describe('viewer page', () => {
 	it('is locked down: no network, no remote scripts, no inline script', () => {
@@ -26,7 +27,7 @@ describe('viewer page', () => {
 	});
 
 	it('clicking a transcript line seeks the audio and playback highlights the current line', () => {
-		assert.match(js, /audio\.currentTime = T\.audioSeconds\(entry\.timestamp, data\.meta\.audioOffsetMs\)/);
+		assert.match(js, /audio\.currentTime = T\.audioSeconds\(entry\.timestamp, S\.data\.meta\.audioOffsetMs\)/);
 		assert.match(js, /audio\.play\(\)/);
 		assert.match(js, /addEventListener\("timeupdate", \(\) => syncTo\(audioMs\(\)\)\)/);
 		assert.match(js, /\$\("transcript-list"\)\.addEventListener\("click"/);
@@ -34,6 +35,6 @@ describe('viewer page', () => {
 
 	it('the audio element exists and stays hidden until audio.webm is present', () => {
 		assert.match(html, /<audio id="audio"[^>]*\bhidden\b/);
-		assert.match(js, /if \(data\.audioUrl\)/);
+		assert.match(js, /if \(S\.data\.audioUrl\)/);
 	});
 });
