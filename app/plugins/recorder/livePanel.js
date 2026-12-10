@@ -4,10 +4,11 @@ const { ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { PanelHost } = require("../panelHost");
 const { validMonitorSpec, validPickerPercent } = require("./snap/displays");
+const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-edit"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-edit"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -19,6 +20,8 @@ const OPTIONS = {
   pickerMonitor: { path: "recorder.snap.pickerMonitor", valid: validMonitorSpec },
   pickerSizePercent: { path: "recorder.snap.pickerSizePercent", valid: validPickerPercent },
   captureMonitor: { path: "recorder.snap.captureMonitor", valid: validMonitorSpec },
+  screenshotSource: { path: "recorder.screenshotSource", valid: (v) => v === "teams" || v === "region" },
+  screenshotsInline: { path: "recorder.screenshotsInline", valid: (v) => typeof v === "boolean" },
   screenshotIntervalSec: { path: "recorder.screenshotIntervalSec", valid: (v) => Number.isInteger(v) && v >= 1 && v <= 3600 },
 };
 
@@ -130,6 +133,32 @@ class RecorderLivePanel {
     }
   }
 
+  /**
+   * Pick the part of a monitor the interval screenshots capture, on the same picker as the Region screenshot, and save it as
+   * recorder.screenshotRegion (fractions of the monitor, checked here again) with recorder.screenshotSource "region", through
+   * the Settings store so it applies to a running recording. The panel steps aside while the monitor is grabbed.
+   * @returns {Promise<{ok: true, message: string} | {ok: false, canceled?: boolean, error?: string}>}
+   */
+  async chooseRegion() {
+    if (!this.#snap?.chooseRegion) return { ok: false, error: "Screenshots are not available." };
+    const hide = this.isVisible();
+    if (hide) {
+      this.hide();
+      await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
+    }
+    try {
+      const picked = await this.#snap.chooseRegion();
+      if (!picked.ok) return picked;
+      const region = validateRegion(picked.region);
+      if (!region) return { ok: false, error: "The chosen region was not valid." };
+      const saved = this.#save({ "recorder.screenshotRegion": region, "recorder.screenshotSource": "region" });
+      return saved?.ok === true ? { ok: true, message: `Screenshot region saved: ${describeRegion(region)}.` } : { ok: false, error: "The region could not be saved." };
+    } finally {
+      if (hide) this.show();
+      this.#host?.pushState();
+    }
+  }
+
   show() {
     if (!this.isEnabled()) return;
     this.initialize();
@@ -182,6 +211,8 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-get-state", (event) => (mine(event) ? this.#snapshot() : null));
     // Start or stop the recording.
     ipcMain.handle("plugin:recorder:local-live-toggle", async (event) => mine(event) && (await this.#recorder.toggle(), true));
+    // Finish the running recording (it is saved and summarized in the background) and start a new one at once.
+    ipcMain.handle("plugin:recorder:local-live-new", async (event) => mine(event) && (await this.#recorder.startNew(), true));
     // Change one switch; it is written to config.json by the Settings store and takes effect in the running recording.
     ipcMain.handle("plugin:recorder:local-live-set-option", (event, req) => {
       const option = Object.hasOwn(OPTIONS, req?.key) ? OPTIONS[req.key] : null;
@@ -227,6 +258,8 @@ class RecorderLivePanel {
         if (hide) this.show();
       }
     });
+    // Choose the part of a monitor the interval screenshots capture (opens the region picker) and save it in the settings.
+    ipcMain.handle("plugin:recorder:local-live-choose-region", (event) => (mine(event) ? this.chooseRegion() : { ok: false, error: "denied" }));
     // Replace the text of one transcript row (named by its uid) with what the user typed; the old text is not kept.
     ipcMain.handle("plugin:recorder:local-live-edit", (event, req) => {
       if (!mine(event) || typeof req?.uid !== "string" || req.uid.length === 0 || req.uid.length > 64 || typeof req.text !== "string") return { ok: false, error: "denied" };

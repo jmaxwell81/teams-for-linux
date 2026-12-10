@@ -2020,6 +2020,9 @@
         "saveDir": "~/Documents/Teams Recordings",
         "screenshots": false,
         "screenshotIntervalSec": 5,
+        "screenshotSource": "teams",
+        "screenshotRegion": null,
+        "screenshotsInline": true,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -2089,7 +2092,25 @@
           "path": "screenshotIntervalSec",
           "type": "number",
           "default": 5,
-          "description": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
+          "description": "Seconds between screenshots when recorder.screenshots is on (minimum 1; a screen region is never captured more often than every 3 seconds)."
+        },
+        {
+          "path": "screenshotSource",
+          "type": "string",
+          "default": "teams",
+          "description": "What the interval screenshots capture: teams (default, the Teams window, cropped to the meeting stage when known) or region (a part of a monitor you chose, taken at the monitor's native resolution like the manual Region screenshot). Choose the region with the live panel's Choose region button or Plugins > Meeting recorder > Screenshot. Without a usable region the Teams window is captured instead."
+        },
+        {
+          "path": "screenshotRegion",
+          "type": "object",
+          "default": null,
+          "description": "The part of a monitor that source region captures: { monitor, x, y, width, height }. monitor is teams, primary, cursor, a number (position in the display list) or part of a monitor's name; x, y, width and height are fractions from 0 to 1 of that monitor, so the region survives a resolution change. Set it with the Choose region button rather than by hand. Empty means none chosen."
+        },
+        {
+          "path": "screenshotsInline",
+          "type": "boolean",
+          "default": true,
+          "description": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
         },
         {
           "path": "autoStartOnMeeting",

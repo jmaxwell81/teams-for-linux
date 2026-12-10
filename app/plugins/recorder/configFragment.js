@@ -11,6 +11,9 @@ module.exports = {
         "saveDir": "~/Documents/Teams Recordings",
         "screenshots": false,
         "screenshotIntervalSec": 5,
+        "screenshotSource": "teams",
+        "screenshotRegion": null,
+        "screenshotsInline": true,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -72,7 +75,19 @@ module.exports = {
         },
         "screenshotIntervalSec": {
           "type": "number",
-          "describe": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
+          "describe": "Seconds between screenshots when recorder.screenshots is on (minimum 1; a screen region is never captured more often than every 3 seconds)."
+        },
+        "screenshotSource": {
+          "type": "string",
+          "describe": "What the interval screenshots capture: teams (default, the Teams window, cropped to the meeting stage when known) or region (a part of a monitor you chose, taken at the monitor's native resolution like the manual Region screenshot). Choose the region with the live panel's Choose region button or Plugins > Meeting recorder > Screenshot. Without a usable region the Teams window is captured instead."
+        },
+        "screenshotRegion": {
+          "type": "object",
+          "describe": "The part of a monitor that source region captures: { monitor, x, y, width, height }. monitor is teams, primary, cursor, a number (position in the display list) or part of a monitor's name; x, y, width and height are fractions from 0 to 1 of that monitor, so the region survives a resolution change. Set it with the Choose region button rather than by hand. Empty means none chosen."
+        },
+        "screenshotsInline": {
+          "type": "boolean",
+          "describe": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
         },
         "autoStartOnMeeting": {
           "type": "boolean",
@@ -238,6 +253,9 @@ module.exports = {
             "fields": [
               "recorder.screenshots",
               "recorder.screenshotIntervalSec",
+              "recorder.screenshotSource",
+              "recorder.screenshotRegion",
+              "recorder.screenshotsInline",
               "recorder.audio"
             ]
           },
@@ -295,6 +313,26 @@ module.exports = {
         "min": 1,
         "max": 3600,
         "integer": true
+      },
+      "recorder.screenshotSource": {
+        "widget": "select",
+        "choices": [
+          "teams",
+          "region"
+        ],
+        "choiceLabels": [
+          "Teams window",
+          "Chosen part of a monitor"
+        ],
+        "label": "Screenshot source"
+      },
+      "recorder.screenshotRegion": {
+        "widget": "region",
+        "label": "Screenshot region",
+        "note": "Read-only here: choose it with the Choose region button in the live panel or Plugins > Meeting recorder > Screenshot > Choose screenshot region."
+      },
+      "recorder.screenshotsInline": {
+        "label": "Show screenshots in the transcript"
       },
       "recorder.weekStart": {
         "widget": "select",
@@ -396,6 +434,9 @@ module.exports = {
       "recorder.saveDir",
       "recorder.screenshots",
       "recorder.screenshotIntervalSec",
+      "recorder.screenshotSource",
+      "recorder.screenshotRegion",
+      "recorder.screenshotsInline",
       "recorder.audio",
       "recorder.autoStartOnMeeting",
       "recorder.weekStart",

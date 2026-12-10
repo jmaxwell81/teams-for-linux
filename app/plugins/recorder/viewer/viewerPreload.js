@@ -9,9 +9,11 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   open: (folder, index) => ipcRenderer.invoke("plugin:recorder:local-viewer-open", String(folder ?? ""), Number(index)),
   exportShots: () => ipcRenderer.invoke("plugin:recorder:local-viewer-export-shots"),
   reveal: () => ipcRenderer.invoke("plugin:recorder:local-viewer-reveal"),
+  renameFolder: (dir, title) => ipcRenderer.invoke("plugin:recorder:local-viewer-rename-folder", String(dir ?? ""), String(title ?? "")),
   rename: (title) => ipcRenderer.invoke("plugin:recorder:local-viewer-rename", title),
   addImage: (bytes, caption) => ipcRenderer.invoke("plugin:recorder:local-viewer-add-image", bytes, String(caption ?? "")),
   pickImage: (caption) => ipcRenderer.invoke("plugin:recorder:local-viewer-pick-image", String(caption ?? "")),
   editEntry: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-edit-entry", { uid: req?.uid, index: req?.index, expected: req?.expected, text: req?.text }),
+  onSummary: (callback) => ipcRenderer.on("plugin:recorder:local-viewer-summary", (_event, state) => callback(state)),
   summarize: () => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize"),
 });

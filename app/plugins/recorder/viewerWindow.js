@@ -18,7 +18,7 @@ function loadFolderData(folder) {
   meta.shots = Array.isArray(meta.shots) ? meta.shots : [];
   meta.participants = Array.isArray(meta.participants) ? meta.participants : [];
   const url = (rel) => pathToFileURL(path.join(folder, rel)).href;
-  // Images added by hand are files beside the transcript; a name that is not manual-NNNN.png|jpg|webp is never turned into a URL.
+  // Images added by hand are files beside the transcript; a name that is not manual-NNNN or screenshot-NNNN (.png|jpg|webp) is never turned into a URL.
   for (const entry of meta.transcript) {
     if (!Array.isArray(entry.images)) continue;
     for (const im of entry.images) if (typeof im?.file === "string" && SHOT_FILE.test(im.file) && fs.existsSync(path.join(folder, im.file))) im.url = url(im.file);
@@ -47,6 +47,7 @@ function loadFolderData(folder) {
 class ViewerWindow {
   #getSaveDir;
   #summarize;
+  #getSummaryStatus;
   #addImage;
   #editEntry;
   #getRecentCount;
@@ -63,7 +64,8 @@ class ViewerWindow {
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    */
-  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15, addImage = null, editEntry = null }) {
+  constructor({ getSaveDir, summarize = null, getSummaryStatus = () => ({ phase: "idle" }), getRecentCount = () => 15, addImage = null, editEntry = null }) {
+    this.#getSummaryStatus = getSummaryStatus;
     this.#addImage = addImage;
     this.#editEntry = editEntry;
     this.#getSaveDir = getSaveDir;
@@ -80,7 +82,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording:", error.message);
         return null;
@@ -145,6 +147,15 @@ class ViewerWindow {
       return result;
     });
 
+    // Rename a recording picked in the library (right-click > Rename): title, files and folder. The folder must be inside the
+    // save dir; a recording still in progress is refused by renameRecording. The open recording follows its renamed folder.
+    this.#ipc.handle("plugin:recorder:local-viewer-rename-folder", (event, dir, title) => {
+      if (!fromViewer(event) || typeof dir !== "string" || !isInsideSaveDir(this.#getSaveDir(), dir)) return { ok: false, error: "unavailable" };
+      const result = renameRecording(dir, title);
+      if (result.ok && this.#folder === dir) this.#folder = result.folder;
+      return result;
+    });
+
     // Add an image (pasted or dropped on the page) to the open recording. The bytes are checked in the main process.
     this.#ipc.handle("plugin:recorder:local-viewer-add-image", (event, bytes, caption) => {
       if (!fromViewer(event) || !this.#folder || !this.#addImage || !(bytes instanceof Uint8Array)) return { ok: false, error: "unavailable" };
@@ -191,9 +202,21 @@ class ViewerWindow {
     this.#window = null;
   }
 
-  /** Reload the viewer without raising it, when it is showing `folder` (a summary just arrived). */
+  /** Reload the viewer without raising it, when it is showing `folder`. */
   reloadIfShowing(folder) {
     if (this.#window && !this.#window.isDestroyed() && this.#folder === folder) this.#window.webContents.reload();
+  }
+
+  /** Tell the viewer showing `folder` where its summary stands (queued, running, failed, or the finished text), without reloading it. */
+  pushSummaryState(folder) {
+    if (!this.#window || this.#window.isDestroyed() || this.#folder !== folder) return;
+    let summary = "";
+    try {
+      summary = fs.readFileSync(path.join(folder, "summary.md"), "utf8");
+    } catch {
+      // not written (yet)
+    }
+    this.#window.webContents.send("plugin:recorder:local-viewer-summary", { status: this.#getSummaryStatus(folder), summary });
   }
 
   /** Open (or re-point) the viewer. `folder` null opens search-only. */

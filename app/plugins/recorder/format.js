@@ -10,4 +10,9 @@ function msToTimestamp(ms) {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
 
-module.exports = { msToTimestamp, pad };
+/** A meeting name starts with a letter: leading digits, punctuation ("| ", "2026 ", "#1 - ") and symbols are dropped; "" when no letter is left. */
+function startAtLetter(name) {
+  return String(name ?? "").replace(/^[^\p{L}]+/u, "").trim();
+}
+
+module.exports = { msToTimestamp, pad, startAtLetter };

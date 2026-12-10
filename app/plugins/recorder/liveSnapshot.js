@@ -8,7 +8,7 @@ const MAX_ROWS = 200;
 const MAX_TEXT = 2000;
 const THROTTLE_MS = 1000;
 
-const SHOT_FILE = /^manual-\d{4,}\.(png|jpg|webp)$/;
+const { SHOT_FILE } = require("./snap/entry");
 
 /** The manual image of a "shot" row, only when its name is one this recorder writes (meta.json is not trusted). */
 function shotFileOf(e) {
@@ -33,6 +33,7 @@ function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
     text: String(e.text ?? "").slice(0, maxText),
     source: e.source || "caption",
     ...(shotFileOf(e) ? { shot: shotFileOf(e) } : {}),
+    ...(e.auto === true && e.source === "shot" ? { auto: true } : {}),
     ...(Array.isArray(e.attachments) && e.attachments.length > 0 ? { attachments: e.attachments.slice(0, 20) } : {}),
     ...(Number.isFinite(e.sentAt) ? { sentAt: e.sentAt } : {}),
     ...(e.replyTo ? { replyTo: String(e.replyTo).slice(0, 300) } : {}),

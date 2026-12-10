@@ -157,6 +157,13 @@ function colorWidget(field) {
   return input;
 }
 
+// A saved screenshot region is chosen on a picture of the monitor (Choose region), not typed: shown as text here.
+function regionWidget(field) {
+  const r = current(field);
+  const text = r && typeof r === "object" ? `${Math.round(r.width * 100)}% x ${Math.round(r.height * 100)}% of ${r.monitor === "teams" ? "the Teams monitor" : /^\d+$/.test(String(r.monitor)) ? `monitor ${r.monitor}` : r.monitor}` : "none chosen";
+  return el("span", { class: "readonly", text });
+}
+
 function control(field) {
   const custom = window.teams2Widgets.lookupField(field);
   if (custom) return custom.render(field, window.teams2Ui);
@@ -168,6 +175,7 @@ function control(field) {
     case "multi": return checksWidget(field, field.choices, false);
     case "tags": return tagsWidget(field);
     case "color": return colorWidget(field);
+    case "region": return regionWidget(field);
     default: return textWidget(field);
   }
 }

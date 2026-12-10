@@ -13,7 +13,7 @@ function formatEntryLine(e) {
     ? e.images.filter((im) => !im.file).map((im) => `🖼 [image${im.alt ? ": " + im.alt : ""}]`).join(" ")
     : "";
   // An image saved beside the transcript (manual-0001.png): a relative link, so any Markdown viewer shows it inline.
-  const saved = Array.isArray(e.images) ? e.images.filter((im) => im.file).map((im) => `![${String(im.alt || "Screenshot").replaceAll(/[[\]]/g, "")} ${e.elapsed}](${encodeURI(im.file)})`) : [];
+  const saved = Array.isArray(e.images) ? e.images.filter((im) => im.file).map((im) => `![${String(im.alt || "Screenshot").replaceAll(/[[\]]/g, "")}${e.auto ? "" : ` ${e.elapsed}`}](${encodeURI(im.file)})`) : [];
   const reactions = Array.isArray(e.reactions) && e.reactions.length > 0 ? `_(${e.reactions.join("; ")})_` : "";
   const quote = e.replyTo ? `> ${String(e.replyTo).replaceAll("\n", " ")}\n` : "";
   const line = `${quote}${head} ${[e.text, imgs, files, reactions].filter(Boolean).join(" ")}${state}`.trimEnd();

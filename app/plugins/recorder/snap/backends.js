@@ -74,4 +74,4 @@ async function grabFirst(names, grabOne) {
   throw new Error(`Could not capture the screen (${errors.join("; ")})`);
 }
 
-module.exports = { chooseBackends, commandFor, grabWithTool, grabFirst, GRAB_TIMEOUT_MS };
+module.exports = { isWayland, chooseBackends, commandFor, grabWithTool, grabFirst, GRAB_TIMEOUT_MS };

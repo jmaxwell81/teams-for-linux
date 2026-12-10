@@ -36,8 +36,11 @@ function promptLine(e) {
   return `[${e.elapsed || ""}] ${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}: ${e.text || ""}${files}`;
 }
 
+/** Interval screenshots without a caption say nothing the model could use: left out of the prompt. */
+const forPrompt = (rows) => rows.filter((e) => !(e.auto === true && !e.text));
+
 function transcriptLines(meta) {
-  return meta.transcript.map(promptLine);
+  return forPrompt(meta.transcript).map(promptLine);
 }
 
 function participantsOf(meta) {
@@ -173,7 +176,7 @@ const CATCH_UP_MAX_CHARS = 16000;
 async function catchUp(entries, cfg, seconds, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
-  const lines = entries.map(promptLine);
+  const lines = forPrompt(entries).map(promptLine);
   let body = lines.join("\n");
   if (body.length > CATCH_UP_MAX_CHARS) body = body.slice(-CATCH_UP_MAX_CHARS);
   if (!body.trim()) throw new Error(`nothing was said in the last ${seconds} seconds`);
@@ -200,6 +203,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
 
   const lines = transcriptLines(meta);
+  if (lines.length === 0) throw new Error("the transcript is empty");
   const full = lines.join("\n");
   const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs);
 
@@ -230,8 +234,10 @@ async function summarizeFolder(folder, cfg, opts) {
     if (!text) throw new Error("the model returned nothing");
     const title = meta.title ? `# ${meta.title}\n\n` : "";
     writeFileAtomic(path.join(folder, "summary.md"), `${title}${text}\n`);
-    meta.summary = "summary.md";
-    writeFileAtomic(metaFile, JSON.stringify(meta, null, 2));
+    // The run took minutes: re-read meta.json so edits made meanwhile (corrected rows, added screenshots) are kept.
+    const latest = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+    latest.summary = "summary.md";
+    writeFileAtomic(metaFile, JSON.stringify(latest, null, 2));
     return { ok: true, text };
   } catch (error) {
     console.warn(`[Recorder] Summary failed: ${error.message}`);

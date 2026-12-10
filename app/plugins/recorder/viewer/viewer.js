@@ -39,6 +39,7 @@
       if (entry.replyTo) row.append(el("div", "e-reply", `↪ ${entry.replyTo}`));
       if (entry.source === "shot") {
         row.classList.add("shot");
+        if (entry.auto) row.classList.add("auto");
         head.append(el("span", "e-tag", "screenshot"));
       }
       if (canEdit()) head.append(editButton(entry));
@@ -161,7 +162,8 @@
   function shotImage(im, entry) {
     const img = el("img", "e-shot");
     img.src = im.url;
-    img.alt = entry.text ? `${im.alt || "Screenshot"} ${entry.elapsed}: ${entry.text}` : `${im.alt || "Screenshot"} ${entry.elapsed}`;
+    if (entry.auto) img.loading = "lazy"; // hundreds of interval pictures: only the ones scrolled near are loaded
+    img.alt = entry.auto ? `${im.alt || "Screenshot"}${entry.text ? `: ${entry.text}` : ""}` : entry.text ? `${im.alt || "Screenshot"} ${entry.elapsed}: ${entry.text}` : `${im.alt || "Screenshot"} ${entry.elapsed}`;
     img.tabIndex = 0;
     img.setAttribute("role", "button");
     const open = (e) => {
@@ -201,7 +203,7 @@
     data = { ...data, ...fresh };
     activeIdx = -1;
     buildTranscript();
-    if (scrollToLast) entryEls.findLast((r) => r.classList.contains("shot"))?.scrollIntoView({ block: "center" });
+    if (scrollToLast) entryEls.findLast((r) => r.classList.contains("shot") && !r.classList.contains("auto"))?.scrollIntoView({ block: "center" });
   }
 
   async function afterAdd(result) {
@@ -339,7 +341,39 @@
       if (heading) body.append(el("h3", null, heading[1]));
       else if (line.trim()) body.append(el("p", null, line));
     }
-    $("summary-block").hidden = !body.childNodes.length;
+    summaryHasText = body.childNodes.length > 0;
+    syncSummaryBlock();
+  }
+
+  // The summary block shows when there is a summary or a status to tell (summarizing, waiting, failed).
+  let summaryHasText = false;
+  function syncSummaryBlock() {
+    $("summary-block").hidden = !(summaryHasText || !$("summary-status").hidden);
+  }
+
+  // Where this recording's summary stands: waiting for another, running, failed (with the reason). Finished and idle show nothing here.
+  function setSummaryStatus(status) {
+    const box = $("summary-status");
+    const phase = status?.phase ?? "idle";
+    box.replaceChildren();
+    box.dataset.phase = phase;
+    if (phase === "queued") {
+      box.append(el("span", "spin"), el("span", null, "Waiting for another summary to finish…"));
+    } else if (phase === "running") {
+      box.append(el("span", "spin"), el("span", null, "Summarizing this recording… it can take a few minutes. The summary appears here when it is ready."));
+    } else if (phase === "failed") {
+      const retry = status.retrying ? " Trying again automatically." : " Use Summarize to try again.";
+      box.append(el("span", null, `Summary failed: ${status.error || "the summary server did not answer"}.${retry}`));
+    }
+    box.hidden = !["queued", "running", "failed"].includes(phase);
+    if (!box.hidden) $("summary-block").open = true; // someone is waiting for it: show the status
+    const btn = $("btn-summary");
+    if (!btn.hidden) {
+      const busy = phase === "queued" || phase === "running";
+      btn.disabled = busy;
+      btn.textContent = busy ? "Summarizing…" : "Summarize";
+    }
+    syncSummaryBlock();
   }
 
   // ── Search across recordings ──────────────────────────────────────────────
@@ -393,9 +427,117 @@
     const sub = el("div", "lib-sub-line", line ?? [r.minutes ? `${r.minutes} min` : "", r.participants.length ? r.participants.slice(0, 8).join(", ") + (r.participants.length > 8 ? ` +${r.participants.length - 8}` : "") : ""].filter(Boolean).join(" · "));
     item.append(head, sub);
     const open = () => window.recorderViewer.open(r.dir, undefined);
-    item.addEventListener("click", open);
-    item.addEventListener("keydown", (e) => e.key === "Enter" && open());
+    item.addEventListener("click", () => {
+      if (!item.querySelector(".lib-title-edit")) open();
+    });
+    item.addEventListener("keydown", (e) => {
+      if (e.target.closest(".lib-title-edit")) return;
+      if (e.key === "Enter") open();
+      else if (e.key === "F2") renameInList(item, r);
+      else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+        e.preventDefault();
+        const box = item.getBoundingClientRect();
+        showRecordingMenu(box.left + 24, box.top + box.height / 2, [["Open", open], ["Rename…", () => renameInList(item, r)]], item);
+      }
+    });
+    item.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      showRecordingMenu(e.clientX, e.clientY, [["Open", open], ["Rename…", () => renameInList(item, r)]], item);
+    });
     return item;
+  }
+
+  // Right-click menu for a recording in the list. One at a time; closes on a click elsewhere, Esc, scroll or resize.
+  let recMenu = null;
+  function closeRecordingMenu(restoreFocus) {
+    if (!recMenu) return;
+    const { node, opener } = recMenu;
+    recMenu = null;
+    node.remove();
+    if (restoreFocus) opener?.focus?.();
+  }
+  function showRecordingMenu(x, y, actions, opener) {
+    closeRecordingMenu(false);
+    const node = el("div", "rec-menu");
+    node.setAttribute("role", "menu");
+    for (const [label, run] of actions) {
+      const b = el("button", "rec-menu-item", label);
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.addEventListener("click", () => {
+        closeRecordingMenu(false);
+        run();
+      });
+      node.append(b);
+    }
+    document.body.append(node);
+    node.style.left = `${Math.max(4, Math.min(x, window.innerWidth - node.offsetWidth - 4))}px`;
+    node.style.top = `${Math.max(4, Math.min(y, window.innerHeight - node.offsetHeight - 4))}px`;
+    recMenu = { node, opener };
+    node.firstChild.focus();
+    node.addEventListener("keydown", (e) => {
+      const items = [...node.children];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "Escape") closeRecordingMenu(true);
+      else if (e.key === "ArrowDown") items[(i + 1) % items.length].focus();
+      else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length].focus();
+      else return;
+      e.preventDefault();
+    });
+  }
+  document.addEventListener("mousedown", (e) => {
+    if (recMenu && !recMenu.node.contains(e.target)) closeRecordingMenu(false);
+  });
+  window.addEventListener("resize", () => closeRecordingMenu(false));
+  window.addEventListener("blur", () => closeRecordingMenu(false));
+
+  // Rename a recording in the list in place: Enter saves (title, files and folder are renamed), Esc cancels.
+  function renameInList(item, r) {
+    const titleEl = item.querySelector(".lib-title");
+    if (!titleEl || item.querySelector(".lib-title-edit")) return;
+    const old = r.title;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "lib-title-edit";
+    input.maxLength = 200;
+    input.value = old;
+    input.setAttribute("aria-label", "Recording name");
+    titleEl.replaceWith(input);
+    input.focus();
+    input.select();
+    const err = el("span", "lib-rename-error");
+    err.setAttribute("role", "alert");
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      let title = old;
+      const wanted = input.value.trim();
+      if (save && wanted && wanted !== old) {
+        const res = await window.recorderViewer.renameFolder(r.dir, wanted).catch(() => ({ ok: false, error: "Rename failed." }));
+        if (res.ok) {
+          r.title = res.title;
+          r.dir = res.folder;
+          r.folder = res.folder.split(/[\\/]/).pop();
+          title = res.title;
+        } else {
+          input.replaceWith(el("span", "lib-title", old));
+          const sub = item.querySelector(".lib-sub-line");
+          if (sub) sub.append(err), (err.textContent = ` · ${res.error || "Rename failed."}`);
+          item.focus();
+          return;
+        }
+      }
+      input.replaceWith(el("span", "lib-title", title));
+      item.focus();
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("blur", () => finish(true));
   }
 
   async function loadLibrary() {
@@ -495,6 +637,8 @@
     }
 
     renderSummary(data.summary);
+    if (data.summary) $("summary-block").open = true; // the summary and action items are what you came for: always shown open
+    setSummaryStatus(data.summaryStatus);
     if (Number.isInteger(data.focusIndex) && entryEls[data.focusIndex]) {
       const row = entryEls[data.focusIndex];
       setActive(data.focusIndex);
@@ -555,14 +699,27 @@
     });
     input.addEventListener("blur", () => finish(true));
   });
+  // Pushed from the main process: the summary was queued, started, failed, or arrived (no reload, so scroll and edits stay).
+  window.recorderViewer.onSummary?.((state) => {
+    if (!data) return;
+    setSummaryStatus(state?.status);
+    if (state?.status?.phase === "done" && state.summary) {
+      data.summary = state.summary;
+      renderSummary(state.summary);
+      $("edit-note").hidden = true;
+      $("summary-block").open = true;
+      $("summary-block").scrollIntoView?.({ block: "nearest" });
+    }
+  });
   $("btn-summary").addEventListener("click", async () => {
     const btn = $("btn-summary");
     btn.disabled = true;
     btn.textContent = "Summarizing…";
     try {
       const result = await window.recorderViewer.summarize();
-      renderSummary(result.ok ? result.text : `Could not summarize: ${result.error}`);
+      // A failure is shown by the status line (pushed from the main process), not as summary text.
       if (result.ok) {
+        renderSummary(result.text);
         data.summary = result.text;
         $("edit-note").hidden = true; // a fresh summary reads the corrected transcript
       }

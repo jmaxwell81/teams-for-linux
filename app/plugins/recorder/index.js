@@ -11,11 +11,14 @@ const { msToTimestamp } = require("./format");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { addToFinishedRecording, editInFinishedRecording } = require("./snap/store");
+const { validateRegion, regionToPixels, describeRegion } = require("./snap/geometry");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
 // The renderer reads the captions one last time when told to stop; give that
 // event a moment to arrive before the transcript is finalised.
+const SUMMARY_RETRY_MS = 3 * 60 * 1000;
+const SUMMARY_SWEEP_MS = 15 * 60 * 1000;
 const STOP_GRACE_MS = 400;
 const PULL_TIMEOUT_MS = 120000; // a long chat is scrolled back in steps
 const CHAT_BACKSCROLL_CUTOFF_MS = 60000; // chat older than this before the recording began belongs to an earlier meeting
@@ -59,9 +62,15 @@ class RecorderManager {
   #shortcut = null;
   #lastFolder = null;
   #summaryState = { phase: "idle" };
-  #applied = { screenshots: false, interval: 5, audio: false }; // what the running recording was started with
+  #applied = { screenshots: false, interval: 5, audio: false, source: "teams" }; // what the running recording was started with
+  #shotHint = ""; // why interval screenshots capture the Teams window instead of the chosen region
   #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
   #pullReplies = null;
+  #summaryQueue = Promise.resolve();
+  #summaryPending = 0;
+  #summaryByFolder = new Map();
+  #sweepTimer = null;
+  #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
 
@@ -75,6 +84,7 @@ class RecorderManager {
    * @param {(section: string) => void} [hooks.openSettings] - opens the settings window on a section
    * @param {(folder: string) => void} [hooks.onRecordingFinished] - like onFinished, for a recording only (not a chat archive); defaults to onFinished
    * @param {(folder: string) => void} [hooks.onShotAdded] - an image was added to a finished recording from outside the viewer
+   * @param {(spec: string, opts: {silent?: boolean, strict?: boolean}) => Promise<{image: Electron.NativeImage}>} [hooks.grabDisplay] - one native-resolution grab of a monitor (SnapTool.grabDisplay), for interval screenshots of a region
    * @param {(live: object) => void} [hooks.onLive] - the transcript or state changed (at most once a second; see getLiveState)
    */
   constructor(config, hooks = {}) {
@@ -214,6 +224,10 @@ class RecorderManager {
     const options = {
       screenshots: c.screenshots === true,
       screenshotIntervalSec: Math.max(1, Number(c.screenshotIntervalSec) || 5),
+      screenshotSource: this.#shotSource(),
+      screenshotsInline: c.screenshotsInline !== false,
+      screenshotRegionText: describeRegion(c.screenshotRegion),
+      screenshotHint: c.screenshots === true && this.#shotSource() === "region" ? this.#shotHint : "",
       audio: c.audio === true,
       captureMeetingChat: c.captureMeetingChat !== false,
       autoStartOnMeeting: c.autoStartOnMeeting === true,
@@ -329,7 +343,12 @@ class RecorderManager {
     this.#notifyLive();
   }
 
-  // Screenshots, their interval and audio take effect in the recording that is running, not at the next one.
+  /** "region" only when recorder.screenshotSource says so; anything else is the Teams window. */
+  #shotSource() {
+    return this.#config.screenshotSource === "region" ? "region" : "teams";
+  }
+
+  // Screenshots, their source, interval and audio take effect in the recording that is running, not at the next one.
   // Audio needs the page to have loaded with recorder.audio on (the page only taps media then).
   #applyLiveOptions() {
     const shots = this.#config.screenshots === true;
@@ -337,7 +356,7 @@ class RecorderManager {
     if (!shots) {
       this.#screenshots?.stop();
       this.#screenshots = null;
-    } else if (!this.#screenshots || interval !== this.#applied.interval) {
+    } else if (!this.#screenshots || interval !== this.#applied.interval || this.#shotSource() !== this.#applied.source) {
       this.#startScreenshots(interval);
     }
     const audio = this.#config.audio === true;
@@ -345,7 +364,7 @@ class RecorderManager {
       this.#broadcast({ action: "audio", audio, startTime: this.#session.startTime, asrChunkSec: this.#asrChunkSec() });
       if (audio && !this.#asrQueue) this.#asrQueue = this.#createAsrQueue();
     }
-    this.#applied = { screenshots: shots, interval, audio };
+    this.#applied = { screenshots: shots, interval, audio, source: this.#shotSource() };
   }
 
   /** Switch everything off: stop a running recording (it is saved), then drop the IPC listeners, the shortcut and every timer. */
@@ -358,6 +377,7 @@ class RecorderManager {
     if (this.#shortcut) globalShortcut.unregister(this.#shortcut);
     this.#shortcut = null;
     clearInterval(this.#callTimer);
+    clearInterval(this.#sweepTimer);
     this.#callTimer = null;
     clearTimeout(this.#checkpointTimer);
     this.#checkpointTimer = null;
@@ -386,11 +406,10 @@ class RecorderManager {
     this.#callTimer.unref?.();
     // Summaries missed because the model server was down or busy when a recording ended.
     if (this.isSummaryEnabled()) {
-      const sweep = setTimeout(async () => {
-        const n = await summarizeMissing(this.getSaveDir(), this.#config.summary, { shouldStop: () => this.isRecording() });
-        if (n) this.#notify("Meeting summaries caught up", `${n} earlier recording${n === 1 ? "" : "s"} now ${n === 1 ? "has" : "have"} a summary.md.`);
-      }, 45000);
-      sweep.unref?.();
+      const first = setTimeout(() => this.#sweepMissingSummaries(), 45000);
+      first.unref?.();
+      this.#sweepTimer = setInterval(() => this.#sweepMissingSummaries(), SUMMARY_SWEEP_MS);
+      this.#sweepTimer.unref?.();
     }
     const shortcut = this.#config.shortcut;
     if (shortcut) {
@@ -611,7 +630,25 @@ class RecorderManager {
   }
 
   toggle() {
+    if (this.#stopping) return this.#queueStart(); // the button must not go dead while the last recording is being saved
     return this.isRecording() ? this.stop() : this.start();
+  }
+
+  /**
+   * Back-to-back meetings: finish the recording in progress (its summary runs in the background) and begin a new one at
+   * once. Without a recording in progress it just starts one.
+   */
+  async startNew({ auto = false } = {}) {
+    if (this.#stopping) return this.#queueStart(auto);
+    if (this.isRecording()) await this.stop();
+    return this.start({ auto });
+  }
+
+  // A start asked for while a stop is still saving is remembered and run when the stop finishes, never dropped.
+  #queueStart(auto = false) {
+    if (!this.isEnabled()) return false;
+    this.#pendingStart = { auto };
+    return true;
   }
 
   /**
@@ -647,7 +684,8 @@ class RecorderManager {
   }
 
   start({ auto = false } = {}) {
-    if (!this.isEnabled() || this.isRecording() || this.#stopping) return false;
+    if (this.#stopping) return this.#queueStart(auto);
+    if (!this.isEnabled() || this.isRecording()) return false;
     const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
     this.#selfName = "";
     this.#session = new RecorderSession({
@@ -660,7 +698,7 @@ class RecorderManager {
     });
     this.#stageRect = null;
     this.#finished = null;
-    this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true };
+    this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true, source: this.#shotSource() };
     this.#merger = new CaptionMerger();
     this.#chatIndex.clear();
     this.#callEvents = [];
@@ -713,10 +751,13 @@ class RecorderManager {
       // The live panel, when it is showing, takes the place of the viewer window.
       (this.#hooks.onRecordingFinished ?? this.#hooks.onFinished)?.(folder);
       // After the transcript is safely on disk; a failure here changes nothing already saved.
-      if (this.isSummaryEnabled()) this.#summarizeInBackground(folder);
+      if (this.isSummaryEnabled()) this.#enqueueSummary(folder);
     } else {
       this.#notify("Meeting recording stopped", "Nothing was captured. Is Live Captions turned on?");
     }
+    const pending = this.#pendingStart;
+    this.#pendingStart = null;
+    if (pending) this.start(pending);
     return true;
   }
 
@@ -743,30 +784,116 @@ class RecorderManager {
 
   // Summaries run on a local model and take a minute or two, so say that one has started, show it in the
   // tray and the live panel, and say how it ended: a silent wait looks like nothing happened.
-  async #summarizeInBackground(folder) {
+  // One summary at a time, in order. The model server has a single slot, so two requests at once queue behind each other and
+  // the later one can hit its timeout while it only waited; a recording started meanwhile must not matter either.
+  #enqueueSummary(folder, attempt = 1, done = null) {
+    this.#summaryPending++;
+    this.#setFolderSummary(folder, { phase: "queued", attempt });
+    this.#showSummaryQueue();
+    this.#summaryQueue = this.#summaryQueue
+      .then(() => this.#summarizeInBackground(folder, attempt))
+      .then((result) => {
+        done?.(result);
+        // A failure (server busy or restarting) is tried again twice, a few minutes apart, whatever is recording by then.
+        // A summary someone asked for by hand (done) is not retried behind their back.
+        if (!result.ok && attempt < 3 && !done) {
+          this.#setFolderSummary(folder, { phase: "failed", attempt, error: String(result.error ?? "").slice(0, 200), retrying: true });
+          const retry = setTimeout(() => this.#enqueueSummary(folder, attempt + 1), SUMMARY_RETRY_MS);
+          retry.unref?.();
+        }
+      })
+      .catch((error) => console.warn("[Recorder] Summary queue error:", error.message))
+      .finally(() => {
+        this.#summaryPending--;
+        this.#showSummaryQueue();
+      });
+  }
+
+  // The summary state of each folder, for the viewer window showing it (queued, running, done, failed + error).
+  #setFolderSummary(folder, state) {
+    this.#summaryByFolder.set(folder, state);
+    this.#hooks.onSummaryState?.(folder);
+  }
+
+  /** @returns {{phase: "idle"|"queued"|"running"|"done"|"failed", attempt?: number, error?: string, retrying?: boolean}} */
+  getSummaryStatus(folder) {
+    return this.#summaryByFolder.get(folder) ?? { phase: "idle" };
+  }
+
+  /** A summary asked for by hand (the viewer's button): waits its turn behind running ones; resolves with { ok, text | error }. */
+  summarizeQueued(folder) {
+    if (!this.isSummaryEnabled()) return Promise.resolve({ ok: false, error: "Summaries are not enabled." });
+    return new Promise((resolve) => this.#enqueueSummary(folder, 1, resolve));
+  }
+
+  #showSummaryQueue() {
+    const n = this.#summaryPending;
+    this.#hooks.setTrayStatus?.(n > 0 ? `Summarizing meeting${n > 1 ? ` (${n} waiting)` : ""}...` : "", "summary");
+  }
+
+  // Finished recordings still without a summary (a failure that ran out of retries, or an app restart mid-summary).
+  async #sweepMissingSummaries() {
+    if (!this.isSummaryEnabled() || this.#summaryPending > 0) return;
+    this.#summaryPending++;
+    try {
+      const n = await summarizeMissing(this.getSaveDir(), this.#config.summary, { shouldStop: () => this.#summaryPending > 1 });
+      if (n) this.#notify("Meeting summaries caught up", `${n} earlier recording${n === 1 ? "" : "s"} now ${n === 1 ? "has" : "have"} a summary.md.`);
+    } finally {
+      this.#summaryPending--;
+    }
+  }
+
+  /** @returns {Promise<{ok: boolean, text?: string, error?: string}>} */
+  async #summarizeInBackground(folder, attempt = 1) {
     console.info("[Recorder] Summarizing the recording");
     this.#summaryState = { phase: "running", folder };
-    this.#hooks.setTrayStatus?.("Summarizing meeting...", "summary");
+    this.#setFolderSummary(folder, { phase: "running", attempt });
     this.#notify("Summarizing the meeting", "summary.md will appear next to the transcript in a minute or two.");
     this.#notifyLive();
     const result = await this.summarize(folder);
-    this.#hooks.setTrayStatus?.("", "summary");
     if (result.ok) {
       console.info("[Recorder] Summary saved");
       this.#summaryState = { phase: "done", folder };
+      this.#setFolderSummary(folder, { phase: "done" });
       this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
       this.#hooks.onSummary?.(folder);
     } else {
       console.warn(`[Recorder] Summary failed: ${result.error}`);
       this.#summaryState = { phase: "failed", folder, error: String(result.error ?? "").slice(0, 200) };
-      this.#hooks.setTrayStatus?.("Summary failed (retry from the recordings viewer)", "summary");
+      this.#setFolderSummary(folder, { phase: "failed", attempt, error: String(result.error ?? "").slice(0, 200), retrying: false });
+      this.#hooks.setTrayStatus?.("Summary failed, trying again later (or retry from the recordings viewer)", "summary");
       this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
     }
     this.#notifyLive.flush();
+    return result;
+  }
+
+  // The saved region of its monitor at native size, for ScreenshotCapturer (source "region"). Read per tick, so choosing another
+  // region or monitor applies at once. Unusable settings throw a fallbackError: that tick captures the Teams window.
+  async #grabSavedRegion() {
+    const region = validateRegion(this.#config.screenshotRegion);
+    if (!region) throw ScreenshotCapturer.fallbackError("No region chosen yet: capturing the Teams window.");
+    if (!this.#hooks.grabDisplay) throw ScreenshotCapturer.fallbackError("Region screenshots are not available: capturing the Teams window.");
+    let grab;
+    try {
+      grab = await this.#hooks.grabDisplay(region.monitor, { silent: true, strict: true });
+    } catch (error) {
+      if (error?.code === "NO_MONITOR") throw ScreenshotCapturer.fallbackError("The chosen monitor was not found: capturing the Teams window.");
+      throw error;
+    }
+    const rect = regionToPixels(region, grab.image.getSize());
+    if (!rect) throw ScreenshotCapturer.fallbackError("The chosen region does not fit the monitor: capturing the Teams window.");
+    return grab.image.crop(rect);
   }
 
   #startScreenshots(intervalSec) {
+    this.#screenshots?.stop();
     this.#screenshots = new ScreenshotCapturer({
+      grabRegion: () => this.#grabSavedRegion(),
+      onHint: (text) => {
+        this.#shotHint = text;
+        this.#notifyLive();
+      },
       getTarget: () => {
         const target = this.#activeSender && !this.#activeSender.isDestroyed() ? this.#activeSender : null;
         return target ?? this.#hooks.getMainWebContents?.() ?? null;
@@ -775,14 +902,15 @@ class RecorderManager {
       getElapsed: () => Date.now() - this.#session.startTime,
       onShot: (jpeg, elapsed) => {
         try {
-          this.#session?.addShot(jpeg, elapsed);
+          this.#session?.addShot(jpeg, elapsed, { inline: this.#config.screenshotsInline !== false });
           this.#scheduleCheckpoint();
         } catch (error) {
           console.warn("[Recorder] Could not save a screenshot:", error.message);
         }
       },
     });
-    this.#screenshots.start(intervalSec);
+    this.#shotHint = "";
+    this.#screenshots.start(intervalSec, { source: this.#shotSource() });
   }
 
   // Debounced so a burst of caption updates costs one write, not one each.

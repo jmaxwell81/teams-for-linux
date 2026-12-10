@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fieldIndex, readPath } = require("./schema");
 const { parseInstanceInput, filterTarget, LINK_TYPES } = require("../servicenow/config");
+const { validateRegion } = require("../recorder/snap/geometry");
 
 const MAX_FILTERS = 50;
 const FIELD_NAME = /^[\w.]{1,80}$/;
@@ -93,6 +94,8 @@ function validateValue(field, value) {
       const ok = Object.entries(value).every(([t, v]) => FILTER_TABLE.test(t) && Array.isArray(v) && v.every((x) => typeof x === "string" && FIELD_NAME.test(x)));
       return ok ? null : "needs a table name (lowercase) and field names for each row";
     }
+    case "region":
+      return validateRegion(value) ? null : "must be { monitor, x, y, width, height } with x, y, width and height between 0 and 1 (choose it with the Choose region button)";
     case "color":
       return value === "" || (typeof value === "string" && HEX_COLOR.test(value)) ? null : "must be a colour like #ff0000";
     case "instance": {
@@ -125,6 +128,7 @@ function validateValue(field, value) {
 
 // Canonical form: days sorted and unique, text trimmed, filter names trimmed.
 function normalize(field, value) {
+  if (field.widget === "region") return validateRegion(value);
   if (field.widget === "days") return [...new Set(value)].sort((a, b) => a - b);
   if (field.widget === "multi") return field.choices.filter((c) => value.includes(c));
   if (field.widget === "instance" && value.trim() !== "") return parseInstanceInput(value).instance;

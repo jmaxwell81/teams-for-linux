@@ -29,11 +29,12 @@ function atCursor(displays, cursorPoint, fallback) {
 
 /**
  * The display a spec names. Never throws: an unknown spec gives the primary display (else the first), "teams" without a
- * visible Teams window gives the display under the cursor, and no displays at all gives null.
+ * visible Teams window gives the display under the cursor, and no displays at all gives null. With `strict` a number or
+ * name that matches no display gives null too (a saved region must not silently move to another monitor).
  * @param {unknown} spec
  * @param {{displays: Array<{id:number,label?:string,bounds:{x:number,y:number,width:number,height:number}}>, primary?: object, cursorPoint?: {x:number,y:number}, teamsBounds?: object|null}} ctx
  */
-function resolveDisplay(spec, { displays, primary, cursorPoint, teamsBounds } = {}) {
+function resolveDisplay(spec, { displays, primary, cursorPoint, teamsBounds } = {}, { strict = false } = {}) {
   if (!Array.isArray(displays) || displays.length === 0) return null;
   const main = displays.find((d) => d.id === primary?.id) ?? displays[0];
   const s = text(spec).toLowerCase();
@@ -45,10 +46,10 @@ function resolveDisplay(spec, { displays, primary, cursorPoint, teamsBounds } = 
     }
     return atCursor(displays, cursorPoint, main);
   }
-  if (/^\d{1,3}$/.test(s)) return displays[Number(s) - 1] ?? main;
+  if (/^\d{1,3}$/.test(s)) return displays[Number(s) - 1] ?? (strict ? null : main);
   if (s && !KEYWORDS.has(s)) {
     const label = (d) => String(d.label ?? "").toLowerCase();
-    return displays.find((d) => label(d) === s) ?? displays.find((d) => label(d).includes(s)) ?? main;
+    return displays.find((d) => label(d) === s) ?? displays.find((d) => label(d).includes(s)) ?? (strict ? null : main);
   }
   return main;
 }

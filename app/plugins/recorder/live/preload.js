@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   getState: () => ipcRenderer.invoke("plugin:recorder:local-live-get-state"),
   onState: (callback) => ipcRenderer.on("plugin:recorder:local-live-state", (_event, state) => callback(state)),
   toggle: () => ipcRenderer.invoke("plugin:recorder:local-live-toggle"),
+  startNew: () => ipcRenderer.invoke("plugin:recorder:local-live-new"),
   setOption: (key, value) => ipcRenderer.invoke("plugin:recorder:local-live-set-option", { key: String(key), value }),
   openFolder: () => ipcRenderer.invoke("plugin:recorder:local-live-open-folder"),
   catchUp: (seconds) => ipcRenderer.invoke("plugin:recorder:local-live-catch-up", Number(seconds)),
@@ -13,6 +14,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   setPinned: (pinned) => ipcRenderer.invoke("plugin:recorder:local-live-set-pinned", pinned === true),
   setWidth: (width) => ipcRenderer.invoke("plugin:recorder:local-live-set-width", Number(width)),
   snap: (mode, caption) => ipcRenderer.invoke("plugin:recorder:local-live-snap", { mode: String(mode), caption: String(caption ?? "") }),
+  chooseRegion: () => ipcRenderer.invoke("plugin:recorder:local-live-choose-region"),
   edit: (uid, text) => ipcRenderer.invoke("plugin:recorder:local-live-edit", { uid: String(uid ?? ""), text }),
   hide: () => ipcRenderer.invoke("plugin:recorder:local-live-hide"),
 });

@@ -5,9 +5,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const dedup = require("./dedup");
 const { buildMarkdown } = require("./markdown");
-const { msToTimestamp } = require("./format");
+const { msToTimestamp, startAtLetter } = require("./format");
 const { checkImage } = require("./snap/image");
-const { shotEntry, nextManualName } = require("./snap/entry");
+const { shotEntry, autoShotEntry, nextManualName } = require("./snap/entry");
 const { newUid, cleanEditText, findEntry } = require("./edit");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
@@ -123,7 +123,8 @@ class RecorderSession {
   }
 
   setTitle(title) {
-    if (typeof title === "string" && title.trim()) this.#title = title.trim();
+    const clean = typeof title === "string" ? startAtLetter(title) : "";
+    if (clean) this.#title = clean;
   }
 
   /** Apply an add/update event from the renderer. Returns false when rejected. */
@@ -219,8 +220,12 @@ class RecorderSession {
     return [...this.#transcript, ...this.#asr, ...this.#manual].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
-  /** Save a screenshot next to the transcript; returns its file name, or null when the same picture was already saved. */
-  addShot(jpegBuffer, timestamp) {
+  /**
+   * Save a screenshot next to the transcript; returns its file name, or null when the same picture was already saved.
+   * With `inline` it also gets a transcript row (source "shot", auto: true) at the same `timestamp` that meta.shots holds,
+   * kept in #manual with the by-hand images. Only new screenshots get one; meta.shots stays as it always was.
+   */
+  addShot(jpegBuffer, timestamp, { inline = false } = {}) {
     const digest = crypto.createHash("sha1").update(jpegBuffer).digest("hex");
     if (this.#shotDigests.has(digest)) return null;
     this.#shotDigests.add(digest);
@@ -228,6 +233,7 @@ class RecorderSession {
     const file = `screenshot-${String(this.#shots.length + 1).padStart(4, "0")}.jpg`;
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
     this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
+    if (inline) this.#manual.push(autoShotEntry({ file, timestamp }));
     return file;
   }
 

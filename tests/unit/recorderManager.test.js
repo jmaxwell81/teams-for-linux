@@ -105,6 +105,86 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 		assert.strictEqual(meta.title, 'Call with Don McMullen');
 	});
 
+	it('startNew saves the recording in progress and begins another at once', async () => {
+		emit('plugin:recorder:register', main);
+		manager.start();
+		emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'First meeting' }] });
+		const first = manager.getLiveState().startTime;
+		await new Promise((r) => setTimeout(r, 5));
+		assert.strictEqual(await manager.startNew(), true);
+		assert.strictEqual(manager.isRecording(), true);
+		assert.notStrictEqual(manager.getLiveState().startTime, first);
+		assert.ok(manager.getLastFolder(), 'the first recording was saved');
+		await manager.stop();
+	});
+
+	it('a start asked for while a stop is saving is queued, not dropped', async () => {
+		emit('plugin:recorder:register', main);
+		manager.start();
+		const stopping = manager.stop();
+		assert.strictEqual(manager.start(), true, 'queued');
+		assert.strictEqual(manager.toggle(), true, 'the button stays alive during the stop');
+		await stopping;
+		assert.strictEqual(manager.isRecording(), true, 'the queued start ran once the stop finished');
+		await manager.stop();
+	});
+
+	it('keeps edits made while a summary runs: summary.md is added to the latest meta.json, not a stale copy', async () => {
+		const { summarizeFolder } = require('../../app/plugins/recorder/summarizer.js');
+		const dir = fs.mkdtempSync(path.join(base, 'rec-'));
+		fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ title: 'T', transcript: [{ elapsed: '00:01', timestamp: 1, author: 'Ann', text: 'original' }] }));
+		const fetchFn = async () => {
+			// the user corrects a row while the model is still working
+			const m = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+			m.transcript[0].text = 'corrected';
+			fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(m));
+			return { ok: true, json: async () => ({ choices: [{ message: { content: 'A summary.' } }] }) };
+		};
+		const result = await summarizeFolder(dir, { provider: 'openai', endpoint: 'http://127.0.0.1:1', model: 'm' }, { fetchFn });
+		assert.strictEqual(result.ok, true);
+		const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+		assert.strictEqual(meta.transcript[0].text, 'corrected');
+		assert.strictEqual(meta.summary, 'summary.md');
+	});
+
+	it('reports each folder\'s summary as queued, running, then done or failed, one at a time', async () => {
+		const Manager = require(managerPath);
+		const phases = [];
+		const m = new Manager({ recorder: { enabled: true, saveDir: base, summary: { enabled: true } } }, { onSummaryState: (folder) => phases.push([path.basename(folder), m.getSummaryStatus(folder).phase]) });
+		let running = 0;
+		let overlap = false;
+		m.summarize = async (folder) => {
+			running++;
+			overlap ||= running > 1;
+			await new Promise((r) => setTimeout(r, 10));
+			running--;
+			return folder.endsWith('bad') ? { ok: false, error: 'server busy' } : { ok: true, text: 'fine' };
+		};
+		const [a, b] = await Promise.all([m.summarizeQueued(path.join(base, 'good')), m.summarizeQueued(path.join(base, 'bad'))]);
+		assert.strictEqual(a.ok, true);
+		assert.strictEqual(b.ok, false);
+		assert.strictEqual(overlap, false, 'summaries never run at the same time');
+		assert.deepStrictEqual(phases.filter(([f]) => f === 'good').map(([, p]) => p), ['queued', 'running', 'done']);
+		assert.deepStrictEqual(phases.filter(([f]) => f === 'bad').map(([, p]) => p), ['queued', 'running', 'failed']);
+		assert.strictEqual(m.getSummaryStatus(path.join(base, 'bad')).error, 'server busy');
+		assert.strictEqual(m.getSummaryStatus(path.join(base, 'never')).phase, 'idle');
+	});
+
+	it('a meeting name starts with a letter: leading numbers, symbols and punctuation are stripped from the title and the folder', async () => {
+		const { startAtLetter } = require('../../app/plugins/recorder/format.js');
+		assert.strictEqual(startAtLetter('| Weekly Sync'), 'Weekly Sync');
+		assert.strictEqual(startAtLetter('2026 Dec EIT Leadership Summit - Day 2'), 'Dec EIT Leadership Summit - Day 2');
+		assert.strictEqual(startAtLetter('#1 - [Planning] Q4'), 'Planning] Q4');
+		assert.strictEqual(startAtLetter('  🔴 Élan Review'), 'Élan Review');
+		assert.strictEqual(startAtLetter('12345'), '');
+		const { meta, dir } = await record(async () => {
+			emit('plugin:recorder:meta', main, { meetingName: '3 | Sprint Review' });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'Hi' }] });
+		});
+		assert.strictEqual(meta.title, 'Sprint Review');
+		assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4} Sprint Review$/);
+	});
+
 	it('folds progressive captions from two windows into one line', async () => {
 		const popout = makeSender(2);
 		const { meta } = await record(async () => {

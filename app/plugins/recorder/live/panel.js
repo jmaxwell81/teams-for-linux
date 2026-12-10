@@ -99,8 +99,22 @@
     }
   });
 
+  // Interval screenshots can be hundreds: only the newest few load their picture into the page, older ones show a "View" button
+  // that opens the same full-size view (a decoded 1920 px picture per row would hold the panel's memory for nothing).
+  const AUTO_THUMBS = 12;
+  let recentAuto = new Set();
+  function oldShotButton(r) {
+    const b = el("button", "shot-old", "\u{1F4F7} View");
+    b.type = "button";
+    b.dataset.src = r.src;
+    b.title = "Open this screenshot full size";
+    b.setAttribute("aria-label", `View the screenshot at ${r.elapsed}`);
+    b.addEventListener("click", () => openLightbox({ src: r.src, alt: `Screenshot ${r.elapsed}` }));
+    return b;
+  }
+
   function row(r) {
-    const e = el("div", `row ${r.source}`);
+    const e = el("div", `row ${r.source}${r.auto ? " auto" : ""}`);
     if (r.uid) e.dataset.uid = r.uid;
     const head = el("div", "row-head");
     head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.author || "Unknown"), el("span", "time", r.elapsed));
@@ -122,7 +136,7 @@
     }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
     e.append(head, el("div", "text", r.text));
-    if (r.src) e.append(shotThumb(r));
+    if (r.src) e.append(r.auto && !recentAuto.has(r.src) ? oldShotButton(r) : shotThumb(r));
     if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;
   }
@@ -145,7 +159,8 @@
     const key = `${rows.length}|${last?.author}|${fingerprint(rows)}`;
     if (key === lastKey) return;
     lastKey = key;
-    for (const k of [...thumbs.keys()]) if (!rows.some((r) => r.src === k)) thumbs.delete(k);
+    recentAuto = new Set(rows.filter((r) => r.auto && r.src).slice(-AUTO_THUMBS).map((r) => r.src));
+    for (const k of [...thumbs.keys()]) if (!rows.some((r) => r.src === k && (!r.auto || recentAuto.has(r.src)))) thumbs.delete(k);
     if (editing && !rows.some((r) => r.uid === editing.uid)) editing = null; // the row left the window
     if (rows.length === 0) {
       box.replaceChildren(el("div", "empty", "Nothing yet. Turn on Live Captions in the meeting and the words appear here."));
@@ -301,6 +316,7 @@
     if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
+    $("btn-new").hidden = !live.recording;
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
     const sum = live.summary ?? { phase: "idle" };
@@ -320,9 +336,22 @@
     $("btn-folder").disabled = !live.folder;
     $("snap").hidden = state.snap !== true;
     renderMonitors(state.monitors);
+    renderRegion(live);
     const hint = $("hint");
     hint.hidden = !(live.recording && live.audio);
     hint.textContent = "Audio starts at once only if Teams was loaded with audio on; otherwise reload the Teams page (Ctrl+R).";
+  }
+
+  // Interval screenshots: where they come from (the Teams window or the saved part of a monitor) and why a region was not used.
+  function renderRegion(live) {
+    const region = live.screenshotRegionText || "";
+    const fromRegion = live.screenshotSource === "region";
+    $("region-text").textContent = fromRegion ? `Interval screenshots: ${region ? `${region}` : "a region (none chosen yet)"}` : `Interval screenshots: the Teams window${region ? ` (saved region: ${region})` : ""}`;
+    $("btn-use-teams").hidden = !fromRegion;
+    $("btn-use-region").hidden = fromRegion || !region;
+    $("region-hint").hidden = !live.screenshotHint;
+    $("region-hint").textContent = live.screenshotHint || "";
+    setChecked("opt-inline", live.screenshotsInline);
   }
 
   // The monitor dropdowns: the keywords, then one entry per real display; a value set by hand in the settings file is kept as an extra entry.
@@ -355,7 +384,7 @@
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────
-  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"]]) {
+  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"], ["opt-inline", "screenshotsInline"]]) {
     $(id).addEventListener("change", async (e) => {
       const ok = await api.setOption(key, e.target.checked);
       if (!ok) e.target.checked = !e.target.checked;
@@ -365,7 +394,25 @@
     const value = Number(e.target.value);
     if (!Number.isInteger(value) || value < 1 || value > 3600 || !(await api.setOption("screenshotIntervalSec", value))) e.target.value = state?.live.screenshotIntervalSec ?? 5;
   });
+  // Interval screenshots of a part of a monitor: the same picker as Region, but the choice is saved, not captured.
+  $("btn-choose-region").addEventListener("click", async () => {
+    const out = $("region-out");
+    const button = $("btn-choose-region");
+    button.disabled = true;
+    out.textContent = "Choosing...";
+    try {
+      const res = await api.chooseRegion();
+      out.textContent = res.ok ? res.message : res.canceled ? "" : res.error || "Failed";
+    } catch {
+      out.textContent = "Failed";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
+  $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
   $("btn-toggle").addEventListener("click", () => api.toggle());
+  $("btn-new").addEventListener("click", () => api.startNew());
   $("btn-folder").addEventListener("click", () => api.openFolder());
   // Pull chat: open the meeting chat in Teams first; its messages are added with who sent them and when.
   $("btn-pull").addEventListener("click", async () => {

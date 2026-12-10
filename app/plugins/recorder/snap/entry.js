@@ -3,8 +3,8 @@
 const { msToTimestamp } = require("../format");
 const { newUid } = require("../edit");
 
-/** Names of the manual images in a recording folder; never trusted from meta.json without this check. */
-const SHOT_FILE = /^manual-\d{4,}\.(png|jpg|webp)$/;
+/** Names of the images in a recording folder (manual-NNNN by hand, screenshot-NNNN on an interval); never trusted from meta.json without this check. */
+const SHOT_FILE = /^(manual|screenshot)-\d{4,}\.(png|jpg|webp)$/;
 const MAX_CAPTION = 500;
 
 function cleanCaption(caption) {
@@ -27,4 +27,11 @@ function shotEntry({ file, caption, timestamp }) {
   return { uid: newUid(), elapsed: msToTimestamp(ts), timestamp: ts, author: "Screenshot", text: cleanCaption(caption), source: "shot", images: [{ file, alt: "Screenshot" }] };
 }
 
-module.exports = { SHOT_FILE, shotEntry, nextManualName, cleanCaption };
+/** The row of an interval screenshot (recorder.screenshotsInline): same shape as a manual one, flagged `auto`, no caption. */
+function autoShotEntry({ file, timestamp }) {
+  const ts = Math.max(0, Math.round(Number(timestamp) || 0));
+  const elapsed = msToTimestamp(ts);
+  return { uid: newUid(), source: "shot", auto: true, author: "Screenshot", text: "", elapsed, timestamp: ts, images: [{ file, alt: `Screenshot ${elapsed}` }] };
+}
+
+module.exports = { SHOT_FILE, shotEntry, autoShotEntry, nextManualName, cleanCaption };

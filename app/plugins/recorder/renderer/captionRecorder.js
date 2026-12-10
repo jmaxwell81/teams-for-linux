@@ -133,7 +133,8 @@ function anyVisible(doc, selectors) {
 function normalizeMeetingName(s) {
 	let name = String(s ?? "").trim();
 	name = name.replace(/^(?:calendar|activity|chat|calls)\s*[|｜›>:\-–—]\s*/i, "").replace(/^meeting join\s+/i, "").trim();
-	return /^(?:calendar|activity|chat|calls)$/i.test(name) ? "" : name;
+	if (/^(?:calendar|activity|chat|calls)$/i.test(name)) return "";
+	return name.replace(/^[^\p{L}]+/u, "").trim(); // a meeting name starts with a letter: "| Weekly", "2026 Dec Summit" -> "Weekly", "Dec Summit"
 }
 
 /** The meeting chat's name in the chat list ("Meeting join Weekly Sync" becomes "Weekly Sync"), found by the meeting's thread id. */

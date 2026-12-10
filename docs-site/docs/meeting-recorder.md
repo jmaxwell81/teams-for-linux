@@ -34,7 +34,10 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.enabled` | `boolean` | `false` | Enable the recorder and its menu items |
 | `recorder.saveDir` | `string` | `"~/Documents/Teams Recordings"` | Where recordings are written |
 | `recorder.screenshots` | `boolean` | `false` | Save a screenshot every `screenshotIntervalSec` seconds |
-| `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1) |
+| `recorder.screenshotIntervalSec` | `number` | `5` | Seconds between screenshots (minimum 1; a screen region is taken at most every 3 seconds) |
+| `recorder.screenshotSource` | `string` | `"teams"` | What the interval screenshots capture: `teams` (the Teams window) or `region` (a part of a monitor, see [Screenshots of a screen region](#screenshots-of-a-screen-region)) |
+| `recorder.screenshotRegion` | `object` | none | `{ monitor, x, y, width, height }`: the chosen part of a monitor, as fractions 0 to 1. Set with **Choose region**, not by hand |
+| `recorder.screenshotsInline` | `boolean` | `true` | Show every interval screenshot as a thumbnail in the transcript at the time it was taken |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
 | `recorder.endGraceSec` | `number` | `20` | Seconds with no live call anywhere before the recording stops by itself |
@@ -98,6 +101,18 @@ While you record, the transcript is visible in a panel docked on the right edge 
 
 The panel is a local page with no network access, like the viewer.
 
+## Screenshots of a screen region
+
+With `recorder.screenshots` on, the recorder takes a picture every `recorder.screenshotIntervalSec` seconds. By default that is the Teams window (cropped to the meeting stage when known, 960 px wide). To capture something else, for example a shared slide on a second monitor or a part of one, choose a region:
+
+1. Click **Choose region...** in the live panel's Screenshot section, or use **Plugins > Meeting recorder > Screenshot > Choose screenshot region...**. This opens the same picker as the manual **Region** screenshot (the monitor in `recorder.snap.captureMonitor` is grabbed once and shown on the picker monitor at the configured size; drag, presets and the loupe work as there), but the confirmed selection is saved instead of captured.
+2. The selection is stored as `recorder.screenshotRegion`, `{ "monitor": "teams", "x": 0.1, "y": 0.2, "width": 0.5, "height": 0.4 }`: the monitor spec of the capture monitor (`teams` and `primary` are kept as they are, `cursor` is pinned to the monitor's number) and the rectangle as fractions of that monitor, so it still fits after a resolution change. `recorder.screenshotSource` is switched to `region` in the same step. The panel shows it as "62% x 41% of DP-2" with a **Use Teams window** switch back (and **Use region** to return to a saved region).
+3. Every `screenshotIntervalSec` seconds (never under 3) one native-resolution grab of that monitor is made with the same backends as the manual tool (KWin's screenshot interface, spectacle, grim, ImageMagick `import`, Electron), cut to the region, and saved as a q90 JPEG, only scaled down above 2560 px wide. Nothing is shown and the window focus is not touched; a backend that would ask for permission (Electron's screen capture on Wayland) is skipped, and one grab runs at a time. A picture like one already saved is dropped, as before.
+
+If `region` is on but no valid region is saved, or the monitor is not there any more, that tick captures the Teams window and the panel shows a one-line hint. A failed grab logs one warning a minute at most. Changing the source, region, interval or inline option applies to the recording that is running. The settings page shows the region as text; it is only chosen with the picker.
+
+**In the transcript.** With `recorder.screenshotsInline` on (the default) every saved interval screenshot also gets a transcript row at the time it was taken: `**[12:31]** 📷 **Screenshot:**` followed by `![Screenshot 12:31](screenshot-0007.jpg)` in `transcript.md`, a thumbnail (up to 120 px high) in the live panel and the viewer, and `{ "source": "shot", "auto": true, "timestamp": ..., "images": [{ "file": "screenshot-0007.jpg" }] }` in `meta.json`. It is clickable like a manual screenshot: click or press Enter for the full-size view, **Open in viewer** in the live panel. Its caption can be edited; the summary prompt leaves out interval screenshots that have no caption. `meta.shots` and the screenshot timeline are unchanged, and recordings made before this have no such rows. The live panel loads the pictures of the newest 12 interval rows; older ones show a **View** button so a long meeting does not hold hundreds of decoded images.
+
 ## Manual screenshots
 
 Add a picture to a recording by hand and it appears in the transcript at the moment you took it, as an inline image. Nothing needs an outside screenshot tool or a drag and drop.
@@ -114,7 +129,7 @@ Add a picture to a recording by hand and it appears in the transcript at the mom
 
 While a recording runs the image goes into it, stamped with the time elapsed. With no recording running it goes into the recording open in the viewer, or else the most recent finished one, stamped with the time since that recording started, so it sorts after the meeting. With no recording at all you are told so. Chat archives and a recording still in progress elsewhere are not changed.
 
-Files are saved as `manual-0001.png`, `manual-0002.png`, ... in the recording folder (the type of an added file is kept) and are never merged or dropped; they are separate from the automatic `screenshot-NNNN.jpg` series. `transcript.md` links them relatively (`![Screenshot 12:31](manual-0001.png)`) under a `**[12:31]** 📷 **Screenshot:** caption` line, so any Markdown viewer shows them inline, and `meta.json` carries the row as `{ "source": "shot", "images": [{ "file": "manual-0001.png" }] }`. A summary prompt gets `(screenshot: caption)` at that time; the model never sees the picture.
+Files are saved as `manual-0001.png`, `manual-0002.png`, ... in the recording folder (the type of an added file is kept) and are never merged or dropped; they are separate from the automatic `screenshot-NNNN.jpg` series (which can also appear in the transcript, see [Screenshots of a screen region](#screenshots-of-a-screen-region)). `transcript.md` links them relatively (`![Screenshot 12:31](manual-0001.png)`) under a `**[12:31]** 📷 **Screenshot:** caption` line, so any Markdown viewer shows them inline, and `meta.json` carries the row as `{ "source": "shot", "images": [{ "file": "manual-0001.png" }] }`. A summary prompt gets `(screenshot: caption)` at that time; the model never sees the picture.
 
 How the screen is grabbed (`recorder.snap.backend`, default `auto`): on Wayland `spectacle` (KDE) or `grim` (wlroots compositors such as Sway and Hyprland; KDE has no wlr-screencopy, so grim fails there), then Electron's screen capture, which makes the desktop portal ask for permission; on X11 ImageMagick's `import`, then Electron; on Windows and macOS Electron. Tools run without a shell, write to a private temp folder (mode 0700, emptied after each grab) and are stopped after 10 seconds. Every failure is reported in the panel and as a notification, never silently.
 
@@ -252,7 +267,7 @@ You do not have to edit `config.json` by hand. **Teams II > Teams II settings...
 
 - Booleans are toggles, fixed value sets are dropdowns, numbers are checked against their range, working days and reminder events are checkboxes, and ServiceNow filters (name, table, query) have an add / edit / remove list.
 - **Save** validates the values again in the main process, then writes only the keys you changed into your `config.json` and leaves every other key as it was. A `config.json` that is not valid JSON is never overwritten. Credentials are not editable here; only the options listed in the window can be written.
-- Each field is marked **applies now** or **needs restart**. Applied at once: `recorder.enabled`, `saveDir`, `screenshots`, `screenshotIntervalSec`, `audio`, `autoStartOnMeeting`, `weekStart`, `transcribe.endpoint` and `model`, `summary.provider`, `endpoint` and `model`, `keepAlive.enabled` and `nudgeIntervalSec`, `reminders.enabled`, `urgency` and `sound`. Everything else is read at startup; after saving, a **Restart now** button appears. Turning the recorder on applies immediately, but captions are only captured once the Teams page has reloaded (Ctrl+R).
+- Each field is marked **applies now** or **needs restart**. Applied at once: `recorder.enabled`, `saveDir`, `screenshots`, `screenshotIntervalSec`, `screenshotSource`, `screenshotRegion`, `screenshotsInline`, `audio`, `autoStartOnMeeting`, `weekStart`, `transcribe.endpoint` and `model`, `summary.provider`, `endpoint` and `model`, `keepAlive.enabled` and `nudgeIntervalSec`, `reminders.enabled`, `urgency` and `sound`. Everything else is read at startup; after saving, a **Restart now** button appears. Turning the recorder on applies immediately, but captions are only captured once the Teams page has reloaded (Ctrl+R).
 - If `watchConfigFile` is on, the app relaunches after every save, because it watches the file.
 - A **Default** link beside a field removes your value from `config.json` so the built-in default applies again.
 

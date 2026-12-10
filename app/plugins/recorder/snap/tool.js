@@ -3,9 +3,9 @@
 const fs = require("node:fs");
 const { execFile: nodeExecFile } = require("node:child_process");
 const { registerPanelShortcut } = require("../../handle");
-const { parsePresets, selectionToPixels, desktopCropPlan } = require("./geometry");
+const { parsePresets, selectionToPixels, desktopCropPlan, rectToRegion } = require("./geometry");
 const { grabKwinScreen } = require("./kwinShot");
-const { chooseBackends, grabWithTool, grabFirst } = require("./backends");
+const { chooseBackends, grabWithTool, grabFirst, isWayland } = require("./backends");
 const { openPicker } = require("./pickerWindow");
 const { resolveDisplay, validMonitorSpec, describeDisplays, validPickerPercent, DEFAULT_PERCENT } = require("./displays");
 
@@ -111,8 +111,14 @@ class SnapTool {
       if (image.isEmpty()) throw new Error("The clipboard has no image.");
       return image.toPNG();
     }
-    const { image, display } = await this.#grabDisplay();
+    const { image, display } = await this.#grabDisplay(this.#config.captureMonitor);
     if (mode === "full") return image.toPNG();
+    const rect = await this.#pick(image, display);
+    return rect ? image.crop(rect).toPNG() : null;
+  }
+
+  /** Show the grab in the picker; the confirmed selection as a pixel rect of `image`, or null when it was cancelled. */
+  async #pick(image, display) {
     const presets = parsePresets(this.#config.presets);
     const picker = this.#pickerDisplay();
     const selection = await openPicker({
@@ -128,23 +134,47 @@ class SnapTool {
     if (!selection) return null;
     const rect = selectionToPixels(selection, selection.viewport, image.getSize());
     if (!rect) throw new Error("The selection was empty.");
-    return image.crop(rect).toPNG();
+    return rect;
   }
 
-  #resolve(spec, fallback) {
+  /**
+   * Pick the part of the capture monitor the interval screenshots (recorder.screenshotSource "region") take: the same picker as
+   * Region, but the confirmed selection comes back as fractions of that monitor instead of an image. Never throws; one
+   * capture at a time.
+   * @returns {Promise<{ok: true, region: {monitor: string, x: number, y: number, width: number, height: number}} | {ok: false, error?: string, canceled?: boolean}>}
+   */
+  async chooseRegion() {
+    if (this.#busy) return { ok: false, error: "A capture is already in progress." };
+    this.#busy = true;
+    try {
+      const keyword = validMonitorSpec(this.#config.captureMonitor) ? String(this.#config.captureMonitor).trim() : "teams";
+      const { image, display } = await this.#grabDisplay(keyword);
+      const rect = await this.#pick(image, display);
+      if (!rect) return { ok: false, canceled: true };
+      // A keyword that follows the user ("cursor") would move the region around: keep teams/primary, pin the rest to the monitor's number.
+      const index = this.#electron.screen.getAllDisplays().findIndex((d) => d.id === display.id);
+      const monitor = keyword.toLowerCase() === "cursor" && index >= 0 ? String(index + 1) : keyword;
+      const region = rectToRegion(rect, image.getSize(), monitor);
+      if (!region) throw new Error("The selection was too small.");
+      return { ok: true, region };
+    } catch (error) {
+      console.warn(`[Recorder] Choosing the screenshot region failed: ${error.message}`);
+      return { ok: false, error: String(error.message || "Could not choose a region.") };
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  #resolve(spec, fallback, strict = false) {
     const { screen } = this.#electron;
     const displays = screen.getAllDisplays();
-    return resolveDisplay(validMonitorSpec(spec) ? spec : fallback, { displays, primary: screen.getPrimaryDisplay(), cursorPoint: screen.getCursorScreenPoint(), teamsBounds: this.#o.getTeamsBounds() }) ?? screen.getPrimaryDisplay();
+    const ctx = { displays, primary: screen.getPrimaryDisplay(), cursorPoint: screen.getCursorScreenPoint(), teamsBounds: this.#o.getTeamsBounds() };
+    return resolveDisplay(validMonitorSpec(spec) ? spec : fallback, ctx, { strict }) ?? (strict ? null : screen.getPrimaryDisplay());
   }
 
   /** The monitor the picker fills (recorder.snap.pickerMonitor, default the primary one). */
   #pickerDisplay() {
     return this.#resolve(this.#config.pickerMonitor, "primary");
-  }
-
-  /** The monitor Region and Full screen grab (recorder.snap.captureMonitor, default the one with the Teams window). */
-  #captureDisplay() {
-    return this.#resolve(this.#config.captureMonitor, "teams");
   }
 
   /** What the live panel's two dropdowns show: the monitors, and the values now in force. */
@@ -177,13 +207,25 @@ class SnapTool {
     return w > 16 && h > 16 ? { x: x - b.x, y: y - b.y, width: w, height: h } : null;
   }
 
-  /** One grab of the display the Teams window is on (else the one under the cursor), as a NativeImage, using the first backend that works. */
-  async #grabDisplay() {
+  /**
+   * One grab of the monitor `spec` names (default recorder.snap.captureMonitor: the display the Teams window is on, else the
+   * one under the cursor), as a NativeImage at the monitor's native size, using the first backend that works.
+   * `silent` (interval screenshots): never a backend that asks the user (Electron's capture on Wayland needs a portal prompt).
+   * `strict`: a number or name that matches no monitor throws an error with code "NO_MONITOR" instead of using the primary one.
+   * @returns {Promise<{image: Electron.NativeImage, display: Electron.Display}>}
+   */
+  async grabDisplay(spec = this.#config.captureMonitor, { silent = false, strict = false } = {}) {
+    return this.#grabDisplay(spec, { silent, strict });
+  }
+
+  async #grabDisplay(spec, { silent = false, strict = false } = {}) {
     const { screen, nativeImage } = this.#electron;
-    const display = this.#captureDisplay();
+    const display = this.#resolve(spec, "teams", strict);
+    if (!display) throw Object.assign(new Error("The monitor was not found."), { code: "NO_MONITOR" });
     const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     fs.mkdirSync(this.#o.tmpDir, { recursive: true, mode: 0o700 });
-    const names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
+    let names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
+    if (silent && this.#o.platform === "linux" && isWayland(this.#o.env)) names = names.filter((n) => n !== "electron");
     const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : name === "kwin" ? grabKwinScreen({ execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds }) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds, wholeDesktop: display.id !== cursorDisplay.id })));
     let image = nativeImage.createFromBuffer(png);
     if (image.isEmpty()) throw new Error("The screen grab was empty.");

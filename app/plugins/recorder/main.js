@@ -62,13 +62,16 @@ exports.activate = (ctx) => {
     },
     onLive: (state) => live?.onLive(state),
     openSettings: (section) => core.openSettings(section),
-    onSummary: (folder) => viewer?.reloadIfShowing(folder),
+    onSummaryState: (folder) => viewer?.pushSummaryState(folder),
     onShotAdded: (folder) => viewer?.reloadIfShowing(folder),
+    // Interval screenshots of a saved region: one silent native-resolution grab of a monitor, the same backends as the manual Region.
+    grabDisplay: (spec, opts) => snap.grabDisplay(spec, opts),
   });
   viewer = new RecorderViewerWindow({
     getSaveDir: () => manager.getSaveDir(),
     getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
-    summarize: manager.isSummaryEnabled() ? (folder) => manager.summarize(folder) : null,
+    summarize: manager.isSummaryEnabled() ? (folder) => manager.summarizeQueued(folder) : null,
+    getSummaryStatus: (folder) => manager.getSummaryStatus(folder),
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
   });
@@ -108,6 +111,7 @@ exports.activate = (ctx) => {
 
   // Plugins > Meeting recorder
   ctx.ui.menuItem({ label: () => (manager.isRecording() ? "Stop meeting recording" : "Start meeting recording"), click: () => manager.toggle() });
+  ctx.ui.menuItem({ label: "Start a new recording (save this one)", visible: () => manager.isRecording(), click: () => manager.startNew() });
   ctx.ui.menuItem({ label: "Live transcript panel", type: "checkbox", visible: () => live.isEnabled(), checked: () => live.isVisible(), click: () => live.toggle() });
   ctx.ui.menuItem({
     label: "Screenshot",
@@ -117,6 +121,15 @@ exports.activate = (ctx) => {
       { label: "Full screen", click: () => snap.capture("full") },
       { label: "Teams window", click: () => snap.capture("teams") },
       { label: "Clipboard image", click: () => snap.capture("clipboard") },
+      { type: "separator" },
+      // The part of a monitor the interval screenshots (recorder.screenshots) capture; saved in the settings.
+      {
+        label: "Choose screenshot region...",
+        click: async () => {
+          const res = await live.chooseRegion();
+          if (!res.canceled) manager.notify(res.ok ? "Screenshot region saved" : "Screenshot region not saved", res.ok ? res.message : String(res.error || "Failed."));
+        },
+      },
     ],
   });
   ctx.ui.menuItem({ label: "Meeting recordings...", click: () => viewer.open(null) });

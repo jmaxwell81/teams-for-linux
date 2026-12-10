@@ -187,7 +187,10 @@ describe('live panel screenshot rows', () => {
 		const good = withShotSrc(windowRows([shot('manual-0001.png'), shot('manual-12345.webp')]), '/tmp/rec one');
 		assert.strictEqual(good[0].src, 'file:///tmp/rec%20one/manual-0001.png');
 		assert.strictEqual(good[1].src, 'file:///tmp/rec%20one/manual-12345.webp');
-		const odd = withShotSrc(windowRows([shot('../../etc/passwd'), shot('manual-1.png'), shot('manual-0001.png/../x.png'), shot('screenshot-0001.jpg'), shot(42), { ...shot('manual-0001.png'), source: 'chat' }]), '/tmp/rec');
+		const auto = withShotSrc(windowRows([shot('screenshot-0007.jpg', { auto: true, text: '' })]), '/tmp/rec');
+		assert.strictEqual(auto[0].src, 'file:///tmp/rec/screenshot-0007.jpg');
+		assert.strictEqual(auto[0].auto, true);
+		const odd = withShotSrc(windowRows([shot('../../etc/passwd'), shot('manual-1.png'), shot('manual-0001.png/../x.png'), shot('screenshot-1.jpg'), shot('screenshot-0001.gif'), shot('screenshot-0001.jpg/../x.jpg'), shot(42), { ...shot('manual-0001.png'), source: 'chat' }]), '/tmp/rec');
 		for (const r of odd) {
 			assert.strictEqual(r.src, undefined);
 			assert.strictEqual(r.shot, undefined);

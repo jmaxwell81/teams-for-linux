@@ -1,5 +1,7 @@
 "use strict";
 
+const { validMonitorSpec } = require("./displays");
+
 const MIN_SIDE = 16;
 const MAX_SIDE = 8000;
 const MAX_PRESETS = 9;
@@ -88,6 +90,52 @@ function desktopCropPlan(display, allBounds, imageSize) {
   return { rect, target: rect.width > native.width || rect.height > native.height ? native : null };
 }
 
+// ── Saved region of a monitor (recorder.screenshotRegion), as fractions 0..1 so it survives a resolution change ──
+const MIN_FRACTION = 0.02;
+const EPSILON = 1e-6;
+const round4 = (n) => Number(n.toFixed(4));
+
+/** A saved region checked: { monitor, x, y, width, height } with fractions, or null. Never throws. */
+function validateRegion(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  const { x, y, width, height } = r;
+  if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  if (!validMonitorSpec(r.monitor)) return null;
+  if (x < 0 || y < 0 || x >= 1 || y >= 1) return null;
+  if (width < MIN_FRACTION || height < MIN_FRACTION || x + width > 1 + EPSILON || y + height > 1 + EPSILON) return null;
+  return { monitor: String(r.monitor).trim(), x, y, width, height };
+}
+
+/** A crop rect in the grabbed image's pixels -> the fractions of that image (4 decimals, inside 0..1), or null when it is empty. */
+function rectToRegion(rect, imageSize, monitor) {
+  if (!rect || !imageSize?.width || !imageSize?.height) return null;
+  const x = round4(Math.min(Math.max(0, rect.x / imageSize.width), 1));
+  const y = round4(Math.min(Math.max(0, rect.y / imageSize.height), 1));
+  const width = Math.min(round4(rect.width / imageSize.width), round4(1 - x));
+  const height = Math.min(round4(rect.height / imageSize.height), round4(1 - y));
+  return validateRegion({ monitor, x, y, width, height });
+}
+
+/** The saved fractions -> a pixel rect inside `imageSize` (rounded, clamped, at least 1 px), or null for a bad region. */
+function regionToPixels(region, imageSize) {
+  const r = validateRegion(region);
+  if (!r || !imageSize?.width || !imageSize?.height) return null;
+  const x = Math.round(r.x * imageSize.width);
+  const y = Math.round(r.y * imageSize.height);
+  const right = Math.round((r.x + r.width) * imageSize.width);
+  const bottom = Math.round((r.y + r.height) * imageSize.height);
+  return clampRect({ x, y, width: right - x, height: bottom - y }, imageSize);
+}
+
+/** "62% x 41% of DP-2": what the panel and the settings page show for a saved region. */
+function describeRegion(region) {
+  const r = validateRegion(region);
+  if (!r) return "";
+  const m = r.monitor.toLowerCase();
+  const where = m === "teams" ? "the Teams monitor" : m === "primary" ? "the primary monitor" : m === "cursor" ? "the monitor under the cursor" : /^\d{1,3}$/.test(m) ? `monitor ${m}` : r.monitor;
+  return `${Math.round(r.width * 100)}% x ${Math.round(r.height * 100)}% of ${where}`;
+}
+
 const loupeMath = require("./loupeMath");
 
-module.exports = { loupeMath, parsePresets, clampRect, nativeSize, desktopCropPlan, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };
+module.exports = { validateRegion, rectToRegion, regionToPixels, describeRegion, MIN_FRACTION, loupeMath, parsePresets, clampRect, nativeSize, desktopCropPlan, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };
