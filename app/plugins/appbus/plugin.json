@@ -1,0 +1,18 @@
+{
+  "id": "appbus",
+  "name": "AppBus",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Exchanges notifications and events with other desktop apps (Outlook II, ...) over a local socket mesh and applies your declarative rules to them.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": [
+    "storage",
+    "notifications",
+    "ui.tray",
+    "core"
+  ],
+  "configNamespace": "appbus",
+  "config": "configFragment.js"
+}
