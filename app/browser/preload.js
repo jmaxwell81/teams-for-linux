@@ -330,6 +330,20 @@ function createWebNotification(classicNotification, title, options) {
 const NotificationBridge = require("./notifications/notificationBridge");
 const notificationBridge = new NotificationBridge(ipcRenderer);
 
+// Tell main once about every notification Teams raises, whatever method shows it (AppBus reads it).
+// Observation only: it must never break showing the notification.
+function reportNotificationObserved(options) {
+  try {
+    ipcRenderer.send("teams-notification-observed", {
+      title: String(options.title ?? ""),
+      body: String(options.body ?? ""),
+      type: String(options.type ?? ""),
+    });
+  } catch (e) {
+    console.debug("reportNotificationObserved failed", e);
+  }
+}
+
 function createElectronNotification(options) {
   const notificationId = crypto.randomUUID();
   const stub = createNotificationStub();
@@ -417,6 +431,8 @@ function createCustomNotification(title, options) {
         ? "never"
         : "default";
     options.requireInteraction = options.timeoutType === "never";
+
+    reportNotificationObserved(options);
 
     // Default to "web" if config not loaded yet
     const method = notificationConfig?.notificationMethod || "web";

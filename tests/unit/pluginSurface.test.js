@@ -104,9 +104,9 @@ describe('generic plugin channels and page tools', () => {
 	it('the built-in config fragments carry every feature option and settings section', () => {
 		const { fragments } = require('../../app/plugins/builtinConfig');
 		const options = require('../../app/config/options');
-		for (const key of ['recorder', 'servicenow', 'keepAlive', 'reminders']) assert.ok(options[key], key);
+		for (const key of ['recorder', 'servicenow', 'keepAlive', 'reminders', 'appbus', 'mcp']) assert.ok(options[key], key);
 		assert.ok(options.media.fields['microphone.noiseSuppression']);
-		assert.deepStrictEqual(fragments().map((f) => f.id), ['recorder', 'keepalive', 'reminders', 'servicenow', 'platform', 'microphone']);
+		assert.deepStrictEqual(fragments().map((f) => f.id), ['recorder', 'keepalive', 'reminders', 'appbus', 'servicenow', 'mcp', 'platform', 'microphone']);
 	});
 });
 

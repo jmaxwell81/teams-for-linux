@@ -207,6 +207,8 @@ editor, sign-in buttons and the platform preset picker are rendered by `app/plug
 | `servicenow` | ServiceNow panel | `servicenow.*` | Show panel, Panel visible, Pin panel | none |
 | `keepalive` | Keep-alive | `keepAlive.*` | On/off switch, On for 30 minutes, 1 hour, 2 hours | `--keep-alive on\|off\|toggle\|status\|45m` |
 | `reminders` | Reminders | `reminders.*` | Silence reminders (while one is repeating) | none |
+| `appbus` | AppBus | `appbus.*` | status rows only (peers, invalid rules) | none |
+| `mcp` | MCP server | `mcp.*` | Copy MCP token | none |
 | `clock` | Clock | `plugins.clock.*` | Clock panel | none |
 
 Their config keys did not change, so an existing `config.json` works as is. Switching `<namespace>.enabled` in settings or from the Enabled entry activates or deactivates the plugin at once: the recorder removes its shortcut, IPC handlers, panels, timers and tray lines, keep-alive stops its timer, reminders removes its listeners. A built-in plugin that declares `core` gets `ctx.core` with the live config root, the window and Teams getters, `stateFile(name)`, `openSettings(section)`, `saveSettings(changes)`, `reservedShortcuts()` and `claimShortcuts(fn)`, `api(pluginId)` (what another plugin's `activate()` returned), `ipc.on/handle` and `appEvents.on` (all removed on deactivate). The channel names of `ctx.core.ipc` must also be in the static allow-list in `app/security/ipcValidator.js`.

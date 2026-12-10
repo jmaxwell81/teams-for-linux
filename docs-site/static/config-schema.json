@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 90,
+  "optionCount": 92,
   "options": [
     {
       "name": "dbusControl",
@@ -2512,6 +2512,55 @@
       ]
     },
     {
+      "name": "appbus",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "publishNotifications": true,
+        "recentEvents": 500,
+        "defaultIngress": "notify",
+        "defaultEgress": "forward:*"
+      },
+      "description": "AppBus: exchange notifications and events with other desktop apps of yours (Outlook II, ...) over a local socket mesh, filtered by the rules in appbus-rules.json. Notifications from another app are shown on the desktop unless a rule says otherwise.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Run the AppBus node. Local sockets only, never TCP."
+        },
+        {
+          "path": "publishNotifications",
+          "type": "boolean",
+          "default": true,
+          "description": "Publish each Teams notification to the other apps as notification.message, call, calendar or other, through your egress rules. Default on."
+        },
+        {
+          "path": "recentEvents",
+          "type": "number",
+          "default": 500,
+          "description": "How many recent events the MCP tool bus_recent_events can see. Kept in memory only, never logged. Default 500; 0 keeps none."
+        },
+        {
+          "path": "defaultIngress",
+          "type": "string",
+          "default": "notify",
+          "description": "What happens to an event from another app when no rule acts: notify (show it on the desktop, the default) or drop. Only used when the rules file is first created; edit defaults.ingress in appbus-rules.json afterwards.",
+          "choices": [
+            "notify",
+            "drop"
+          ]
+        },
+        {
+          "path": "defaultEgress",
+          "type": "string",
+          "default": "forward:*",
+          "description": "What happens to your own events when no rule acts: forward:* (every peer, the default), forward:<app,app> or drop. Only used when the rules file is first created."
+        }
+      ]
+    },
+    {
       "name": "servicenow",
       "type": "object",
       "default": {
@@ -2738,6 +2787,37 @@
           "type": "boolean",
           "default": true,
           "description": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "port": 47893,
+        "allowWrites": true
+      },
+      "description": "MCP server for AI agents (Streamable HTTP on 127.0.0.1, bearer token in the plugin's data folder, file mcp-token). Gives agents the AppBus tools: status, recent events, publish, and reading, testing and editing the rules.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Run the MCP server. It listens on 127.0.0.1 only and every request needs the bearer token."
+        },
+        {
+          "path": "port",
+          "type": "number",
+          "default": 47893,
+          "description": "TCP port on 127.0.0.1. Default 47893."
+        },
+        {
+          "path": "allowWrites",
+          "type": "boolean",
+          "default": true,
+          "description": "Let agents publish events (bus_publish) and change the rules (rules_set, rules_rollback). Default on: rules are declarative and every change is kept in the rules history. Off leaves the read-only tools."
         }
       ]
     }

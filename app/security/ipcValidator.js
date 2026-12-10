@@ -43,6 +43,8 @@ const allowedChannels = new Set([
   // Notifications and user interaction
   'play-notification-sound',
   'show-notification',
+  // Fire and forget from the preload: every notification Teams raises, whatever method shows it (AppBus).
+  'teams-notification-observed',
   // main -> renderer only (webContents.send to the renderer that created the
   // notification). Not gated by this validator, which wraps ipcMain
   // handle/on/once only; listed so the allowlist stays authoritative. No

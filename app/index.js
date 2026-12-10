@@ -26,6 +26,7 @@ const { isPreLoginAuthNoise, parseChunkLoadFailure, formatChunkLoadWarning } = r
 const { register: registerGlobalShortcuts, sendKeyboardEventToWindow } = require("./globalShortcuts");
 const CommandLineManager = require("./startup/commandLine");
 const NotificationService = require("./notifications/service");
+const { registerNotificationObserved } = require("./notifications/observed");
 const CustomNotificationManager = require("./notificationSystem");
 const DownloadManager = require("./downloadManager");
 const QuickChatManager = require("./quickChat");
@@ -283,6 +284,7 @@ if (gotTheLock) {
   });
 
   notificationService.initialize();
+  registerNotificationObserved({ ipcMain, app });
   screenSharingService.initialize();
   partitionsManager.initialize();
 
