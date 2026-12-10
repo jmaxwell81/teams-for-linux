@@ -149,7 +149,7 @@ describe('AppBus orchestration', () => {
     const res = a.bus.publish({ type: 'notification.mail', data: { title: 'Hello', body: 'World' } });
     assert.deepStrictEqual([res.ok, res.sent], [true, ['teams-ii']]);
     assert.ok(await until(() => t.shown.length === 1));
-    assert.deepStrictEqual(t.shown[0], { title: 'Hello', body: 'outlook-ii: World' });
+    assert.deepStrictEqual(t.shown[0], { title: '[Outlook II] Hello', body: 'World' });
     assert.deepStrictEqual(a.shown, []);
     assert.strictEqual(t.bus.recentEvents({ type: 'notification.*' })[0].origin, 'outlook-ii');
     // a rule on the receiving side drops it
