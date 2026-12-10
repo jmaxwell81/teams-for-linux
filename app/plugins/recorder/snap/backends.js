@@ -24,14 +24,14 @@ function chooseBackends({ platform, env = {}, setting = "auto" }) {
 }
 
 /** The command line (no shell) that writes a PNG of the display to `out`, or null for a backend with no command. */
-function commandFor(name, { out, bounds }) {
+function commandFor(name, { out, bounds, wholeDesktop = false }) {
   const b = bounds ?? { x: 0, y: 0, width: 1, height: 1 };
   const int = (n) => Math.round(Number(n) || 0);
   switch (name) {
     // grim takes layout (logical) coordinates; the display under the cursor is cut out of the whole desktop.
     case "grim": return { cmd: "grim", args: ["-g", `${int(b.x)},${int(b.y)} ${int(b.width)}x${int(b.height)}`, "-t", "png", out] };
-    // -m is the monitor holding the cursor; -b -n: no window, no notification.
-    case "spectacle": return { cmd: "spectacle", args: ["-b", "-n", "-m", "-o", out] };
+    // -m is the monitor holding the cursor, -f every monitor (the caller cuts one out); -b -n: no window, no notification.
+    case "spectacle": return { cmd: "spectacle", args: ["-b", "-n", wholeDesktop ? "-f" : "-m", "-o", out] };
     case "import": return { cmd: "import", args: ["-window", "root", out] };
     default: return null;
   }
@@ -47,9 +47,9 @@ function run(execFile, cmd, args, timeoutMs) {
 }
 
 /** Run one command-line backend and return the PNG bytes; the temp file is always removed. */
-async function grabWithTool(name, { execFile, tmpDir, bounds, timeoutMs = GRAB_TIMEOUT_MS }) {
+async function grabWithTool(name, { execFile, tmpDir, bounds, wholeDesktop = false, timeoutMs = GRAB_TIMEOUT_MS }) {
   const out = path.join(tmpDir, `grab-${crypto.randomUUID()}.png`);
-  const spec = commandFor(name, { out, bounds });
+  const spec = commandFor(name, { out, bounds, wholeDesktop });
   if (!spec) throw new Error(`${name} has no command`);
   try {
     await run(execFile, spec.cmd, spec.args, timeoutMs);

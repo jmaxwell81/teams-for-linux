@@ -3,6 +3,7 @@
 const { ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { PanelHost } = require("../panelHost");
+const { validMonitorSpec } = require("./snap/displays");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
@@ -15,6 +16,8 @@ const OPTIONS = {
   audio: { path: "recorder.audio", valid: (v) => typeof v === "boolean" },
   captureMeetingChat: { path: "recorder.captureMeetingChat", valid: (v) => typeof v === "boolean" },
   autoStartOnMeeting: { path: "recorder.autoStartOnMeeting", valid: (v) => typeof v === "boolean" },
+  pickerMonitor: { path: "recorder.snap.pickerMonitor", valid: validMonitorSpec },
+  captureMonitor: { path: "recorder.snap.captureMonitor", valid: validMonitorSpec },
   screenshotIntervalSec: { path: "recorder.screenshotIntervalSec", valid: (v) => Number.isInteger(v) && v >= 1 && v <= 3600 },
 };
 
@@ -162,7 +165,7 @@ class RecorderLivePanel {
   }
 
   #snapshot() {
-    return { live: this.#recorder.getLiveState(), pinned: this.#host?.isPinned() === true, width: this.#host?.width, dark: this.#host?.theme().dark !== false, shortcut: this.#config.shortcut ?? "", snap: this.#snap?.isEnabled() === true };
+    return { live: this.#recorder.getLiveState(), pinned: this.#host?.isPinned() === true, width: this.#host?.width, dark: this.#host?.theme().dark !== false, shortcut: this.#config.shortcut ?? "", snap: this.#snap?.isEnabled() === true, monitors: this.#snap?.isEnabled() === true ? this.#snap.monitorChoices?.() ?? null : null };
   }
 
   #handleState() {

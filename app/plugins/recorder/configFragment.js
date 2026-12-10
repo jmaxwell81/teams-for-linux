@@ -44,7 +44,9 @@ module.exports = {
             "800x600"
           ],
           "shortcut": "Ctrl+Alt+S",
-          "fullShortcut": ""
+          "fullShortcut": "",
+          "pickerMonitor": "primary",
+          "captureMonitor": "teams"
         },
         "statusText": {
           "tray": true,
@@ -181,6 +183,14 @@ module.exports = {
           "type": "string",
           "describe": "Global shortcut that adds a full-screen screenshot (the display under the cursor) at once. Empty (off) by default."
         },
+        "snap.pickerMonitor": {
+          "type": "string",
+          "describe": "The monitor the region picker opens on, so it stays off the monitor showing the meeting or a screen share. primary (default), cursor, teams (the monitor with the Teams window), a number (position in the display list, 1 is the first), or part of a monitor's name such as \"LG Ultra HD\". An unknown value uses the primary monitor. Also set from the live panel's Screenshot section."
+        },
+        "snap.captureMonitor": {
+          "type": "string",
+          "describe": "The monitor Region and Full screen capture. teams (default: the monitor with the Teams window, else the one under the cursor), primary, cursor, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit."
+        },
         "statusText.tray": {
           "type": "boolean",
           "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
@@ -241,7 +251,9 @@ module.exports = {
               "recorder.snap.backend",
               "recorder.snap.presets",
               "recorder.snap.shortcut",
-              "recorder.snap.fullShortcut"
+              "recorder.snap.fullShortcut",
+              "recorder.snap.pickerMonitor",
+              "recorder.snap.captureMonitor"
             ]
           },
           {
@@ -351,6 +363,14 @@ module.exports = {
         "label": "Full-screen shortcut",
         "note": "Off by default, restart to apply."
       },
+      "recorder.snap.pickerMonitor": {
+        "label": "Picker monitor",
+        "note": "primary, cursor, teams, a number or part of a monitor name."
+      },
+      "recorder.snap.captureMonitor": {
+        "label": "Capture monitor",
+        "note": "teams, primary, cursor, a number or part of a monitor name."
+      },
       "recorder.transcribe.endpoint": {
         "widget": "url",
         "allowEmpty": true
@@ -381,7 +401,9 @@ module.exports = {
       "recorder.captureMeetingChat",
       "recorder.snap.enabled",
       "recorder.snap.backend",
-      "recorder.snap.presets"
+      "recorder.snap.presets",
+      "recorder.snap.pickerMonitor",
+      "recorder.snap.captureMonitor"
     ]
   }
 };

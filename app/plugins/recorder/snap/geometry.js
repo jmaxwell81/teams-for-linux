@@ -67,4 +67,6 @@ function displayRectInDesktop(bounds, displays, imageSize) {
   return clampRect({ x: (bounds.x - left) * sx, y: (bounds.y - top) * sy, width: bounds.width * sx, height: bounds.height * sy }, imageSize);
 }
 
-module.exports = { parsePresets, clampRect, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };
+const loupeMath = require("./loupeMath");
+
+module.exports = { loupeMath, parsePresets, clampRect, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };

@@ -66,3 +66,5 @@ main { flex: 1; overflow-y: auto; padding: 0 12px 8px 14px; }
 .snap-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
 #snap-caption { flex: 1 1 100%; min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
 .row.shot .author { color: var(--accent); }
+.snap-monitors { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
+.snap-monitors select { max-width: 100%; }

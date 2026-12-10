@@ -106,9 +106,28 @@
     $("opt-interval").disabled = !live.screenshots;
     $("btn-folder").disabled = !live.folder;
     $("snap").hidden = state.snap !== true;
+    renderMonitors(state.monitors);
     const hint = $("hint");
     hint.hidden = !(live.recording && live.audio);
     hint.textContent = "Audio starts at once only if Teams was loaded with audio on; otherwise reload the Teams page (Ctrl+R).";
+  }
+
+  // The monitor dropdowns: the keywords, then one entry per real display; a value set by hand in the settings file is kept as an extra entry.
+  function renderMonitors(m) {
+    if (!m) return;
+    for (const [id, key, keywords] of [["snap-picker-monitor", "pickerMonitor", [["primary", "Primary monitor"], ["cursor", "Monitor under the cursor"], ["teams", "Monitor with Teams"]]], ["snap-capture-monitor", "captureMonitor", [["teams", "Monitor with Teams"], ["primary", "Primary monitor"], ["cursor", "Monitor under the cursor"]]]]) {
+      const select = $(id);
+      if (document.activeElement === select) continue;
+      const options = [...keywords, ...m.displays.map((d) => [d.value, d.label])];
+      if (!options.some(([v]) => v === m[key])) options.push([m[key], m[key]]);
+      select.replaceChildren(...options.map(([value, label]) => Object.assign(el("option", "", label), { value })));
+      select.value = m[key];
+    }
+  }
+  for (const [id, key] of [["snap-picker-monitor", "pickerMonitor"], ["snap-capture-monitor", "captureMonitor"]]) {
+    $(id).addEventListener("change", async (e) => {
+      if (!(await api.setOption(key, e.target.value))) renderMonitors(state?.monitors);
+    });
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────

@@ -4,21 +4,32 @@
   <meta charset="UTF-8">
   <!-- Local page: no network, no remote scripts, no inline script or style. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
-  <title>Capture a region</title>
+  <title>Teams II screenshot picker</title>
   <link rel="stylesheet" href="picker.css">
 </head>
 <body>
   <img id="shot" alt="" draggable="false">
   <div id="dim"></div>
   <div id="sel" hidden><span id="dims"></span></div>
+  <div id="loupe-box" hidden>
+    <canvas id="loupe" width="220" height="220" aria-hidden="true"></canvas>
+    <div id="loupe-label"></div>
+  </div>
   <div id="bar" role="toolbar" aria-label="Capture options">
     <span id="presets"></span>
     <button type="button" id="btn-full">Full screen (F)</button>
     <button type="button" id="btn-teams" hidden>Teams window (T)</button>
+    <span class="group" role="group" aria-label="Magnifier">
+      <button type="button" id="btn-loupe" aria-pressed="true" title="Show or hide the magnifier (L)">Magnifier (L)</button>
+      <button type="button" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out (- or [ or mouse wheel)">-</button>
+      <span id="zoom-label" role="status" aria-live="polite">4x</span>
+      <button type="button" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in (+ or ] or mouse wheel)">+</button>
+    </span>
     <button type="button" id="btn-ok" class="primary" disabled>Capture (Enter)</button>
     <button type="button" id="btn-cancel">Cancel (Esc)</button>
-    <span id="hint">Drag a region, or click to place the chosen size. Double-click or Enter captures.</span>
+    <span id="hint">Drag a region, or click to place the chosen size. Arrow keys move the corner one pixel (Shift: ten). Double-click or Enter captures.</span>
   </div>
+  <script src="loupeMath.js"></script>
   <script src="picker.js"></script>
 </body>
 </html>

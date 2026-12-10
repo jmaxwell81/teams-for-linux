@@ -6,6 +6,7 @@ const { registerPanelShortcut } = require("../../handle");
 const { parsePresets, selectionToPixels, displayRectInDesktop } = require("./geometry");
 const { chooseBackends, grabWithTool, grabFirst } = require("./backends");
 const { openPicker } = require("./pickerWindow");
+const { resolveDisplay, validMonitorSpec, describeDisplays } = require("./displays");
 
 const MODES = new Set(["region", "full", "teams", "clipboard"]);
 
@@ -112,11 +113,43 @@ class SnapTool {
     const { image, display } = await this.#grabDisplay();
     if (mode === "full") return image.toPNG();
     const presets = parsePresets(this.#config.presets);
-    const selection = await openPicker({ electron: this.#electron, display, image, presets, teams: this.#teamsOnDisplay(display) });
+    const picker = this.#pickerDisplay();
+    const selection = await openPicker({
+      electron: this.#electron,
+      display: picker,
+      captureDisplay: display,
+      image,
+      presets,
+      teams: this.#teamsOnDisplay(display),
+      placement: { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, env: this.#o.env, platform: this.#o.platform },
+    });
     if (!selection) return null;
     const rect = selectionToPixels(selection, selection.viewport, image.getSize());
     if (!rect) throw new Error("The selection was empty.");
     return image.crop(rect).toPNG();
+  }
+
+  #resolve(spec, fallback) {
+    const { screen } = this.#electron;
+    const displays = screen.getAllDisplays();
+    return resolveDisplay(validMonitorSpec(spec) ? spec : fallback, { displays, primary: screen.getPrimaryDisplay(), cursorPoint: screen.getCursorScreenPoint(), teamsBounds: this.#o.getTeamsBounds() }) ?? screen.getPrimaryDisplay();
+  }
+
+  /** The monitor the picker fills (recorder.snap.pickerMonitor, default the primary one). */
+  #pickerDisplay() {
+    return this.#resolve(this.#config.pickerMonitor, "primary");
+  }
+
+  /** The monitor Region and Full screen grab (recorder.snap.captureMonitor, default the one with the Teams window). */
+  #captureDisplay() {
+    return this.#resolve(this.#config.captureMonitor, "teams");
+  }
+
+  /** What the live panel's two dropdowns show: the monitors, and the values now in force. */
+  monitorChoices() {
+    const { screen } = this.#electron;
+    const c = this.#config;
+    return { displays: describeDisplays({ displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }), pickerMonitor: validMonitorSpec(c.pickerMonitor) ? String(c.pickerMonitor) : "primary", captureMonitor: validMonitorSpec(c.captureMonitor) ? String(c.captureMonitor) : "teams" };
   }
 
   async #grabTeams() {
@@ -145,15 +178,15 @@ class SnapTool {
   /** One grab of the display the Teams window is on (else the one under the cursor), as a NativeImage, using the first backend that works. */
   async #grabDisplay() {
     const { screen, nativeImage } = this.#electron;
-    const teams = this.#o.getTeamsBounds();
-    const display = teams ? screen.getDisplayMatching(teams) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const display = this.#captureDisplay();
+    const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     fs.mkdirSync(this.#o.tmpDir, { recursive: true, mode: 0o700 });
     const names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
-    const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds })));
+    const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds, wholeDesktop: display.id !== cursorDisplay.id })));
     let image = nativeImage.createFromBuffer(png);
     if (image.isEmpty()) throw new Error("The screen grab was empty.");
-    if (backend === "import") {
-      // ImageMagick grabs the whole X screen: cut out the display.
+    if (backend === "import" || (backend === "spectacle" && display.id !== cursorDisplay.id)) {
+      // ImageMagick (and spectacle -f, used when the display is not the one under the cursor) grab every display: cut this one out.
       const rect = displayRectInDesktop(display.bounds, screen.getAllDisplays().map((d) => d.bounds), image.getSize());
       if (rect) image = image.crop(rect);
     }

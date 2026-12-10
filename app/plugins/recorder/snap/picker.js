@@ -1,34 +1,41 @@
 "use strict";
 
 // Region picker page. Everything is built with textContent; the main process owns the grab and the crop, and this page
-// only reports a rectangle in window DIP (plus the preset it was placed from, if any).
+// only reports a rectangle (window DIP inside the picture's frame). The selection is kept in pixels of the NATIVE grab,
+// so the magnifier, the label and the crop all agree on the same pixel whatever size the picture is shown at.
 (function () {
   const api = window.snapPicker;
+  const M = window.loupeMath;
   const $ = (id) => document.getElementById(id);
   const DRAG_PX = 4;
+  const LOUPE_SIZE = 220;
+  const BORDER = 4; // loupe box border, both sides
+  const LABEL_H = 24;
 
   let init = null;
-  let scale = 1; // image pixels per window DIP
+  let imageSize = { width: 1, height: 1 };
   let preset = 0; // index into init.presets
-  let sel = null; // { x, y, width, height, preset? }
+  let sel = null; // pixel rect { x, y, width, height }
+  let corner = null; // { anchor, cur } while the selection came from a drag: the corner the keys move
   let drag = null;
+  let hover = null; // the pixel under the pointer, or the one the keys moved
+  let pointer = null; // last pointer position, window px
+  let zoom = M.DEFAULT_ZOOM;
+  let loupeOn = true;
+  const img = $("shot");
+  const loupe = $("loupe");
 
-  // The picture is shown whole, never stretched: its frame is the largest rectangle of its aspect that fits the
-  // window, centred. Whatever the window size turns out to be (a compositor may not honour the display's size),
-  // a selection can never leave the picture. Positions inside it are reported relative to the frame.
+  // The picture is shown whole, never stretched: its frame is the largest rectangle of its aspect that fits the window,
+  // centred. Whatever size the window turns out to be (the picker may sit on a monitor other than the picture's), a
+  // selection can never leave the picture.
   let frame = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-  const vw = () => frame.width;
-  const vh = () => frame.height;
+  const win = () => ({ width: window.innerWidth, height: window.innerHeight });
   const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
 
   function layout() {
     if (!init) return;
-    const ratio = Math.min(window.innerWidth / init.imageSize.width, window.innerHeight / init.imageSize.height);
-    const width = init.imageSize.width * ratio;
-    const height = init.imageSize.height * ratio;
-    frame = { left: (window.innerWidth - width) / 2, top: (window.innerHeight - height) / 2, width, height };
-    Object.assign($("shot").style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${width}px`, height: `${height}px` });
-    scale = init.imageSize.width / width;
+    frame = M.fitFrame(win(), imageSize);
+    Object.assign(img.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` });
   }
 
   function render() {
@@ -36,9 +43,55 @@
     box.hidden = !sel;
     $("dim").hidden = Boolean(sel); // the selection's own shadow dims the rest
     $("btn-ok").disabled = !sel;
-    if (!sel) return;
-    Object.assign(box.style, { left: `${frame.left + sel.x}px`, top: `${frame.top + sel.y}px`, width: `${sel.width}px`, height: `${sel.height}px` });
-    $("dims").textContent = `${Math.round(sel.width * scale)} x ${Math.round(sel.height * scale)}`;
+    if (sel) {
+      const s = M.pixelRectToSelection(sel, frame, imageSize);
+      Object.assign(box.style, { left: `${frame.left + s.x}px`, top: `${frame.top + s.y}px`, width: `${s.width}px`, height: `${s.height}px` });
+      $("dims").textContent = `${sel.width} x ${sel.height}`;
+    }
+    renderLoupe();
+  }
+
+  function renderLoupe() {
+    const box = $("loupe-box");
+    const show = loupeOn && init && hover && pointer;
+    box.hidden = !show;
+    if (!show) return;
+    const view = M.loupeView(hover, LOUPE_SIZE, zoom, imageSize);
+    loupe.width = view.canvas;
+    loupe.height = view.canvas;
+    const ctx = loupe.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#111";
+    ctx.fillRect(0, 0, view.canvas, view.canvas);
+    if (view.src.width > 0 && view.src.height > 0) ctx.drawImage(img, view.src.x, view.src.y, view.src.width, view.src.height, view.dst.x, view.dst.y, view.dst.width, view.dst.height);
+    const c = view.centre;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.strokeRect(c.x + 0.5, c.y + 0.5, c.size - 1, c.size - 1);
+    ctx.strokeStyle = "rgba(0,0,0,0.9)";
+    ctx.strokeRect(c.x - 0.5, c.y - 0.5, c.size + 1, c.size + 1);
+    const mid = c.x + Math.floor(c.size / 2) + 0.5;
+    ctx.strokeStyle = "rgba(255,70,70,0.85)";
+    ctx.beginPath();
+    ctx.moveTo(mid, 0);
+    ctx.lineTo(mid, c.y - 1);
+    ctx.moveTo(mid, c.y + c.size + 1);
+    ctx.lineTo(mid, view.canvas);
+    ctx.moveTo(0, mid);
+    ctx.lineTo(c.x - 1, mid);
+    ctx.moveTo(c.x + c.size + 1, mid);
+    ctx.lineTo(view.canvas, mid);
+    ctx.stroke();
+    $("loupe-label").textContent = `x ${hover.x}, y ${hover.y}${sel ? `  |  ${sel.width} x ${sel.height}` : ""}  |  ${zoom}x`;
+    const size = box.getBoundingClientRect(); // the label can be wider than the picture
+    const at = M.loupePlacement(pointer, { width: size.width || view.canvas + BORDER, height: size.height || view.canvas + BORDER + LABEL_H }, win());
+    Object.assign(box.style, { left: `${at.x}px`, top: `${at.y}px` });
+  }
+
+  function renderZoom() {
+    $("zoom-label").textContent = `${zoom}x`;
+    $("btn-loupe").setAttribute("aria-pressed", String(loupeOn));
+    renderLoupe();
   }
 
   function renderPresets() {
@@ -55,14 +108,14 @@
     );
   }
 
-  // A preset-size rectangle centred on (cx, cy), slid back inside the screen.
-  function place(cx, cy) {
+  const pixelOf = (e) => M.pixelAt({ x: e.clientX, y: e.clientY }, frame, imageSize);
+
+  // A preset-size rectangle (image pixels) centred on a pixel, slid back inside the picture.
+  function place(pixel) {
     const p = init.presets[preset];
     if (!p) return;
-    const width = Math.min(p.width / scale, vw());
-    const height = Math.min(p.height / scale, vh());
-    const fits = width === p.width / scale && height === p.height / scale;
-    sel = { x: clamp(cx - width / 2, 0, vw() - width), y: clamp(cy - height / 2, 0, vh() - height), width, height, ...(fits ? { preset: { width: p.width, height: p.height } } : {}) };
+    sel = M.centredRect(pixel, p.width, p.height, imageSize);
+    corner = null;
     render();
   }
 
@@ -70,61 +123,121 @@
     if (!init.presets[i]) return;
     preset = i;
     renderPresets();
-    if (sel) place(sel.x + sel.width / 2, sel.y + sel.height / 2);
+    if (sel) place({ x: sel.x + Math.floor(sel.width / 2), y: sel.y + Math.floor(sel.height / 2) });
   }
 
   function confirm() {
-    if (sel) api.done({ ...sel, viewport: { width: vw(), height: vh() } });
+    if (sel) api.done(M.pixelRectToSelection(sel, frame, imageSize));
   }
   const cancel = () => api.done(null);
 
+  function pointTo(e) {
+    pointer = { x: e.clientX, y: e.clientY };
+    hover = e.target.closest?.("#bar") ? null : pixelOf(e);
+  }
+
   document.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.target.closest?.("#bar")) return;
-    drag = { x: clamp(e.clientX - frame.left, 0, vw()), y: clamp(e.clientY - frame.top, 0, vh()), moved: false };
+    pointTo(e);
+    drag = { anchor: pixelOf(e), x: e.clientX, y: e.clientY, moved: false };
   });
   document.addEventListener("mousemove", (e) => {
-    if (!drag) return;
-    const px = clamp(e.clientX - frame.left, 0, vw());
-    const py = clamp(e.clientY - frame.top, 0, vh());
-    if (!drag.moved && Math.hypot(px - drag.x, py - drag.y) < DRAG_PX) return;
-    drag.moved = true;
-    const x = Math.min(drag.x, px);
-    const y = Math.min(drag.y, py);
-    sel = { x, y, width: Math.max(drag.x, px) - x, height: Math.max(drag.y, py) - y };
-    render();
+    pointTo(e);
+    if (drag) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_PX) return renderLoupe();
+      drag.moved = true;
+      const cur = pixelOf(e);
+      corner = { anchor: drag.anchor, cur };
+      sel = M.rectFromCorners(drag.anchor, cur);
+      return render();
+    }
+    renderLoupe();
   });
   document.addEventListener("mouseup", (e) => {
     if (!drag) return;
-    if (!drag.moved) place(clamp(e.clientX - frame.left, 0, vw()), clamp(e.clientY - frame.top, 0, vh()));
-    else if (sel && (sel.width < DRAG_PX || sel.height < DRAG_PX)) {
-      sel = null;
-      render();
-    }
+    if (!drag.moved) place(pixelOf(e));
     drag = null;
+  });
+  document.addEventListener("mouseleave", () => {
+    hover = null;
+    renderLoupe();
   });
   document.addEventListener("dblclick", (e) => {
     if (!e.target.closest?.("#bar")) confirm();
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") cancel();
-    else if (e.key === "Enter" && !e.target.closest?.("button")) confirm();
-    else if (/^[1-9]$/.test(e.key)) choosePreset(Number(e.key) - 1);
-    else if (e.key === "f" || e.key === "F") selectFull();
-    else if ((e.key === "t" || e.key === "T") && init?.teams) selectTeams();
-  });
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.target.closest?.("#bar") || e.deltaY === 0) return;
+      e.preventDefault();
+      setZoom(M.stepZoom(zoom, e.deltaY < 0 ? 1 : -1));
+    },
+    { passive: false },
+  );
 
-  function selectFull() {
-    sel = { x: 0, y: 0, width: vw(), height: vh() };
+  function setZoom(z) {
+    zoom = z;
+    renderZoom();
+  }
+
+  // Arrow keys: move the corner being adjusted by one image pixel (ten with Shift). With a dragged selection that is the
+  // corner the pointer last held; a preset or full-screen selection slides whole; with none, the magnifier's pixel moves.
+  function nudge(dx, dy) {
+    if (corner) {
+      corner = { anchor: corner.anchor, cur: M.nudgePixel(corner.cur, dx, dy, imageSize) };
+      sel = M.rectFromCorners(corner.anchor, corner.cur);
+      hover = corner.cur;
+    } else if (sel) {
+      sel = M.shiftRect(sel, dx, dy, imageSize);
+      hover = { x: sel.x, y: sel.y };
+    } else {
+      hover = M.nudgePixel(hover ?? { x: Math.floor(imageSize.width / 2), y: Math.floor(imageSize.height / 2) }, dx, dy, imageSize);
+    }
+    const p = M.pixelCentre(hover, frame, imageSize);
+    pointer = { x: p.x, y: p.y };
     render();
   }
+
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  document.addEventListener("keydown", (e) => {
+    if (!init) return;
+    if (e.key === "Escape") return cancel();
+    if (e.key === "Enter" && !e.target.closest?.("button")) return confirm();
+    if (Object.hasOwn(ARROWS, e.key)) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      return nudge(ARROWS[e.key][0] * step, ARROWS[e.key][1] * step);
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "[" || e.key === "-" || e.key === "_") setZoom(M.stepZoom(zoom, -1));
+    else if (e.key === "]" || e.key === "+" || e.key === "=") setZoom(M.stepZoom(zoom, 1));
+    else if (e.key === "l" || e.key === "L") toggleLoupe();
+    else if (/^[1-9]$/.test(e.key)) choosePreset(Number(e.key) - 1);
+    else if (e.key === "f" || e.key === "F") selectFull();
+    else if ((e.key === "t" || e.key === "T") && init.teams) selectTeams();
+  });
+
+  function toggleLoupe() {
+    loupeOn = !loupeOn;
+    renderZoom();
+  }
+  function selectFull() {
+    sel = { x: 0, y: 0, width: imageSize.width, height: imageSize.height };
+    corner = null;
+    render();
+  }
+  // The Teams window is given in DIP of the captured display; the picture is that display's grab.
   function selectTeams() {
     const t = init.teams;
     if (!t) return;
-    const kx = vw() / init.displaySize.width;
-    const ky = vh() / init.displaySize.height;
-    const x = clamp(t.x * kx, 0, vw());
-    const y = clamp(t.y * ky, 0, vh());
-    sel = { x, y, width: clamp((t.x + t.width) * kx, 0, vw()) - x, height: clamp((t.y + t.height) * ky, 0, vh()) - y };
+    const kx = imageSize.width / init.displaySize.width;
+    const ky = imageSize.height / init.displaySize.height;
+    const x0 = clamp(Math.round(t.x * kx), 0, imageSize.width - 1);
+    const y0 = clamp(Math.round(t.y * ky), 0, imageSize.height - 1);
+    const x1 = clamp(Math.round((t.x + t.width) * kx), x0 + 1, imageSize.width);
+    const y1 = clamp(Math.round((t.y + t.height) * ky), y0 + 1, imageSize.height);
+    sel = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    corner = null;
     render();
   }
 
@@ -132,20 +245,27 @@
   $("btn-teams").addEventListener("click", selectTeams);
   $("btn-ok").addEventListener("click", confirm);
   $("btn-cancel").addEventListener("click", cancel);
+  $("btn-loupe").addEventListener("click", toggleLoupe);
+  $("btn-zoom-in").addEventListener("click", () => setZoom(M.stepZoom(zoom, 1)));
+  $("btn-zoom-out").addEventListener("click", () => setZoom(M.stepZoom(zoom, -1)));
 
   window.addEventListener("resize", () => {
     layout();
     sel = null; // a resize invalidates the rectangle
+    corner = null;
     render();
   });
 
   api.init().then((data) => {
     if (!data) return;
     init = data;
+    imageSize = data.imageSize;
     layout();
-    $("shot").src = data.image;
+    img.addEventListener("load", renderLoupe, { once: true });
+    img.src = data.image;
     $("btn-teams").hidden = !data.teams;
     renderPresets();
+    renderZoom();
     render();
   });
 })();
