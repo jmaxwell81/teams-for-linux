@@ -1,0 +1,17 @@
+{
+  "id": "mcp",
+  "name": "MCP server",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "A local MCP server (127.0.0.1, bearer token) that lets an AI agent read AppBus status and events, publish events and edit the AppBus rules.",
+  "author": "Teams II",
+  "license": "GPL-3.0-or-later",
+  "main": "main.js",
+  "permissions": [
+    "storage",
+    "ui.tray",
+    "core"
+  ],
+  "configNamespace": "mcp",
+  "config": "configFragment.js"
+}
