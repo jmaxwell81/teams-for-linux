@@ -334,7 +334,7 @@ describe('pages and channels (source level, no DOM here)', () => {
 		assert.match(js, /corrected by you/);
 		assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML/);
 		assert.match(read('live', 'preload.js'), /edit: \(uid, text\) => ipcRenderer\.invoke\("plugin:recorder:local-live-edit"/);
-		assert.match(read('livePanel.js'), /"plugin:recorder:local-live-edit"\]/);
+		assert.match(read('livePanel.js'), /"plugin:recorder:local-live-edit", "plugin:recorder:local-live-vocabulary"\]/);
 	});
 
 	it('the viewer: same interaction, patches data.meta, refocuses the Edit button, summary hint only with a summary', () => {

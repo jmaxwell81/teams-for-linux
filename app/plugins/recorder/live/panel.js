@@ -272,6 +272,7 @@
     if (r) Object.assign(r, { text: res.text, corrected: true }); // until the next state arrives
     if (!state?.live.recording && state?.live.summary?.phase === "done") summaryStale = true;
     endEdit(ed, viaKey);
+    vocab?.offer(res.suggestions);
   }
 
   $("rows").addEventListener("dblclick", (e) => {
@@ -438,6 +439,8 @@
   $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
   $("btn-toggle").addEventListener("click", () => api.toggle());
   $("btn-new").addEventListener("click", () => api.startNew());
+  const vocab = window.VocabDialog.init({ call: (op, req) => api.vocabulary(op, req) });
+  $("btn-vocab").addEventListener("click", () => vocab.open());
   $("btn-folder").addEventListener("click", () => api.openFolder());
   // Pull chat: open the meeting chat in Teams first; its messages are added with who sent them and when.
   $("btn-pull").addEventListener("click", async () => {

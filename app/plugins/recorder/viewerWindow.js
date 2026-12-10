@@ -53,6 +53,7 @@ class ViewerWindow {
   #cancelSummary;
   #addImage;
   #editEntry;
+  #vocabulary;
   #getRecentCount;
   #window = null;
   #folder = null;
@@ -66,8 +67,10 @@ class ViewerWindow {
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
+   * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null }) {
+    this.#vocabulary = vocabulary;
     this.#getSummaryStatus = getSummaryStatus;
     this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
@@ -189,7 +192,13 @@ class ViewerWindow {
       const index = Number.isInteger(req.index) ? req.index : undefined;
       const expected = typeof req.expected === "string" ? req.expected : undefined;
       const done = this.#editEntry(this.#folder, { uid, index, expected, text: req.text });
-      return done.ok ? { ok: true, entry: { uid: done.entry.uid, text: done.entry.text, corrected: true } } : { ok: false, error: String(done.error ?? "failed") };
+      return done.ok ? { ok: true, entry: { uid: done.entry.uid, text: done.entry.text, corrected: true }, suggestions: done.suggestions ?? [] } : { ok: false, error: String(done.error ?? "failed") };
+    });
+
+    // The names-and-terms list: op is list, add, update, remove or bulk (see RecorderManager.vocabulary). It belongs to the app, not to the open recording.
+    this.#ipc.handle("plugin:recorder:local-viewer-vocabulary", (event, op, req) => {
+      if (!fromViewer(event) || !this.#vocabulary || typeof op !== "string") return { ok: false, error: "unavailable", entries: [] };
+      return this.#vocabulary(op, req && typeof req === "object" ? req : {});
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).
