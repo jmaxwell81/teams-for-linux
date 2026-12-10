@@ -142,10 +142,11 @@ class SnapTool {
     return w > 16 && h > 16 ? { x: x - b.x, y: y - b.y, width: w, height: h } : null;
   }
 
-  /** One grab of the display under the cursor, as a NativeImage, using the first backend that works. */
+  /** One grab of the display the Teams window is on (else the one under the cursor), as a NativeImage, using the first backend that works. */
   async #grabDisplay() {
     const { screen, nativeImage } = this.#electron;
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const teams = this.#o.getTeamsBounds();
+    const display = teams ? screen.getDisplayMatching(teams) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     fs.mkdirSync(this.#o.tmpDir, { recursive: true, mode: 0o700 });
     const names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
     const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds })));

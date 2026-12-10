@@ -13,9 +13,23 @@
   let sel = null; // { x, y, width, height, preset? }
   let drag = null;
 
-  const vw = () => window.innerWidth;
-  const vh = () => window.innerHeight;
+  // The picture is shown whole, never stretched: its frame is the largest rectangle of its aspect that fits the
+  // window, centred. Whatever the window size turns out to be (a compositor may not honour the display's size),
+  // a selection can never leave the picture. Positions inside it are reported relative to the frame.
+  let frame = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  const vw = () => frame.width;
+  const vh = () => frame.height;
   const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
+
+  function layout() {
+    if (!init) return;
+    const ratio = Math.min(window.innerWidth / init.imageSize.width, window.innerHeight / init.imageSize.height);
+    const width = init.imageSize.width * ratio;
+    const height = init.imageSize.height * ratio;
+    frame = { left: (window.innerWidth - width) / 2, top: (window.innerHeight - height) / 2, width, height };
+    Object.assign($("shot").style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${width}px`, height: `${height}px` });
+    scale = init.imageSize.width / width;
+  }
 
   function render() {
     const box = $("sel");
@@ -23,7 +37,7 @@
     $("dim").hidden = Boolean(sel); // the selection's own shadow dims the rest
     $("btn-ok").disabled = !sel;
     if (!sel) return;
-    Object.assign(box.style, { left: `${sel.x}px`, top: `${sel.y}px`, width: `${sel.width}px`, height: `${sel.height}px` });
+    Object.assign(box.style, { left: `${frame.left + sel.x}px`, top: `${frame.top + sel.y}px`, width: `${sel.width}px`, height: `${sel.height}px` });
     $("dims").textContent = `${Math.round(sel.width * scale)} x ${Math.round(sel.height * scale)}`;
   }
 
@@ -66,20 +80,22 @@
 
   document.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.target.closest?.("#bar")) return;
-    drag = { x: e.clientX, y: e.clientY, moved: false };
+    drag = { x: clamp(e.clientX - frame.left, 0, vw()), y: clamp(e.clientY - frame.top, 0, vh()), moved: false };
   });
   document.addEventListener("mousemove", (e) => {
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_PX) return;
+    const px = clamp(e.clientX - frame.left, 0, vw());
+    const py = clamp(e.clientY - frame.top, 0, vh());
+    if (!drag.moved && Math.hypot(px - drag.x, py - drag.y) < DRAG_PX) return;
     drag.moved = true;
-    const x = clamp(Math.min(drag.x, e.clientX), 0, vw());
-    const y = clamp(Math.min(drag.y, e.clientY), 0, vh());
-    sel = { x, y, width: clamp(Math.max(drag.x, e.clientX), 0, vw()) - x, height: clamp(Math.max(drag.y, e.clientY), 0, vh()) - y };
+    const x = Math.min(drag.x, px);
+    const y = Math.min(drag.y, py);
+    sel = { x, y, width: Math.max(drag.x, px) - x, height: Math.max(drag.y, py) - y };
     render();
   });
   document.addEventListener("mouseup", (e) => {
     if (!drag) return;
-    if (!drag.moved) place(e.clientX, e.clientY);
+    if (!drag.moved) place(clamp(e.clientX - frame.left, 0, vw()), clamp(e.clientY - frame.top, 0, vh()));
     else if (sel && (sel.width < DRAG_PX || sel.height < DRAG_PX)) {
       sel = null;
       render();
@@ -104,9 +120,11 @@
   function selectTeams() {
     const t = init.teams;
     if (!t) return;
-    const x = clamp(t.x, 0, vw());
-    const y = clamp(t.y, 0, vh());
-    sel = { x, y, width: clamp(t.x + t.width, 0, vw()) - x, height: clamp(t.y + t.height, 0, vh()) - y };
+    const kx = vw() / init.displaySize.width;
+    const ky = vh() / init.displaySize.height;
+    const x = clamp(t.x * kx, 0, vw());
+    const y = clamp(t.y * ky, 0, vh());
+    sel = { x, y, width: clamp((t.x + t.width) * kx, 0, vw()) - x, height: clamp((t.y + t.height) * ky, 0, vh()) - y };
     render();
   }
 
@@ -116,15 +134,15 @@
   $("btn-cancel").addEventListener("click", cancel);
 
   window.addEventListener("resize", () => {
-    if (!init) return;
-    scale = init.imageSize.width / vw();
+    layout();
+    sel = null; // a resize invalidates the rectangle
     render();
   });
 
   api.init().then((data) => {
     if (!data) return;
     init = data;
-    scale = data.imageSize.width / vw();
+    layout();
     $("shot").src = data.image;
     $("btn-teams").hidden = !data.teams;
     renderPresets();

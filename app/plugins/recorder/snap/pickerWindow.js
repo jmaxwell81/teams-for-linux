@@ -30,8 +30,10 @@ function validSelection(sel, presets) {
 function openPicker({ electron, display, image, presets, teams }) {
   const { BrowserWindow, ipcMain } = electron;
   return new Promise((resolve) => {
+    // Wayland ignores window positions: a fullscreen window goes where the compositor puts it, so bounds are not passed.
+    const wayland = process.env.XDG_SESSION_TYPE === "wayland";
     const win = new BrowserWindow({
-      ...display.bounds,
+      ...(wayland ? {} : display.bounds),
       show: false,
       frame: false,
       resizable: false,
@@ -55,7 +57,7 @@ function openPicker({ electron, display, image, presets, teams }) {
       resolve(selection);
     };
     // The picker page asks for the frozen picture and its settings.
-    ipcMain.handle("plugin:recorder:local-snap-init", (event) => (mine(event) ? { image: `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`, imageSize: image.getSize(), presets, teams } : null));
+    ipcMain.handle("plugin:recorder:local-snap-init", (event) => (mine(event) ? { image: `data:image/jpeg;base64,${image.toJPEG(90).toString("base64")}`, imageSize: image.getSize(), displaySize: { width: display.bounds.width, height: display.bounds.height }, presets, teams } : null));
     // The picker page confirms a selection, or cancels with null.
     ipcMain.handle("plugin:recorder:local-snap-done", (event, sel) => {
       if (!mine(event)) return false;
