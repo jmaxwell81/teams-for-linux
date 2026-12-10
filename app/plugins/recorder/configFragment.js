@@ -31,6 +31,9 @@ module.exports = {
           "auto": false
         },
         "endGraceSec": 20,
+        "captionWatchdog": {
+          "minutes": 3
+        },
         "transcribe": {
           "endpoint": "",
           "model": "whisper-1"
@@ -161,6 +164,10 @@ module.exports = {
         "endGraceSec": {
           "type": "number",
           "describe": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
+        },
+        "captionWatchdog.minutes": {
+          "type": "number",
+          "describe": "Caption watchdog: minutes without a caption row, while recording in a live call, before the live panel shows a warning and one desktop notification (cleared when captions resume). The recorder also tries to turn Live Captions on and says whether the speech-to-text fallback is running. 0 turns it off. Default 3."
         },
         "audio": {
           "type": "boolean",
@@ -295,6 +302,7 @@ module.exports = {
               "recorder.autoStartOnMeeting",
               "recorder.captureMeetingChat",
               "recorder.endGraceSec",
+              "recorder.captionWatchdog.minutes",
               "recorder.weekStart",
               "recorder.chatSaveButton",
               "recorder.chatSaveMenu",
@@ -431,6 +439,12 @@ module.exports = {
         "min": 0,
         "max": 3600,
         "integer": true
+      },
+      "recorder.captionWatchdog.minutes": {
+        "min": 0,
+        "max": 120,
+        "integer": true,
+        "note": "0 turns the warning off. Read at startup."
       },
       "recorder.enabled": {
         "note": "Turning it on applies at once, but captions are only captured once the Teams page has reloaded (Ctrl+R)."

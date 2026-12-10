@@ -1,6 +1,6 @@
 'use strict';
 
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -279,6 +279,42 @@ describe('RecorderManager: one recording across windows (call state)', () => {
 		});
 		assert.strictEqual(meta.call.state, 'in-call');
 		assert.ok(Array.isArray(meta.call.events));
+	});
+
+	it('caption watchdog: warns once when a live call yields no captions, clears when they resume', async () => {
+		mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 });
+		try {
+			emit('plugin:recorder:register', main);
+			manager.start();
+			emit('plugin:recorder:call-signal', main, { inCall: true, connected: 1 });
+			emit('plugin:recorder:caption-status', main, { panelFound: false, enableTried: true, enableClicked: false });
+			mock.timers.tick(2 * 60000);
+			assert.strictEqual(manager.getLiveState().captionWarning, '', 'inside the allowance');
+			mock.timers.tick(2 * 60000);
+			const warning = manager.getLiveState().captionWarning;
+			assert.match(warning, /No captions for/);
+			assert.match(warning, /panel was not found/);
+			mock.timers.tick(60000);
+			assert.strictEqual(notifications.filter((n) => /no captions/i.test(n.title)).length, 1, 'one notification per stall');
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'hello again' }] });
+			assert.strictEqual(manager.getLiveState().captionWarning, '');
+		} finally {
+			mock.timers.reset();
+			await manager.stop();
+		}
+	});
+
+	it('caption watchdog: silent outside a call and when switched off', async () => {
+		mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 });
+		try {
+			emit('plugin:recorder:register', main);
+			manager.start(); // no call signal: a recording with no call is not a stalled call
+			mock.timers.tick(10 * 60000);
+			assert.strictEqual(manager.getLiveState().captionWarning, '');
+		} finally {
+			mock.timers.reset();
+			await manager.stop();
+		}
 	});
 });
 

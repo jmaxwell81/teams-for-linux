@@ -22,23 +22,11 @@ const { helpers } = require("./captionRecorder");
 
 const { parseChatMessage, queryAll, queryOne, isElementVisible, findThreadId, CHAT_MSG_SEL } = helpers;
 
-const PANE_SELECTORS = [
-	'[data-tid="message-pane-list-viewport"]',
-	'[data-tid="message-pane-list-runway"]',
-	'[data-tid="message-pane-body"]',
-	'[data-tid="message-pane-layout"]',
-	'[data-tid="chat-pane-list"]',
-	'[role="log"]',
-];
-const TITLE_SELECTORS = [
-	'[data-tid="chat-title"]',
-	'[data-tid="chat-header-title"]',
-	'[data-tid="chatHeaderTitle"]',
-	'[data-tid="thread-header-title"]',
-	'[data-tid="right-side-panel-header-title"]',
-	'[data-tid="chat-header"] h1',
-	'[data-tid="chat-header"] h2',
-];
+const sel = require("./selectors");
+
+const PANE_SELECTORS = sel.list("chatPane");
+const TITLE_SELECTORS = sel.list("chatTitle");
+const CHAT_LIST_ITEM_SEL = sel.one("chatListItem");
 const THREAD_RE = /19:[^/?#&"\s]+@(?:thread\.(?:v2|tacv2|skype)|unq\.gbl\.spaces)/;
 
 const SCROLL_FRACTION = 0.8;
@@ -63,9 +51,9 @@ function currentThreadId(doc, pane) {
 function threadIdFromChatList(doc) {
 	const title = chatTitle(doc);
 	if (!title) return "";
-	for (const el of queryAll(doc, '[id^="title-chat-list-item_"]')) {
+	for (const el of queryAll(doc, CHAT_LIST_ITEM_SEL)) {
 		if (el.textContent.replaceAll(/\s+/g, " ").trim() !== title) continue;
-		const id = el.id.slice("title-chat-list-item_".length); // 19:...@thread.v2, or 48:notes for the self chat
+		const id = el.id.slice(sel.CHAT_LIST_ITEM_ID_PREFIX.length); // 19:...@thread.v2, or 48:notes for the self chat
 		if (id) return id;
 	}
 	return "";

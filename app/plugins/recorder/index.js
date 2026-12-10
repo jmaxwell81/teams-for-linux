@@ -10,6 +10,7 @@ const { listForUi: listTemplatesForUi } = require("./summaryTemplates");
 const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
+const { captionHealth, describeStall, watchdogMinutes } = require("./captionWatchdog");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
@@ -32,6 +33,7 @@ const PULL_TIMEOUT_MS = 120000; // a long chat is scrolled back in steps
 const CHAT_BACKSCROLL_CUTOFF_MS = 60000; // chat older than this before the recording began belongs to an earlier meeting
 const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 const ASR_CHUNK_SEC = 30;
+const CAPTION_CHECK_MS = 15000;
 const ASR_DRAIN_TIMEOUT_MS = 60000;
 const DEFAULT_SAVE_DIR = "~/Documents/Teams Recordings";
 
@@ -87,6 +89,12 @@ class RecorderManager {
   #splitting = false; // a recording is being split on a meeting name change
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
+  #lastCaptionAt = 0; // when the last caption row arrived (caption watchdog)
+  #callSince = 0; // when the call went live or resumed
+  #captionWarning = ""; // shown in the live panel while captions have gone quiet in a live call; "" when healthy
+  #captionTimer = null;
+  #rendererCaptions = null; // what the Teams page last reported about its Live Captions panel
+  #asrSegments = 0; // speech-to-text segments added to this recording
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
 
   /**
@@ -297,6 +305,7 @@ class RecorderManager {
       autoStartOnMeeting: c.autoStartOnMeeting === true,
     };
     const s = this.#session;
+    options.captionWarning = this.isRecording() ? this.#captionWarning : "";
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     options.consentReminder = Boolean(s) && this.#consentReminder;
     if (s) {
@@ -567,8 +576,18 @@ class RecorderManager {
       const elapsed = Date.now() - this.#session.startTime;
       for (const { author, text } of rows) {
         const change = this.#merger.ingest(author.slice(0, 200), text.slice(0, 20000), elapsed);
+        if (change) this.#captionSeen();
         if (change && this.#session.apply(change)) this.#scheduleCheckpoint();
       }
+    });
+
+    // Whether a Teams window sees its Live Captions panel, and whether it tried to turn captions on (caption watchdog).
+    this.#ipc.on("plugin:recorder:caption-status", (_event, status) => {
+      this.#rendererCaptions = {
+        panelFound: status?.panelFound === true,
+        enableTried: status?.enableTried === true,
+        enableClicked: status?.enableClicked === true,
+      };
     });
 
     // Messages from the meeting's own chat pane (recorder.captureMeetingChat).
@@ -701,6 +720,7 @@ class RecorderManager {
   // The call, not a window, starts and ends a recording.
   #onCallEvent(event) {
     this.#callEvents.push({ at: new Date().toISOString(), event });
+    if (event === "started" || event === "resumed") this.#callSince = Date.now();
     if (event === "started" && this.#config.autoStartOnMeeting === true && !this.isRecording()) {
       this.start({ auto: true });
     } else if (event === "ended" && this.isRecording()) {
@@ -844,6 +864,7 @@ class RecorderManager {
     this.#chatIndex.clear();
     this.#callEvents = [];
     this.#asrQueue = this.#createAsrQueue();
+    this.#resetCaptionWatchdog();
     this.#setState("recording");
     this.#notifyLive.flush();
     for (const sender of this.#senders) this.#sendStart(sender, false);
@@ -863,6 +884,9 @@ class RecorderManager {
   async stop() {
     if (!this.isRecording() || this.#stopping) return false;
     this.#stopping = true;
+    clearInterval(this.#captionTimer);
+    this.#captionTimer = null;
+    this.#captionWarning = "";
     this.#screenshots?.stop();
     this.#broadcast({ action: "stop" });
     await new Promise((resolve) => setTimeout(resolve, STOP_GRACE_MS));
@@ -921,6 +945,7 @@ class RecorderManager {
       skip: (startMs, endMs) => windowHasCaptions(session.transcript, startMs, endMs),
       onEntries: (entries) => {
         session.addAsr(entries);
+        this.#asrSegments += entries.length;
         this.#scheduleCheckpoint();
       },
     });
@@ -1089,6 +1114,57 @@ class RecorderManager {
     });
     this.#shotHint = "";
     this.#screenshots.start(intervalSec, { source: this.#shotSource() });
+  }
+
+  // Caption watchdog: a recording in a live call that gets no caption rows for recorder.captionWatchdog.minutes shows a
+  // warning in the live panel and fires one notification; the next caption row clears it. The decision is
+  // captionHealth() in captionWatchdog.js.
+  #resetCaptionWatchdog() {
+    clearInterval(this.#captionTimer);
+    this.#lastCaptionAt = 0;
+    this.#captionWarning = "";
+    this.#rendererCaptions = null;
+    this.#asrSegments = 0;
+    if (watchdogMinutes(this.#config.captionWatchdog?.minutes) <= 0) return;
+    this.#captionTimer = setInterval(() => this.#checkCaptions(), CAPTION_CHECK_MS);
+    this.#captionTimer.unref?.();
+  }
+
+  #captionSeen() {
+    this.#lastCaptionAt = Date.now();
+    if (!this.#captionWarning) return;
+    this.#captionWarning = "";
+    console.info("[Recorder] Captions resumed");
+    this.#notifyLive();
+  }
+
+  #checkCaptions() {
+    if (!this.#session) return;
+    const { stalled, silentMs } = captionHealth({
+      recording: this.isRecording(),
+      callActive: this.#tracker.state === "in-call",
+      minutes: this.#config.captionWatchdog?.minutes,
+      now: Date.now(),
+      recordingSince: this.#session.startTime,
+      callSince: this.#callSince,
+      lastCaptionAt: this.#lastCaptionAt,
+    });
+    if (!stalled) {
+      if (this.#captionWarning) {
+        this.#captionWarning = "";
+        this.#notifyLive();
+      }
+      return;
+    }
+    const asr = { endpoint: this.#asrEndpoint(), audio: this.#config.audio === true, segments: this.#asrSegments };
+    const text = describeStall({ silentMs, renderer: this.#rendererCaptions, asr });
+    const first = !this.#captionWarning;
+    this.#captionWarning = text;
+    this.#notifyLive();
+    if (first) {
+      console.warn("[Recorder] No captions while the call is live", { silentSec: Math.round(silentMs / 1000), asrSegments: this.#asrSegments });
+      this.#notify("Meeting recording: no captions", text);
+    }
   }
 
   // Debounced so a burst of caption updates costs one write, not one each.

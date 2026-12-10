@@ -350,6 +350,8 @@
     $("title").textContent = live.title;
     $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
+    $("cap-warn").hidden = !live.captionWarning;
+    $("cap-warn").textContent = live.captionWarning || "";
     if (live.recording) summaryStale = false;
     renderSaved();
     clearInterval(sumTick);
