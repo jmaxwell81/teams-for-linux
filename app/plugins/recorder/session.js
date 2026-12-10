@@ -6,6 +6,8 @@ const crypto = require("node:crypto");
 const dedup = require("./dedup");
 const { buildMarkdown } = require("./markdown");
 const { msToTimestamp } = require("./format");
+const { checkImage } = require("./snap/image");
+const { shotEntry, nextManualName } = require("./snap/entry");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -62,6 +64,7 @@ class RecorderSession {
   #settings;
   #transcript = [];
   #asr = []; // speech-to-text rows, kept apart so renderer indices stay valid
+  #manual = []; // images the user added by hand (source "shot"), kept apart for the same reason
   #shots = [];
   #shotDigests = new Set();
   #endTime = null;
@@ -125,9 +128,13 @@ class RecorderSession {
     if (e.source === "chat") {
       // Where the message came from, so a message of another thread can be told apart.
       for (const key of ["id", "threadId"]) if (typeof e[key] === "string") entry[key] = e[key].slice(0, 200);
+      if (Number.isFinite(e.sentAt)) entry.sentAt = e.sentAt;
+      if (e.pulled === true) entry.pulled = true;
       if (e.edited === true) entry.edited = true;
       if (e.deleted === true) entry.deleted = true;
       if (Array.isArray(e.attachments) && e.attachments.length > 0) entry.attachments = e.attachments.slice(0, 20).map((a) => String(a).slice(0, 300));
+      if (e.replyTo) entry.replyTo = String(e.replyTo).slice(0, 300);
+      if (Array.isArray(e.reactions) && e.reactions.length > 0) entry.reactions = e.reactions.slice(0, 10).map((r) => String(r).slice(0, 100));
     }
     if (Array.isArray(e.images)) {
       entry.images = e.images
@@ -155,9 +162,26 @@ class RecorderSession {
     this.#asr.push(...entries);
   }
 
-  /** Captions, chat and speech-to-text rows in time order, as written to disk. */
+  /**
+   * Add an image the user captured or pasted (PNG, JPEG or WebP, checked by its bytes) as manual-NNNN.<ext> beside the transcript,
+   * with a transcript row (source "shot") at `timestamp` ms into the meeting (default: now). Kept out of #transcript like the
+   * speech-to-text rows, so the caption merger's row indices stay valid; never deduplicated. Throws on a bad image.
+   * @returns {object} the transcript row
+   */
+  addManualShot(buffer, { caption = "", timestamp = Date.now() - this.#startTime } = {}) {
+    const info = checkImage(buffer);
+    if (!info.ok) throw new Error(info.error);
+    this.open();
+    const file = nextManualName(this.#manual.map((e) => e.images[0].file), info.ext);
+    writeFileAtomic(path.join(this.#dir, file), buffer);
+    const entry = shotEntry({ file, caption, timestamp });
+    this.#manual.push(entry);
+    return entry;
+  }
+
+  /** Captions, chat, speech-to-text and manual image rows in time order, as written to disk. */
   merged() {
-    return [...this.#transcript, ...this.#asr].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    return [...this.#transcript, ...this.#asr, ...this.#manual].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
   /** Save a screenshot next to the transcript; returns its file name, or null when the same picture was already saved. */
@@ -228,7 +252,7 @@ class RecorderSession {
   }
 
   checkpoint() {
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#shots.length === 0) return;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
     writeFileAtomic(path.join(this.#dir, "meta.json"), JSON.stringify(this.#meta(), null, 2));
@@ -260,13 +284,25 @@ class RecorderSession {
     }
   }
 
+  /** A call nothing named (a 1:1 or ad-hoc call) is named after the others on it: "Call with Don McMullen". */
+  #nameFromParticipants(selfName) {
+    if (this.#title) return;
+    const self = String(selfName ?? "").trim().toLowerCase();
+    const others = [...new Set(this.#transcript.filter((e) => e.source !== "asr").map((e) => String(e.author ?? "").trim()))]
+      .filter((a) => a && a !== "Unknown" && a.toLowerCase() !== self)
+      .map((a) => a.replace(/^([^,]+),\s*(.+)$/, "$2 $1")); // "McMullen, Don" -> "Don McMullen"
+    if (others.length === 0) return;
+    this.#title = `Call with ${others.slice(0, 3).join(", ")}${others.length > 3 ? ` and ${others.length - 3} more` : ""}`;
+  }
+
   /** Final cleanup pass (dedup) and the last write. Returns the folder, or null if nothing was recorded. */
-  finalize() {
+  finalize({ selfName = "" } = {}) {
     this.#endTime = Date.now();
     this.#transcript = consolidateCaptions(this.#transcript);
+    this.#nameFromParticipants(selfName);
     this.#state = "complete";
     this.#renameForLateTitle();
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#shots.length === 0) return null;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#shots.length === 0) return null;
     this.checkpoint();
     return this.#dir;
   }

@@ -33,15 +33,108 @@
       const head = el("div", "e-header");
       head.append(el("span", "e-time", entry.elapsed));
       head.append(el("span", "e-author", entry.author));
-      if (entry.source === "chat") head.append(el("span", "e-tag", "chat"));
+      if (entry.source === "chat") head.append(el("span", "e-tag", entry.sentAt ? `chat ${new Date(entry.sentAt).toTimeString().slice(0, 8)}${entry.pulled ? " (pulled)" : ""}` : "chat"));
       if (entry.source === "asr") head.append(el("span", "e-tag", "speech-to-text"));
+      if (entry.replyTo) row.append(el("div", "e-reply", `↪ ${entry.replyTo}`));
+      if (entry.source === "shot") {
+        row.classList.add("shot");
+        head.append(el("span", "e-tag", "screenshot"));
+      }
       row.append(head, el("div", "e-text", entry.text));
+      for (const im of entry.images ?? []) if (im.url) row.append(shotImage(im, entry));
+      if (entry.attachments?.length) row.append(el("div", "e-files", `📎 ${entry.attachments.join(", ")}`));
+      if (entry.reactions?.length) row.append(el("div", "e-files", entry.reactions.join("; ")));
       entryEls.push(row);
       frag.append(row);
     });
     list.append(frag);
     $("caption-count").textContent = `${entryEls.length} lines`;
   }
+
+  // An image saved beside the transcript: a thumbnail you can click (or focus and press Enter) to enlarge.
+  function shotImage(im, entry) {
+    const img = el("img", "e-shot");
+    img.src = im.url;
+    img.alt = entry.text ? `${im.alt || "Screenshot"} ${entry.elapsed}: ${entry.text}` : `${im.alt || "Screenshot"} ${entry.elapsed}`;
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    const open = (e) => {
+      e.stopPropagation();
+      openLightbox(img);
+    };
+    img.addEventListener("click", open);
+    img.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(e)));
+    return img;
+  }
+
+  let lightboxFrom = null;
+  function openLightbox(img) {
+    lightboxFrom = img;
+    $("lightbox-img").src = img.src;
+    $("lightbox-img").alt = img.alt;
+    $("lightbox").hidden = false;
+    $("lightbox-close").focus();
+  }
+  function closeLightbox() {
+    if ($("lightbox").hidden) return;
+    $("lightbox").hidden = true;
+    $("lightbox-img").removeAttribute("src");
+    lightboxFrom?.focus();
+    lightboxFrom = null;
+  }
+  $("lightbox").addEventListener("click", closeLightbox);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeLightbox();
+  });
+
+  // ── Add an image (button, paste, drop) ────────────────────────────────────
+  const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+  async function reloadTranscript(scrollToLast) {
+    const fresh = await window.recorderViewer.load();
+    if (!fresh?.meta) return;
+    data = { ...data, ...fresh };
+    activeIdx = -1;
+    buildTranscript();
+    if (scrollToLast) entryEls.findLast((r) => r.classList.contains("shot"))?.scrollIntoView({ block: "center" });
+  }
+
+  async function afterAdd(result) {
+    $("meta-line").textContent = result.ok ? "Image added to the transcript." : result.canceled ? $("meta-line").textContent : `Could not add the image: ${result.error || "failed"}`;
+    if (result.ok) await reloadTranscript(true);
+  }
+
+  async function addImageFile(file) {
+    if (!data?.meta || !file) return;
+    if (!IMAGE_TYPES.has(file.type)) return afterAdd({ ok: false, error: "Only PNG, JPEG and WebP images can be added." });
+    if (file.size > 25 * 1024 * 1024) return afterAdd({ ok: false, error: "The image is larger than 25 MB." });
+    const result = await window.recorderViewer.addImage(new Uint8Array(await file.arrayBuffer()), "").catch(() => ({ ok: false, error: "failed" }));
+    await afterAdd(result);
+  }
+
+  $("btn-addimg").addEventListener("click", async () => afterAdd(await window.recorderViewer.pickImage("").catch(() => ({ ok: false, error: "failed" }))));
+  document.addEventListener("paste", (e) => {
+    if (e.target.closest?.("input, textarea")) return;
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    if (file) {
+      e.preventDefault();
+      addImageFile(file);
+    }
+  });
+  const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  document.addEventListener("dragover", (e) => {
+    if (!data?.meta || !hasFiles(e)) return;
+    e.preventDefault();
+    document.body.classList.add("drop-target");
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) document.body.classList.remove("drop-target");
+  });
+  document.addEventListener("drop", (e) => {
+    document.body.classList.remove("drop-target");
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // never let the window navigate to a dropped file
+    if (data?.meta) addImageFile(e.dataTransfer.files[0]);
+  });
 
   function setActive(idx) {
     if (idx === activeIdx) return;
@@ -254,6 +347,7 @@
     $("meta-line").textContent = `${new Date(meta.recordedAt).toLocaleString()} · ${mins} min · ${meta.participants.length} participants`;
     $("btn-reveal").hidden = false;
     $("btn-rename").hidden = false;
+    $("btn-addimg").hidden = false;
     $("btn-export").hidden = meta.shots.length === 0;
     $("btn-library").hidden = false;
     $("btn-summary").hidden = !data.canSummarize;

@@ -29,24 +29,24 @@ describe('built-in recorder plugin', () => {
 			const flags = new Map();
 			const tray = {};
 			const subscribers = [];
-			const config = { recorder: { enabled: true, saveDir: fs.mkdtempSync(path.join(os.tmpdir(), 'rec-plugin-')), shortcut: 'Ctrl+Alt+R', livePanel: { enabled: false } } };
+			const config = { recorder: { enabled: true, saveDir: fs.mkdtempSync(path.join(os.tmpdir(), 'rec-plugin-')), shortcut: 'Ctrl+Alt+R', snap: { shortcut: 'Ctrl+Alt+S' }, livePanel: { enabled: false } } };
 			const ctx = {
 				log: { info() {}, warn() {} },
-				core: { config: () => config, getWindow: () => null, stateFile: (n) => path.join(os.tmpdir(), n), saveSettings: () => ({ ok: true }), openSettings() {}, reservedShortcuts: () => [], claimShortcuts() {} },
+				core: { userData: os.tmpdir(), config: () => config, getWindow: () => null, stateFile: (n) => path.join(os.tmpdir(), n), saveSettings: () => ({ ok: true }), openSettings() {}, reservedShortcuts: () => [], claimShortcuts() {} },
 				ui: { menuItem: (i) => menu.push(i), contextMenuItem: (i) => context.push(i), refreshMenu() {}, text: (k, o) => { tray[k] = o.text; } },
 				state: { define() {}, set() {} },
 				cli: { flag: (n, fn) => flags.set(n, fn) },
 				config: { subscribe: (fn) => subscribers.push(fn) },
 			};
 			const api = plugin.activate(ctx);
-			assert.deepStrictEqual(menu.map((m) => (typeof m.label === 'function' ? m.label() : m.label)), ['Start meeting recording', 'Live transcript panel', 'Meeting recordings...', 'Cancel chat archive', 'Archive this chat']);
+			assert.deepStrictEqual(menu.map((m) => (typeof m.label === 'function' ? m.label() : m.label)), ['Start meeting recording', 'Live transcript panel', 'Screenshot', 'Meeting recordings...', 'Cancel chat archive', 'Archive this chat']);
 			assert.strictEqual(menu[1].visible(), false, 'no live panel entry while recorder.livePanel.enabled is off');
 			assert.strictEqual(context[0].label, 'Save chat transcript');
 			assert.strictEqual(context[0].visible(), true);
 			assert.ok(flags.has('archive-chat'));
 			assert.strictEqual(api.isInCall(), false);
 			assert.ok(ipc.listenerCount('plugin:recorder:register') > 0 && ipc.handles.has('plugin:recorder:local-viewer-list'));
-			assert.ok(shortcuts.has('Ctrl+Alt+R'));
+			assert.ok(shortcuts.has('Ctrl+Alt+R') && shortcuts.has('Ctrl+Alt+S'), 'recorder and screenshot shortcuts');
 			await plugin.deactivate();
 			for (const name of ipc.eventNames()) assert.strictEqual(ipc.listenerCount(name), 0, `${String(name)} still has a listener`);
 			assert.strictEqual(ipc.handles.size, 0);

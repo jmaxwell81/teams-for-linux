@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Local page: no network, no remote scripts, no inline script or style. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Capture a region</title>
+  <link rel="stylesheet" href="picker.css">
+</head>
+<body>
+  <img id="shot" alt="" draggable="false">
+  <div id="dim"></div>
+  <div id="sel" hidden><span id="dims"></span></div>
+  <div id="bar" role="toolbar" aria-label="Capture options">
+    <span id="presets"></span>
+    <button type="button" id="btn-full">Full screen (F)</button>
+    <button type="button" id="btn-teams" hidden>Teams window (T)</button>
+    <button type="button" id="btn-ok" class="primary" disabled>Capture (Enter)</button>
+    <button type="button" id="btn-cancel">Cancel (Esc)</button>
+    <span id="hint">Drag a region, or click to place the chosen size. Double-click or Enter captures.</span>
+  </div>
+  <script src="picker.js"></script>
+</body>
+</html>

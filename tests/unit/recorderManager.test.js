@@ -82,9 +82,27 @@ describe('RecorderManager: captions and meeting chat in one transcript', () => {
 			emit('plugin:recorder:captions', main, { rows: [{ author: 'Bob', text: 'Thanks Ann' }] });
 		});
 		assert.deepStrictEqual(meta.transcript.map((e) => e.source || 'caption'), ['caption', 'chat', 'caption']);
-		assert.match(md, /\[chat\] \*\*Lee, Kim:\*\* agenda <https:\/\/example\.test\/doc>/);
+		assert.match(md, /\[chat \d\d:\d\d:\d\d\] \*\*Lee, Kim:\*\* agenda <https:\/\/example\.test\/doc>/);
 		assert.deepStrictEqual(meta.threads, ['19:meeting_A@thread.v2']);
 		assert.strictEqual(meta.transcript[1].threadId, '19:meeting_A@thread.v2');
+	});
+
+	it('keeps a pulled message from before the recording, flagged with its send time', async () => {
+		const { meta, md } = await record(async () => {
+			emit('plugin:recorder:chat', main, { pulled: true, messages: [chat('3', 'sent before', { ts: Date.now() - 600000 })] });
+		});
+		assert.strictEqual(meta.transcript[0].pulled, true);
+		assert.ok(Number.isFinite(meta.transcript[0].sentAt));
+		assert.match(md, /\[chat \d\d:\d\d:\d\d, pulled\] \*\*Lee, Kim:\*\* sent before/);
+	});
+
+	it('names an unnamed call after the other people on it, not the signed-in user', async () => {
+		const { meta } = await record(async () => {
+			emit('plugin:recorder:meta', main, { selfName: 'Lee, Kim' });
+			emit('plugin:recorder:captions', main, { rows: [{ author: 'McMullen, Don', text: 'Hello' }] });
+			emit('plugin:recorder:chat', main, { messages: [chat('9', 'hi')] });
+		});
+		assert.strictEqual(meta.title, 'Call with Don McMullen');
 	});
 
 	it('folds progressive captions from two windows into one line', async () => {

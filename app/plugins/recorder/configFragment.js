@@ -35,6 +35,17 @@ module.exports = {
           "shortcut": "Ctrl+Alt+T",
           "handle": true
         },
+        "snap": {
+          "enabled": true,
+          "backend": "auto",
+          "presets": [
+            "1280x720",
+            "1024x768",
+            "800x600"
+          ],
+          "shortcut": "Ctrl+Alt+S",
+          "fullShortcut": ""
+        },
         "statusText": {
           "tray": true,
           "menu": true,
@@ -144,6 +155,32 @@ module.exports = {
           "type": "boolean",
           "describe": "Show a small tab on the right edge of the Teams window that opens the live transcript panel."
         },
+        "snap.enabled": {
+          "type": "boolean",
+          "describe": "Let you add screenshots to a recording by hand (live panel buttons, Plugins > Meeting recorder > Screenshot, the shortcuts below). The image is saved beside the transcript (manual-0001.png) and shown inline in transcript.md and the viewer, at the time you took it. Default on."
+        },
+        "snap.backend": {
+          "type": "string",
+          "choices": [
+            "auto",
+            "grim",
+            "spectacle",
+            "electron"
+          ],
+          "describe": "How the screen is grabbed for Region and Full screen. auto: on Wayland spectacle (KDE) or grim (wlroots), then Electron's screen capture (which asks for permission through the desktop portal); on X11 ImageMagick import, then Electron; on Windows and macOS Electron. A named backend is the only one tried."
+        },
+        "snap.presets": {
+          "type": "array",
+          "describe": "Preset capture sizes as WIDTHxHEIGHT pixels (16 to 8000, up to 9), chosen with the number keys in the region picker; clicking places one centred on the cursor. Default [\"1280x720\",\"1024x768\",\"800x600\"]."
+        },
+        "snap.shortcut": {
+          "type": "string",
+          "describe": "Global shortcut for the region picker; works from any application. Empty turns it off. Default Ctrl+Alt+S. Not registered when another Teams II feature or application holds it."
+        },
+        "snap.fullShortcut": {
+          "type": "string",
+          "describe": "Global shortcut that adds a full-screen screenshot (the display under the cursor) at once. Empty (off) by default."
+        },
         "statusText.tray": {
           "type": "boolean",
           "describe": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
@@ -195,6 +232,16 @@ module.exports = {
               "recorder.livePanel.autoShow",
               "recorder.livePanel.shortcut",
               "recorder.livePanel.handle"
+            ]
+          },
+          {
+            "title": "Manual screenshots",
+            "fields": [
+              "recorder.snap.enabled",
+              "recorder.snap.backend",
+              "recorder.snap.presets",
+              "recorder.snap.shortcut",
+              "recorder.snap.fullShortcut"
             ]
           },
           {
@@ -289,6 +336,21 @@ module.exports = {
         "label": "Shortcut",
         "note": "Default Ctrl+Alt+T, restart to apply. Empty turns it off."
       },
+      "recorder.snap.enabled": {
+        "label": "Add screenshots by hand"
+      },
+      "recorder.snap.shortcut": {
+        "widget": "shortcut",
+        "allowEmpty": true,
+        "label": "Region shortcut",
+        "note": "Default Ctrl+Alt+S, restart to apply. Empty turns it off."
+      },
+      "recorder.snap.fullShortcut": {
+        "widget": "shortcut",
+        "allowEmpty": true,
+        "label": "Full-screen shortcut",
+        "note": "Off by default, restart to apply."
+      },
       "recorder.transcribe.endpoint": {
         "widget": "url",
         "allowEmpty": true
@@ -316,7 +378,10 @@ module.exports = {
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",
-      "recorder.captureMeetingChat"
+      "recorder.captureMeetingChat",
+      "recorder.snap.enabled",
+      "recorder.snap.backend",
+      "recorder.snap.presets"
     ]
   }
 };

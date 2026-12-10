@@ -13,6 +13,9 @@ function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
     author: String(e.author ?? "").slice(0, 200),
     text: String(e.text ?? "").slice(0, maxText),
     source: e.source || "caption",
+    ...(Array.isArray(e.attachments) && e.attachments.length > 0 ? { attachments: e.attachments.slice(0, 20) } : {}),
+    ...(Number.isFinite(e.sentAt) ? { sentAt: e.sentAt } : {}),
+    ...(e.replyTo ? { replyTo: String(e.replyTo).slice(0, 300) } : {}),
   }));
 }
 

@@ -182,6 +182,18 @@ function pickCalendarEvent(events, startMs, nowMs = Date.now()) {
 	return best.slice(0, 200);
 }
 
+/** The signed-in user's display name (Graph /me), "" when unavailable. Lets an unnamed call be named after the others. */
+async function selfNameFromGraph() {
+	try {
+		const auth = await globalThis.teamsForLinuxReactHandler?.acquireToken?.("https://graph.microsoft.com", {});
+		if (!auth?.token) return "";
+		const res = await fetch("https://graph.microsoft.com/v1.0/me?$select=displayName", { headers: { Authorization: `Bearer ${auth.token}` } });
+		return res.ok ? String((await res.json()).displayName ?? "") : "";
+	} catch {
+		return "";
+	}
+}
+
 /** Calendar lookup with the Teams session's own Graph token (the same one graphApi uses); "" when it is unavailable. */
 async function meetingNameFromCalendar(startMs) {
 	try {
@@ -420,6 +432,7 @@ class CaptionRecorder {
 	#meetingName = "";
 	#lastStageKey = "";
 	#calendarTriedAt = 0;
+	#selfNameSent = false;
 	#observer = null;
 	#observedRoot = null;
 	#warnedNoCaptions = false;
@@ -514,6 +527,7 @@ class CaptionRecorder {
 		this.#lastTargetStatus = "";
 		this.#warnedNoCaptions = false;
 		this.#calendarTriedAt = 0;
+		this.#selfNameSent = false;
 
 		// A second recording on this page must not scrape the previous meeting's
 		// still-visible captions; a resume after reload must keep capturing.
@@ -642,6 +656,10 @@ class CaptionRecorder {
 					if (n && this.#active && !this.#meetingName) {
 						this.#meetingName = n;
 						this.#ipc.send("plugin:recorder:meta", { meetingName: n });
+					} else if (!n && this.#active && !this.#selfNameSent) {
+						// No calendar event: an ad-hoc call. Tell main who "me" is so it can name the call after the others.
+						this.#selfNameSent = true;
+						selfNameFromGraph().then((self) => self && this.#ipc.send("plugin:recorder:meta", { selfName: self }));
 					}
 				});
 			}

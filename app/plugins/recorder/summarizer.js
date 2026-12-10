@@ -28,12 +28,20 @@ const STRUCTURE = `Respond in this exact markdown format:
 
 Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named and leave out the due part when no date was stated. If a section has nothing, write "- None".`;
 
+/** One prompt line; chat rows are tagged and carry their attachment names so the summary can mention them. */
+function promptLine(e) {
+  // An image the user added by hand: the model cannot see it, but the caption says what was on screen.
+  if (e.source === "shot") return `[${e.elapsed || ""}] (screenshot${e.text ? `: ${e.text}` : ""})`;
+  const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? ` [attached: ${e.attachments.join(", ")}]` : "";
+  return `[${e.elapsed || ""}] ${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}: ${e.text || ""}${files}`;
+}
+
 function transcriptLines(meta) {
-  return meta.transcript.map((e) => `[${e.elapsed || ""}] ${e.author || "Unknown"}: ${e.text || ""}`);
+  return meta.transcript.map(promptLine);
 }
 
 function participantsOf(meta) {
-  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.map((e) => e.author).filter(Boolean))];
+  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot").map((e) => e.author).filter(Boolean))];
 }
 
 function buildSummaryPrompt(meta, body) {
@@ -165,7 +173,7 @@ const CATCH_UP_MAX_CHARS = 16000;
 async function catchUp(entries, cfg, seconds, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
-  const lines = entries.map((e) => `[${e.elapsed || ""}] ${e.author || "Unknown"}: ${e.text || ""}`);
+  const lines = entries.map(promptLine);
   let body = lines.join("\n");
   if (body.length > CATCH_UP_MAX_CHARS) body = body.slice(-CATCH_UP_MAX_CHARS);
   if (!body.trim()) throw new Error(`nothing was said in the last ${seconds} seconds`);

@@ -52,6 +52,11 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.livePanel.autoShow` | `boolean` | `true` | Open the panel when a recording starts |
 | `recorder.livePanel.shortcut` | `string` | `"Ctrl+Alt+T"` | Global shortcut that shows or hides the panel; empty turns it off; restart to apply |
 | `recorder.livePanel.handle` | `boolean` | `true` | Show the small edge tab that opens the panel |
+| `recorder.snap.enabled` | `boolean` | `true` | Add screenshots by hand (see [Manual screenshots](#manual-screenshots)) |
+| `recorder.snap.backend` | `string` | `"auto"` | `auto`, `grim`, `spectacle` or `electron`: how the screen is grabbed |
+| `recorder.snap.presets` | `array` | `["1280x720","1024x768","800x600"]` | Preset capture sizes in pixels, `WIDTHxHEIGHT`, 16 to 8000, up to 9 |
+| `recorder.snap.shortcut` | `string` | `"Ctrl+Alt+S"` | Global shortcut for the region picker; empty turns it off; restart to apply |
+| `recorder.snap.fullShortcut` | `string` | none | Global shortcut that adds a full-screen screenshot at once |
 
 Most options can be changed in the [Teams II settings window](#teams-ii-settings-window), which also tells you which ones apply at once. See the [configuration reference](configuration.md#meeting-recorder).
 
@@ -90,6 +95,22 @@ While you record, the transcript is visible in a panel docked on the right edge 
 
 The panel is a local page with no network access, like the viewer.
 
+## Manual screenshots
+
+Add a picture to a recording by hand and it appears in the transcript at the moment you took it, as an inline image. Nothing needs an outside screenshot tool or a drag and drop.
+
+- **From the live panel**: the Screenshot section has **Region**, **Full screen**, **Teams window** and **Clipboard** buttons and a one-line caption that is attached to the next capture. The panel steps aside before a region or full-screen grab so it is not in the picture. The same four actions are under **Plugins > Meeting recorder > Screenshot**.
+- **From any application**: `Ctrl+Alt+S` (`recorder.snap.shortcut`) opens the region picker, and `recorder.snap.fullShortcut` (off by default) adds a full-screen shot at once. Both work while Teams or another program has focus, and are skipped when another Teams II feature already holds the key.
+- **Region picker**: one grab of the display under the cursor is shown frozen in a full-screen window. Drag a rectangle, or click to place a preset-size rectangle centred on the cursor; keys `1` to `9` choose the preset (`recorder.snap.presets`), `F` selects the full screen, `T` the Teams window. `Enter` or a double-click captures, `Esc` cancels. A preset keeps its exact pixel size (a 1280x720 preset is 1280x720 pixels on a HiDPI display too).
+- **Teams window** captures the Teams page (just the meeting stage when it is known). **Clipboard** takes the image on the clipboard.
+- **In the viewer**: **Add image**, `Ctrl+V` with an image on the clipboard, or dropping an image file on the page. PNG, JPEG and WebP up to 25 MB; the type is read from the file's bytes, not its name.
+
+While a recording runs the image goes into it, stamped with the time elapsed. With no recording running it goes into the recording open in the viewer, or else the most recent finished one, stamped with the time since that recording started, so it sorts after the meeting. With no recording at all you are told so. Chat archives and a recording still in progress elsewhere are not changed.
+
+Files are saved as `manual-0001.png`, `manual-0002.png`, ... in the recording folder (the type of an added file is kept) and are never merged or dropped; they are separate from the automatic `screenshot-NNNN.jpg` series. `transcript.md` links them relatively (`![Screenshot 12:31](manual-0001.png)`) under a `**[12:31]** 📷 **Screenshot:** caption` line, so any Markdown viewer shows them inline, and `meta.json` carries the row as `{ "source": "shot", "images": [{ "file": "manual-0001.png" }] }`. A summary prompt gets `(screenshot: caption)` at that time; the model never sees the picture.
+
+How the screen is grabbed (`recorder.snap.backend`, default `auto`): on Wayland `spectacle` (KDE) or `grim` (wlroots compositors such as Sway and Hyprland; KDE has no wlr-screencopy, so grim fails there), then Electron's screen capture, which makes the desktop portal ask for permission; on X11 ImageMagick's `import`, then Electron; on Windows and macOS Electron. Tools run without a shell, write to a private temp folder (mode 0700, emptied after each grab) and are stopped after 10 seconds. Every failure is reported in the panel and as a notification, never silently.
+
 ## The viewer
 
 Stopping a recording opens the viewer. You can open it at any time from **Meeting Recordings** in the app menu.
@@ -97,6 +118,7 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 - the transcript, with a search box for the current recording
 - a screenshot timeline: scrubber, previous/next, and play. Clicking a transcript line jumps to the nearest screenshot
 - when `audio.webm` exists, an audio player. Click any transcript line and the audio jumps to that moment and plays; while it plays, the current line is highlighted and scrolls into view, and the screenshot follows
+- images added by hand are shown inline in the transcript; click one (or focus it and press `Enter`) to enlarge it, `Esc` closes. **Add image**, paste and drop add more (see [Manual screenshots](#manual-screenshots))
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.

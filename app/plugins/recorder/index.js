@@ -10,12 +10,14 @@ const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
 const { windowRows, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
+const { addToFinishedRecording } = require("./snap/store");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
 // The renderer reads the captions one last time when told to stop; give that
 // event a moment to arrive before the transcript is finalised.
 const STOP_GRACE_MS = 400;
+const PULL_TIMEOUT_MS = 120000; // a long chat is scrolled back in steps
 const CHAT_BACKSCROLL_CUTOFF_MS = 60000; // chat older than this before the recording began belongs to an earlier meeting
 const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 const ASR_CHUNK_SEC = 30;
@@ -59,6 +61,8 @@ class RecorderManager {
   #summaryState = { phase: "idle" };
   #applied = { screenshots: false, interval: 5, audio: false }; // what the running recording was started with
   #finished = null; // the live snapshot of the recording that just ended (the panel keeps showing it)
+  #pullReplies = null;
+  #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
 
   /**
@@ -70,6 +74,7 @@ class RecorderManager {
    * @param {(folder: string) => void} [hooks.onFinished] - a recording was saved
    * @param {(section: string) => void} [hooks.openSettings] - opens the settings window on a section
    * @param {(folder: string) => void} [hooks.onRecordingFinished] - like onFinished, for a recording only (not a chat archive); defaults to onFinished
+   * @param {(folder: string) => void} [hooks.onShotAdded] - an image was added to a finished recording from outside the viewer
    * @param {(live: object) => void} [hooks.onLive] - the transcript or state changed (at most once a second; see getLiveState)
    */
   constructor(config, hooks = {}) {
@@ -225,6 +230,48 @@ class RecorderManager {
     return this.#lastFolder;
   }
 
+  /** The meeting stage rectangle (CSS px) the Teams page last reported, for cropping a Teams-window capture; null when unknown. */
+  getStageRect() {
+    return this.#stageRect;
+  }
+
+  /** A quiet desktop notification (the capture tool's confirmation and errors). */
+  notify(title, body) {
+    this.#notify(title, body);
+  }
+
+  /**
+   * Add an image (PNG, JPEG or WebP bytes) to a recording, shown inline in its transcript. While recording it goes
+   * into the running recording at the time elapsed so far; otherwise into `folder` (the one open in the viewer) or the
+   * most recent finished recording, stamped with the time since that recording started so it sorts after the meeting.
+   * @param {Buffer|Uint8Array} buffer
+   * @param {{caption?: string, folder?: string|null, quiet?: boolean}} [o] quiet: the caller refreshes its own view
+   * @returns {{ok: true, recording: boolean, elapsed: string, folder: string, title: string} | {ok: false, error: string}}
+   */
+  addManualShot(buffer, { caption = "", folder = null, quiet = false } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const entry = s.addManualShot(buffer, { caption });
+        s.checkpoint(); // rare and deliberate: write it now rather than after the debounce
+        this.#notifyLive.flush();
+        return { ok: true, recording: true, elapsed: entry.elapsed, folder: s.dir, title: s.title };
+      }
+      const target = folder ?? this.#lastFolder;
+      if (!target) return { ok: false, error: "No recording to add this to. Start a recording, or open a saved one in the viewer." };
+      const done = addToFinishedRecording({ folder: target, saveDir: this.getSaveDir(), buffer, caption });
+      if (!done.ok) return done;
+      if (target === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      if (!quiet) this.#hooks.onShotAdded?.(target);
+      return { ok: true, recording: false, elapsed: done.entry.elapsed, folder: target, title: this.#finished && target === this.#lastFolder ? this.#finished.title : "" };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
   /** Resolved save folder: a leading ~ expands to the home directory. */
   getSaveDir() {
     const dir = this.#config.saveDir || DEFAULT_SAVE_DIR;
@@ -353,11 +400,16 @@ class RecorderManager {
     });
 
     // Messages from the meeting's own chat pane (recorder.captureMeetingChat).
+    // A pulled batch (the panel's "Pull chat") is wanted even with automatic chat capture off.
     this.#ipc.on("plugin:recorder:chat", (event, payload) => {
-      if (!this.isRecording() || !this.#session || this.#config.captureMeetingChat === false) return;
+      const pulled = payload?.pulled === true;
+      if (!this.isRecording() || !this.#session || (!pulled && this.#config.captureMeetingChat === false)) return;
       this.#activeSender = event.sender;
-      for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) this.#ingestChat(m, payload.threadId);
+      for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) this.#ingestChat(m, payload.threadId, pulled);
     });
+
+    // One window finished a chat pull.
+    this.#ipc.on("plugin:recorder:chat-pull-done", (_event, result) => this.#pullReplies?.(result));
 
     // Whether the chat reader is bound to the call's chat pane or waiting for it.
     this.#ipc.on("plugin:recorder:target-status", (_event, status) => {
@@ -385,6 +437,7 @@ class RecorderManager {
         this.#session.setTitle(meta.meetingName.slice(0, 200));
         this.#scheduleCheckpoint();
       }
+      if (typeof meta?.selfName === "string") this.#selfName = meta.selfName.slice(0, 200);
       if ("stageRect" in (meta ?? {})) this.#stageRect = this.#validRect(meta.stageRect);
     });
 
@@ -412,12 +465,12 @@ class RecorderManager {
   }
 
   // Chat rows are deduped by message id; an edited or deleted message updates its row.
-  #ingestChat(m, threadId) {
+  #ingestChat(m, threadId, pulled = false) {
     if (typeof m?.id !== "string" || typeof m.author !== "string") return;
     const ts = Number(m.ts);
     const start = this.#session.startTime;
     const elapsed = Number.isFinite(ts) && ts > 0 ? ts - start : Date.now() - start;
-    if (elapsed < -CHAT_BACKSCROLL_CUTOFF_MS) return; // backscroll from before this recording
+    if (!pulled && elapsed < -CHAT_BACKSCROLL_CUTOFF_MS) return; // backscroll from before this recording
     const clamped = Math.max(0, elapsed);
     const entry = {
       elapsed: msToTimestamp(clamped),
@@ -425,17 +478,22 @@ class RecorderManager {
       author: m.author.slice(0, 200),
       text: String(m.text ?? "").slice(0, 20000),
       source: "chat",
+      sentAt: Number.isFinite(ts) && ts > 0 ? ts : Date.now(), // wall clock, so a line can be placed in the day
+      pulled: pulled || undefined,
       id: m.id.slice(0, 100),
       threadId: String(m.threadId || threadId || "").slice(0, 200),
       edited: m.edited === true,
       deleted: m.deleted === true,
       attachments: Array.isArray(m.attachments) ? m.attachments.map((a) => String(a).slice(0, 300)) : [],
+      replyTo: m.replyTo ? String(m.replyTo).slice(0, 300) : undefined,
+      reactions: Array.isArray(m.reactions) ? m.reactions.slice(0, 10).map((r) => String(r).slice(0, 100)) : undefined,
       images: Array.isArray(m.images) ? m.images : undefined,
     };
     const known = this.#chatIndex.get(entry.id);
     if (known !== undefined) {
       // Same message again: record the edit or deletion in place, never a second line.
       const kept = this.#session.transcript[known];
+      if (pulled && kept.text === entry.text && Boolean(kept.deleted) === entry.deleted) return; // already captured live
       entry.timestamp = kept.timestamp;
       entry.elapsed = kept.elapsed;
       entry.edited = entry.edited || m.revision === true;
@@ -522,9 +580,42 @@ class RecorderManager {
     return this.isRecording() ? this.stop() : this.start();
   }
 
+  /**
+   * On demand: every Teams window reads its open chat back to the recording's start and sends the
+   * messages in, stamped with the time they were sent and their author.
+   * @returns {Promise<{ok: boolean, error?: string, captured?: number}>}
+   */
+  pullChat() {
+    const targets = [...this.#senders].filter((s) => !s.isDestroyed());
+    if (!this.isRecording() || !this.#session) return Promise.resolve({ ok: false, error: "Start a recording first." });
+    if (targets.length === 0) return Promise.resolve({ ok: false, error: "No Teams window to read." });
+    this.#pullReplies?.({ superseded: true });
+    return new Promise((resolve) => {
+      let waiting = targets.length;
+      let captured = 0;
+      let reason = "";
+      const finish = (result) => {
+        clearTimeout(timer);
+        this.#pullReplies = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: "Timed out reading the chat." }), PULL_TIMEOUT_MS);
+      this.#pullReplies = (r) => {
+        if (r?.superseded) return finish({ ok: false, error: "Superseded by another pull." });
+        captured += Number(r?.captured) || 0;
+        if (!reason || r?.reason !== "no-chat-open") reason = String(r?.reason ?? "");
+        if (--waiting > 0) return;
+        this.#scheduleCheckpoint();
+        finish(captured > 0 || reason !== "no-chat-open" ? { ok: true, captured } : { ok: false, error: "Open the meeting chat first." });
+      };
+      this.#broadcast({ action: "pull-chat", sinceMs: this.#session.startTime });
+    });
+  }
+
   start({ auto = false } = {}) {
     if (!this.isEnabled() || this.isRecording() || this.#stopping) return false;
     const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
+    this.#selfName = "";
     this.#session = new RecorderSession({
       baseDir: this.getSaveDir(),
       settings: {
@@ -569,7 +660,7 @@ class RecorderManager {
 
     let folder = null;
     try {
-      folder = this.#session.finalize();
+      folder = this.#session.finalize({ selfName: this.#selfName });
     } catch (error) {
       console.error("[Recorder] Could not write the recording:", error.message);
     }

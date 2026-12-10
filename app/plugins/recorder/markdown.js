@@ -4,14 +4,20 @@ const { msToTimestamp } = require("./format");
 
 /** One transcript line: **[mm:ss]** **Author:** text, with chat and ASR markers. */
 function formatEntryLine(e) {
-  const tag = e.source === "chat" ? "[chat] " : e.source === "asr" ? "🎙 " : "";
+  const sent = Number.isFinite(e.sentAt) ? ` ${new Date(e.sentAt).toTimeString().slice(0, 8)}` : "";
+  const tag = e.source === "chat" ? `[chat${sent}${e.pulled ? ", pulled" : ""}] ` : e.source === "asr" ? "🎙 " : e.source === "shot" ? "📷 " : "";
   const state = e.deleted ? " _(deleted)_" : e.edited ? " _(edited)_" : "";
   const head = `**[${e.elapsed}]** ${tag}**${e.author}:**`;
   const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? `📎 ${e.attachments.join(", ")}` : "";
   const imgs = Array.isArray(e.images)
-    ? e.images.map((im) => `🖼 [image${im.alt ? ": " + im.alt : ""}]`).join(" ")
+    ? e.images.filter((im) => !im.file).map((im) => `🖼 [image${im.alt ? ": " + im.alt : ""}]`).join(" ")
     : "";
-  return `${head} ${[e.text, imgs, files].filter(Boolean).join(" ")}${state}`.trimEnd();
+  // An image saved beside the transcript (manual-0001.png): a relative link, so any Markdown viewer shows it inline.
+  const saved = Array.isArray(e.images) ? e.images.filter((im) => im.file).map((im) => `![${String(im.alt || "Screenshot").replaceAll(/[[\]]/g, "")} ${e.elapsed}](${encodeURI(im.file)})`) : [];
+  const reactions = Array.isArray(e.reactions) && e.reactions.length > 0 ? `_(${e.reactions.join("; ")})_` : "";
+  const quote = e.replyTo ? `> ${String(e.replyTo).replaceAll("\n", " ")}\n` : "";
+  const line = `${quote}${head} ${[e.text, imgs, files, reactions].filter(Boolean).join(" ")}${state}`.trimEnd();
+  return saved.length > 0 ? `${line}\n\n${saved.join("\n\n")}\n` : line;
 }
 
 /**
@@ -31,7 +37,7 @@ function formatEntryLine(e) {
 function buildMarkdown({ transcript, title, duration, recordedAt, shotCount = 0, screenshotIntervalSec, summary }) {
   const date = new Date(recordedAt).toLocaleString();
   const participants =
-    [...new Set(transcript.filter((e) => e.source !== "asr").map((e) => e.author))].filter(Boolean).join(", ") ||
+    [...new Set(transcript.filter((e) => e.source !== "asr" && e.source !== "shot").map((e) => e.author))].filter(Boolean).join(", ") ||
     "Unknown";
   const modeLabel = shotCount
     ? `Transcript + Screenshots${screenshotIntervalSec ? ` (every ${screenshotIntervalSec}s)` : ""}`

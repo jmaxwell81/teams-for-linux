@@ -6,6 +6,8 @@ const { pathToFileURL } = require("node:url");
 const { buildShotsZip } = require("./shotsExport");
 const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
+const { MAX_IMAGE_BYTES } = require("./snap/image");
+const { SHOT_FILE } = require("./snap/entry");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
@@ -16,6 +18,11 @@ function loadFolderData(folder) {
   meta.shots = Array.isArray(meta.shots) ? meta.shots : [];
   meta.participants = Array.isArray(meta.participants) ? meta.participants : [];
   const url = (rel) => pathToFileURL(path.join(folder, rel)).href;
+  // Images added by hand are files beside the transcript; a name that is not manual-NNNN.png|jpg|webp is never turned into a URL.
+  for (const entry of meta.transcript) {
+    if (!Array.isArray(entry.images)) continue;
+    for (const im of entry.images) if (typeof im?.file === "string" && SHOT_FILE.test(im.file) && fs.existsSync(path.join(folder, im.file))) im.url = url(im.file);
+  }
   let summary = "";
   try {
     summary = fs.readFileSync(path.join(folder, "summary.md"), "utf8");
@@ -40,6 +47,7 @@ function loadFolderData(folder) {
 class ViewerWindow {
   #getSaveDir;
   #summarize;
+  #addImage;
   #getRecentCount;
   #window = null;
   #folder = null;
@@ -51,8 +59,10 @@ class ViewerWindow {
    * @param {object} o
    * @param {() => string} o.getSaveDir
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
+   * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    */
-  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15 }) {
+  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15, addImage = null }) {
+    this.#addImage = addImage;
     this.#getSaveDir = getSaveDir;
     this.#getRecentCount = getRecentCount;
     this.#summarize = summarize;
@@ -130,6 +140,25 @@ class ViewerWindow {
       const result = renameRecording(this.#folder, title);
       if (result.ok) this.#folder = result.folder;
       return result;
+    });
+
+    // Add an image (pasted or dropped on the page) to the open recording. The bytes are checked in the main process.
+    this.#ipc.handle("plugin:recorder:local-viewer-add-image", (event, bytes, caption) => {
+      if (!fromViewer(event) || !this.#folder || !this.#addImage || !(bytes instanceof Uint8Array)) return { ok: false, error: "unavailable" };
+      return this.#addImage(this.#folder, bytes, String(caption ?? "").slice(0, 500));
+    });
+
+    // Add an image chosen in a file dialog (the main process reads it, so the page never names a path).
+    this.#ipc.handle("plugin:recorder:local-viewer-pick-image", async (event, caption) => {
+      if (!fromViewer(event) || !this.#folder || !this.#addImage) return { ok: false, error: "unavailable" };
+      const pick = await dialog.showOpenDialog(this.#window, { title: "Add image", properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }] });
+      if (pick.canceled || !pick.filePaths[0]) return { ok: false, canceled: true };
+      try {
+        if (fs.statSync(pick.filePaths[0]).size > MAX_IMAGE_BYTES) return { ok: false, error: "The image is larger than 25 MB." };
+        return this.#addImage(this.#folder, fs.readFileSync(pick.filePaths[0]), String(caption ?? "").slice(0, 500));
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).

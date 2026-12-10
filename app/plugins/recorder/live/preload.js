@@ -8,8 +8,10 @@ contextBridge.exposeInMainWorld("recorderLive", {
   setOption: (key, value) => ipcRenderer.invoke("plugin:recorder:local-live-set-option", { key: String(key), value }),
   openFolder: () => ipcRenderer.invoke("plugin:recorder:local-live-open-folder"),
   catchUp: (seconds) => ipcRenderer.invoke("plugin:recorder:local-live-catch-up", Number(seconds)),
+  pullChat: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-chat"),
   openTranscript: () => ipcRenderer.invoke("plugin:recorder:local-live-open-transcript"),
   setPinned: (pinned) => ipcRenderer.invoke("plugin:recorder:local-live-set-pinned", pinned === true),
   setWidth: (width) => ipcRenderer.invoke("plugin:recorder:local-live-set-width", Number(width)),
+  snap: (mode, caption) => ipcRenderer.invoke("plugin:recorder:local-live-snap", { mode: String(mode), caption: String(caption ?? "") }),
   hide: () => ipcRenderer.invoke("plugin:recorder:local-live-hide"),
 });

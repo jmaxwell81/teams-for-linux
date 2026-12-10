@@ -22,6 +22,7 @@
     <div class="actions">
       <button type="button" class="btn" id="btn-library" hidden>All recordings</button>
       <button type="button" class="btn" id="btn-rename" hidden>Rename</button>
+      <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-export" hidden title="Save the screenshots (duplicates removed) as a zip">Export screenshots</button>
       <button type="button" class="btn" id="btn-reveal" hidden>Open folder</button>
@@ -79,6 +80,11 @@
       <div class="lib-sub" id="lib-hits-title" hidden>Found in transcripts</div>
       <div class="lib-list" id="lib-hits"></div>
     </section>
+  </div>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" tabindex="-1" hidden>
+    <img id="lightbox-img" alt="">
+    <button type="button" class="btn" id="lightbox-close">Close (Esc)</button>
   </div>
 
   <script src="timeline.js"></script>

@@ -29,10 +29,12 @@
   function row(r) {
     const e = el("div", `row ${r.source}`);
     const head = el("div", "row-head");
-    head.append(el("span", "author", r.author || "Unknown"), el("span", "time", r.elapsed));
-    if (r.source === "chat") head.append(el("span", "tag", "chat"));
+    head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.author || "Unknown"), el("span", "time", r.elapsed));
+    if (r.source === "chat") head.append(el("span", "tag", r.sentAt ? `chat ${new Date(r.sentAt).toTimeString().slice(0, 5)}` : "chat"));
     else if (r.source === "asr") head.append(el("span", "tag", "speech-to-text"));
+    if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
     e.append(head, el("div", "text", r.text));
+    if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;
   }
 
@@ -85,6 +87,7 @@
     $("state").dataset.state = live.recording ? "recording" : saved ? "saved" : "idle";
     $("btn-toggle").textContent = live.recording ? "Stop recording" : "Start recording";
     if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
+    if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
@@ -102,6 +105,7 @@
     if (document.activeElement !== $("opt-interval")) $("opt-interval").value = live.screenshotIntervalSec;
     $("opt-interval").disabled = !live.screenshots;
     $("btn-folder").disabled = !live.folder;
+    $("snap").hidden = state.snap !== true;
     const hint = $("hint");
     hint.hidden = !(live.recording && live.audio);
     hint.textContent = "Audio starts at once only if Teams was loaded with audio on; otherwise reload the Teams page (Ctrl+R).";
@@ -120,6 +124,39 @@
   });
   $("btn-toggle").addEventListener("click", () => api.toggle());
   $("btn-folder").addEventListener("click", () => api.openFolder());
+  // Pull chat: open the meeting chat in Teams first; its messages are added with who sent them and when.
+  $("btn-pull").addEventListener("click", async () => {
+    const button = $("btn-pull");
+    const out = $("pull-out");
+    button.disabled = true;
+    out.textContent = "Reading the chat...";
+    try {
+      const res = await api.pullChat();
+      out.textContent = res.ok ? `Added ${res.captured} message${res.captured === 1 ? "" : "s"}` : res.error || "Failed";
+    } catch {
+      out.textContent = "Failed";
+    } finally {
+      button.disabled = !state?.live?.recording;
+    }
+  });
+  // Screenshot: the result (or why it failed) is shown beside the buttons; a cancelled picker says nothing.
+  for (const button of document.querySelectorAll("[data-snap]")) {
+    button.addEventListener("click", async () => {
+      const out = $("snap-out");
+      const buttons = document.querySelectorAll("[data-snap]");
+      for (const b of buttons) b.disabled = true;
+      out.textContent = "Capturing...";
+      try {
+        const res = await api.snap(button.dataset.snap, $("snap-caption").value.trim());
+        out.textContent = res.ok ? res.message : res.canceled ? "" : res.error || "Failed";
+        if (res.ok) $("snap-caption").value = "";
+      } catch {
+        out.textContent = "Failed";
+      } finally {
+        for (const b of buttons) b.disabled = false;
+      }
+    });
+  }
   $("btn-viewer").addEventListener("click", () => api.openTranscript());
   $("btn-transcript").addEventListener("click", () => api.openTranscript());
   // Catch me up: the last N seconds of this recording, summarized by the configured model.

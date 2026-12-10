@@ -1,0 +1,70 @@
+"use strict";
+
+const MIN_SIDE = 16;
+const MAX_SIDE = 8000;
+const MAX_PRESETS = 9;
+const DEFAULT_PRESETS = ["1280x720", "1024x768", "800x600"];
+
+/** "1280x720" strings -> [{ width, height, label }]; bad entries are dropped, none valid gives the defaults. */
+function parsePresets(list) {
+  const parse = (items) => {
+    const out = [];
+    for (const item of Array.isArray(items) ? items : []) {
+      const m = /^\s*(\d{1,5})\s*[x×]\s*(\d{1,5})\s*$/i.exec(String(item));
+      if (!m) continue;
+      const width = Number(m[1]);
+      const height = Number(m[2]);
+      if (width < MIN_SIDE || height < MIN_SIDE || width > MAX_SIDE || height > MAX_SIDE) continue;
+      if (!out.some((p) => p.width === width && p.height === height)) out.push({ width, height, label: `${width}x${height}` });
+    }
+    return out.slice(0, MAX_PRESETS);
+  };
+  const parsed = parse(list);
+  return parsed.length > 0 ? parsed : parse(DEFAULT_PRESETS);
+}
+
+/** Fit a rect inside 0..size: shrink when it is larger than the image, else slide it back inside. Null for bad input. */
+function clampRect(r, size) {
+  if (!r || ![r.x, r.y, r.width, r.height, size?.width, size?.height].every(Number.isFinite)) return null;
+  const width = Math.min(Math.max(1, Math.round(r.width)), size.width);
+  const height = Math.min(Math.max(1, Math.round(r.height)), size.height);
+  if (size.width < 1 || size.height < 1) return null;
+  return { x: Math.min(Math.max(0, Math.round(r.x)), size.width - width), y: Math.min(Math.max(0, Math.round(r.y)), size.height - height), width, height };
+}
+
+/**
+ * A selection the picker page made in window DIP -> a crop rect in the grabbed image's pixels.
+ * The scale is image pixels per window DIP (the display's scale factor, read from the two sizes so a
+ * fractional or odd scale cannot mis-crop). A preset keeps its exact pixel size, centred where it was placed.
+ * @param {{x:number,y:number,width:number,height:number,preset?:{width:number,height:number}}} sel
+ * @param {{width:number,height:number}} viewport - the picker window's content size in DIP
+ * @param {{width:number,height:number}} imageSize - pixels
+ */
+function selectionToPixels(sel, viewport, imageSize) {
+  if (!sel || !viewport?.width || !viewport?.height) return null;
+  const sx = imageSize.width / viewport.width;
+  const sy = imageSize.height / viewport.height;
+  const p = sel.preset;
+  if (p && Number.isFinite(p.width) && Number.isFinite(p.height)) {
+    const cx = (sel.x + sel.width / 2) * sx;
+    const cy = (sel.y + sel.height / 2) * sy;
+    return clampRect({ x: cx - p.width / 2, y: cy - p.height / 2, width: p.width, height: p.height }, imageSize);
+  }
+  return clampRect({ x: sel.x * sx, y: sel.y * sy, width: sel.width * sx, height: sel.height * sy }, imageSize);
+}
+
+/**
+ * Where a display sits inside a grab of the whole virtual desktop (X11 `import -window root`), in image pixels.
+ * `displays` are the bounds of every display in DIP.
+ */
+function displayRectInDesktop(bounds, displays, imageSize) {
+  const left = Math.min(...displays.map((d) => d.x));
+  const top = Math.min(...displays.map((d) => d.y));
+  const right = Math.max(...displays.map((d) => d.x + d.width));
+  const bottom = Math.max(...displays.map((d) => d.y + d.height));
+  const sx = imageSize.width / (right - left);
+  const sy = imageSize.height / (bottom - top);
+  return clampRect({ x: (bounds.x - left) * sx, y: (bounds.y - top) * sy, width: bounds.width * sx, height: bounds.height * sy }, imageSize);
+}
+
+module.exports = { parsePresets, clampRect, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };

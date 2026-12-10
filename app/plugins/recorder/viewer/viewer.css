@@ -86,3 +86,14 @@ input:focus { outline: none; border-color: var(--accent); }
 .lib-sub-line { opacity: 0.8; font-size: 12px; margin-top: 3px; }
 
 .title-edit { font: inherit; width: min(36em, 100%); padding: 0 .25em; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 4px; }
+.e-reply { font-size: 11px; color: var(--muted); border-left: 2px solid var(--muted); padding-left: 6px; margin-bottom: 2px; }
+.e-files { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Images added by hand, inline in the transcript */
+.e-shot { display: block; max-width: 100%; max-height: 220px; margin-top: 6px; border-radius: 4px; border: 1px solid rgba(128, 128, 128, 0.4); cursor: zoom-in; }
+.e-shot:focus-visible { outline: 2px solid #5b9dff; outline-offset: 2px; }
+.entry.shot .e-author { opacity: 0.8; }
+.lightbox { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(0, 0, 0, 0.85); cursor: zoom-out; }
+.lightbox[hidden] { display: none; }
+.lightbox img { max-width: 96vw; max-height: 88vh; object-fit: contain; }
+body.drop-target::after { content: "Drop the image to add it to this recording"; position: fixed; inset: 8px; display: flex; align-items: center; justify-content: center; border: 3px dashed #5b9dff; border-radius: 8px; background: rgba(40, 70, 130, 0.35); color: #fff; font-size: 18px; pointer-events: none; z-index: 40; }

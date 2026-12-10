@@ -3,6 +3,8 @@
 const RecorderManager = require("./index");
 const RecorderViewerWindow = require("./viewerWindow");
 const RecorderLivePanel = require("./livePanel");
+const SnapTool = require("./snap/tool");
+const path = require("node:path");
 
 /**
  * Entry of the built-in Meeting recorder plugin: the recorder, its live transcript panel, the recordings
@@ -19,6 +21,7 @@ const RANGES = new Set(["today", "week", "all"]);
 let manager = null;
 let viewer = null;
 let live = null;
+let snap = null;
 
 // The recorder's tray lines (index.js keys: recorder, call, summary, archive) as state-tagged text, plus one overall
 // "status" state: idle / recording / summarizing / failed. The recording line carries the elapsed time.
@@ -60,11 +63,24 @@ exports.activate = (ctx) => {
     onLive: (state) => live?.onLive(state),
     openSettings: (section) => core.openSettings(section),
     onSummary: (folder) => viewer?.reloadIfShowing(folder),
+    onShotAdded: (folder) => viewer?.reloadIfShowing(folder),
   });
   viewer = new RecorderViewerWindow({
     getSaveDir: () => manager.getSaveDir(),
     getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
     summarize: manager.isSummaryEnabled() ? (folder) => manager.summarize(folder) : null,
+    addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
+  });
+  // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
+  snap = new SnapTool({
+    getConfig: () => config.recorder?.snap,
+    getTeams,
+    getStageRect: () => manager.getStageRect(),
+    getTeamsBounds: () => core.getWindow()?.getContentBounds() ?? null,
+    tmpDir: path.join(core.userData, "recorder-snap"),
+    deliver: (png, caption) => manager.addManualShot(png, { caption }),
+    notify: (title, body) => manager.notify(title, body),
+    reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut, config.recorder?.livePanel?.shortcut].filter(Boolean),
   });
   live = new RecorderLivePanel({
     recorder: manager,
@@ -78,18 +94,30 @@ exports.activate = (ctx) => {
     onChange: () => ctx.ui.refreshMenu(),
     openSettings: () => core.openSettings("recorder"),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),
+    snap,
   });
   // Accelerators this plugin holds, so other panels' shortcuts skip them.
-  core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut]);
+  core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut, config.recorder?.snap?.shortcut, config.recorder?.snap?.fullShortcut]);
 
   manager.registerChatButtonIpc();
   manager.initialize();
   live.initialize();
   viewer.registerIpc();
+  if (manager.isEnabled()) snap.registerShortcuts();
 
   // Plugins > Meeting recorder
   ctx.ui.menuItem({ label: () => (manager.isRecording() ? "Stop meeting recording" : "Start meeting recording"), click: () => manager.toggle() });
   ctx.ui.menuItem({ label: "Live transcript panel", type: "checkbox", visible: () => live.isEnabled(), checked: () => live.isVisible(), click: () => live.toggle() });
+  ctx.ui.menuItem({
+    label: "Screenshot",
+    visible: () => manager.isEnabled() && snap.isEnabled(),
+    submenu: [
+      { label: "Region...", click: () => snap.capture("region") },
+      { label: "Full screen", click: () => snap.capture("full") },
+      { label: "Teams window", click: () => snap.capture("teams") },
+      { label: "Clipboard image", click: () => snap.capture("clipboard") },
+    ],
+  });
   ctx.ui.menuItem({ label: "Meeting recordings...", click: () => viewer.open(null) });
   ctx.ui.menuItem({ label: "Cancel chat archive", visible: () => manager.isArchiving(), click: () => manager.cancelChatArchive() });
   ctx.ui.menuItem({
@@ -124,14 +152,17 @@ exports.activate = (ctx) => {
   ctx.config.subscribe(() => {
     manager.reconfigure();
     live.reconfigure();
+    if (manager.isEnabled()) snap.registerShortcuts();
+    else snap.unregisterShortcuts();
   });
 
   return { isInCall: () => manager.isInCall(), isRecording: () => manager.isRecording() };
 };
 
 exports.deactivate = async () => {
+  snap?.dispose();
   live?.dispose();
   viewer?.dispose();
   await manager?.dispose();
-  manager = viewer = live = null;
+  manager = viewer = live = snap = null;
 };

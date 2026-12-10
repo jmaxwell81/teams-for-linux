@@ -37,6 +37,20 @@
     </select></label>
     <div id="catch-out" class="catch-out" hidden role="status"></div>
   </section>
+  <section class="catchup" aria-label="Pull chat">
+    <button type="button" id="btn-pull" class="btn primary" title="Read the open meeting chat now and add it to this recording">Pull chat now</button>
+    <span id="pull-out" class="elapsed" role="status"></span>
+  </section>
+  <section class="catchup" id="snap" aria-label="Screenshot" hidden>
+    <div class="snap-buttons">
+      <button type="button" class="btn" data-snap="region" title="Drag a region (or click for a preset size) on a frozen picture of the screen">Region</button>
+      <button type="button" class="btn" data-snap="full" title="The whole screen under the cursor">Full screen</button>
+      <button type="button" class="btn" data-snap="teams" title="The Teams window (the meeting stage when it is known)">Teams window</button>
+      <button type="button" class="btn" data-snap="clipboard" title="The image on the clipboard">Clipboard</button>
+    </div>
+    <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
+    <span id="snap-out" class="elapsed" role="status"></span>
+  </section>
   <main id="rows" tabindex="-1" aria-live="polite"></main>
   <button type="button" id="jump" class="btn jump" hidden>Jump to latest</button>
   <section class="controls" aria-label="Recording options">

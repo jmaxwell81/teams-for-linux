@@ -165,7 +165,20 @@ async function scrollAndCollect({ getMessages, scroller, sinceMs, wait, onBatch,
 	return { reason: "step-limit", reachedTop: false, captured: seen.size };
 }
 
+/** Parsed messages mounted in the pane right now; one that belongs to another thread (the user switched chats) is left out. */
+function paneMessages(doc, pane, threadId) {
+	const mine = [];
+	for (const body of queryAll(pane, CHAT_MSG_SEL)) {
+		const m = parseChatMessage(body, doc);
+		if (!m) continue;
+		if (threadId && m.threadId && m.threadId !== threadId) continue;
+		mine.push(m);
+	}
+	return mine;
+}
+
 class ChatArchiver {
+	#pulling = false;
 	#ipc = null;
 	#doc = null;
 	#running = false;
@@ -176,11 +189,45 @@ class ChatArchiver {
 		// Always listens: main only sends commands while recorder.enabled, which can change live.
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
+		// "Pull chat" from the live panel: read the open chat now, back to the recording's start.
+		ipcRenderer.on("plugin:recorder:command", (_event, command) => {
+			if (command?.action === "pull-chat") this.#pull(command);
+		});
 		ipcRenderer.on("plugin:recorder:archive-command", (_event, command) => {
 			if (command?.action === "start") this.#run(command);
 			else if (command?.action === "cancel") this.#cancelled = true;
 			else if (command?.action === "since") this.#sinceMs = Number.isFinite(command.sinceMs) ? command.sinceMs : null;
 		});
+	}
+
+	async #pull({ sinceMs }) {
+		if (this.#pulling) return;
+		this.#pulling = true;
+		let result = { reason: "error", captured: 0 };
+		let scroller = null;
+		try {
+			const pane = findPane(this.#doc);
+			if (!pane) {
+				result = { reason: "no-chat-open", captured: 0 };
+				return;
+			}
+			const threadId = currentThreadId(this.#doc, pane);
+			scroller = findScroller(pane);
+			const done = await scrollAndCollect({
+				getMessages: () => paneMessages(this.#doc, pane, threadId),
+				scroller,
+				sinceMs: Number.isFinite(sinceMs) ? sinceMs : null,
+				wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+				onBatch: (messages) => this.#ipc.send("plugin:recorder:chat", { messages, threadId, pulled: true }),
+			});
+			result = { reason: done.reason, captured: done.captured };
+		} catch (error) {
+			console.warn("[ChatArchiver] Pull stopped by an error:", error.message);
+		} finally {
+			if (scroller) scroller.scrollTop = scroller.scrollHeight; // leave the chat at the newest message
+			this.#pulling = false;
+			this.#ipc.send("plugin:recorder:chat-pull-done", result);
+		}
 	}
 
 	async #run({ sinceMs }) {
@@ -202,19 +249,8 @@ class ChatArchiver {
 			title = chatTitle(this.#doc);
 			this.#ipc.send("plugin:recorder:archive-start", { threadId, title });
 			const scroller = findScroller(pane);
-			const getMessages = () => {
-				const mine = [];
-				for (const body of queryAll(pane, CHAT_MSG_SEL)) {
-					const m = parseChatMessage(body, this.#doc);
-					if (!m) continue;
-					// A pane that now belongs to another thread (the user switched chats) contributes nothing.
-					if (threadId && m.threadId && m.threadId !== threadId) continue;
-					mine.push(m);
-				}
-				return mine;
-			};
 			result = await scrollAndCollect({
-				getMessages,
+				getMessages: () => paneMessages(this.#doc, pane, threadId),
 				scroller,
 				sinceMs: () => this.#sinceMs,
 				wait: (ms) => new Promise((r) => setTimeout(r, ms)),
