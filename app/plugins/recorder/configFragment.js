@@ -20,6 +20,7 @@ module.exports = {
         "weekStart": 1,
         "chatSaveButton": false,
         "chatSaveMenu": true,
+        "publishToBus": true,
         "recentRecordings": 15,
         "endGraceSec": 20,
         "transcribe": {
@@ -120,6 +121,10 @@ module.exports = {
         "audio": {
           "type": "boolean",
           "describe": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
+        },
+        "publishToBus": {
+          "type": "boolean",
+          "describe": "Announce recordings and summaries on AppBus (recorder.recording.started, recorder.recording.ended, recorder.summary.ready, recorder.summary.failed) so your other apps, such as Outlook II, can react. Sends titles, participant names and action items to your own apps on this machine, never transcript text. Does nothing while AppBus is off. Default on; the events raise no notification unless a rule asks for one."
         },
         "summary.enabled": {
           "type": "boolean",
@@ -245,6 +250,7 @@ module.exports = {
               "recorder.weekStart",
               "recorder.chatSaveButton",
               "recorder.chatSaveMenu",
+              "recorder.publishToBus",
               "recorder.recentRecordings"
             ]
           },
@@ -372,6 +378,9 @@ module.exports = {
       "recorder.chatSaveMenu": {
         "label": "Save chat in right-click menu"
       },
+      "recorder.publishToBus": {
+        "label": "Announce recordings and summaries on AppBus"
+      },
       "recorder.recentRecordings": {
         "label": "Recordings shown in the list",
         "min": 1,
@@ -442,6 +451,7 @@ module.exports = {
       "recorder.weekStart",
       "recorder.chatSaveButton",
       "recorder.chatSaveMenu",
+      "recorder.publishToBus",
       "recorder.transcribe.endpoint",
       "recorder.transcribe.model",
       "recorder.summary.provider",

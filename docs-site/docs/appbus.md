@@ -6,9 +6,15 @@ AppBus lets Teams II and your other desktop apps (Outlook II, later ones) hand e
 
 1. Every notification Teams raises (any `notifications.method`) becomes an event: `notification.message`, `notification.call`, `notification.calendar` or `notification.other`.
 2. Your egress rules run on it. With no rule, it is forwarded to every connected app.
-3. A notification that arrives from another app goes through your ingress rules. With no rule, it is shown as a desktop notification. The body starts with the sending app's name.
+3. A notification that arrives from another app goes through your ingress rules. With no rule, it is shown as a desktop notification. Other event types (`calendar.event.current`, `recorder.*`) are never shown by the default; only a rule with `notify` shows them. The body starts with the sending app's name.
 
 Nothing leaves the machine: nodes talk over a Unix socket in `$XDG_RUNTIME_DIR/appbus/` (a named pipe on Windows), only for your own OS user. There is no TCP listener and no broker. Notification text is never written to the log; the recent-event list the MCP tools read lives in memory only.
+
+## Recorder events and calendar linking
+
+With `recorder.publishToBus` on (the default), the meeting recorder publishes `recorder.recording.started`, `recorder.recording.ended`, `recorder.summary.ready` (with `actionItems` when the summary lists them) and `recorder.summary.failed`, so Outlook II and other apps can react. They carry titles, participant names and action items, never transcript text, and go only to apps on this machine. They raise no notification by default. To get a desktop notification when a summary is ready, enable the `recorder-summary-ready` rule in `appbus-rules.json` (new rules files contain it switched off; in an existing file, copy it from the [spec](development/appbus-spec.md), section 7). The recorder and AppBus talk through a small in-process emitter, so either can be off without affecting the other.
+
+When Outlook II publishes `calendar.event.current`, a recording that starts during that event and whose Teams meeting name is empty, generic or starts with `Call with` is titled with the event's subject. A real meeting name always wins.
 
 ## Settings
 
