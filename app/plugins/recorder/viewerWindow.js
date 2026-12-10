@@ -9,6 +9,7 @@ const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
+const { registerMaintenanceIpc } = require("./viewerMaintenance");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
@@ -55,6 +56,7 @@ class ViewerWindow {
   #editEntry;
   #vocabulary;
   #getRecentCount;
+  #retention;
   #window = null;
   #folder = null;
   #focusIndex = null;
@@ -69,8 +71,9 @@ class ViewerWindow {
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
     this.#vocabulary = vocabulary;
+    this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
     this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
@@ -235,6 +238,9 @@ class ViewerWindow {
 
     // Stop the open recording's summary (running or waiting); no automatic retry follows.
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
+
+    // Disk use, star, retention prune and Clean up names (viewerMaintenance.js).
+    registerMaintenanceIpc({ ipc: this.#ipc, fromViewer, getWindow: () => this.#window, getSaveDir: this.#getSaveDir, retention: this.#retention });
   }
 
   #actionItems(folder) {

@@ -9,6 +9,7 @@ const { msToTimestamp, startAtLetter } = require("./format");
 const { checkImage } = require("./snap/image");
 const { shotEntry, autoShotEntry, nextManualName } = require("./snap/entry");
 const { newUid, cleanEditText, findEntry } = require("./edit");
+const { deriveTitle } = require("./naming");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -343,15 +344,12 @@ class RecorderSession {
     }
   }
 
-  /** A call nothing named (a 1:1 or ad-hoc call) is named after the others on it: "Call with Don McMullen". */
+  /** A call nothing named (a 1:1 or ad-hoc call) is named after the others on it ("Call with Don McMullen"), else after its first words. */
   #nameFromParticipants(selfName) {
     if (this.#title) return;
-    const self = String(selfName ?? "").trim().toLowerCase();
-    const others = [...new Set(this.#transcript.filter((e) => e.source !== "asr").map((e) => String(e.author ?? "").trim()))]
-      .filter((a) => a && a !== "Unknown" && a.toLowerCase() !== self)
-      .map((a) => a.replace(/^([^,]+),\s*(.+)$/, "$2 $1")); // "McMullen, Don" -> "Don McMullen"
-    if (others.length === 0) return;
-    this.#title = `Call with ${others.slice(0, 3).join(", ")}${others.length > 3 ? ` and ${others.length - 3} more` : ""}`;
+    const rows = this.#transcript.filter((e) => e.source !== "asr");
+    const firstText = rows.find((e) => !e.source && e.text)?.text;
+    this.#title = deriveTitle({ participants: rows.map((e) => e.author), selfName, firstText });
   }
 
   /** Final cleanup pass (dedup) and the last write. Returns the folder, or null if nothing was recorded. */

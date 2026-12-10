@@ -23,3 +23,12 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   actionItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-action-items"),
   saveActionItems: (format) => ipcRenderer.invoke("plugin:recorder:local-viewer-save-action-items", format === "csv" ? "csv" : "md"),
 });
+
+// Housekeeping calls (viewerMaintenance.js): disk use, star, retention prune, Clean up names.
+contextBridge.exposeInMainWorld("recorderMaint", {
+  status: () => ipcRenderer.invoke("plugin:recorder:local-viewer-maint-status"),
+  star: (dir, starred) => ipcRenderer.invoke("plugin:recorder:local-viewer-star", String(dir ?? ""), starred === true),
+  prune: () => ipcRenderer.invoke("plugin:recorder:local-viewer-prune"),
+  namesPreview: () => ipcRenderer.invoke("plugin:recorder:local-viewer-names-preview"),
+  namesApply: (dirs) => ipcRenderer.invoke("plugin:recorder:local-viewer-names-apply", Array.isArray(dirs) ? dirs.map(String) : []),
+});

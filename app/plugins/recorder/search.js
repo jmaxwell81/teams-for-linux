@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { folderUsage } = require("./retention");
 
 const MAX_HITS = 200;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -65,7 +66,7 @@ function searchRecordings(saveDir, query) {
  * matched against the title, attendees, folder name and date, so "stand-up", "Don" or "2026-12-07" all
  * find it; with a query the whole save folder is searched, without one only the newest `limit` are listed.
  *
- * @returns {Array<{dir: string, folder: string, title: string, date: string, minutes: number, participants: string[], lines: number, summary: boolean, kind: string}>}
+ * @returns {Array<{dir: string, folder: string, title: string, date: string, minutes: number, participants: string[], lines: number, summary: boolean, kind: string, starred: boolean, bytes: number}>}
  */
 function listRecordings(saveDir, { query = "", limit = 15 } = {}) {
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -103,6 +104,8 @@ function listRecordings(saveDir, { query = "", limit = 15 } = {}) {
       lines: Array.isArray(meta.transcript) ? meta.transcript.length : 0,
       summary: Boolean(meta.summary),
       kind: /\bchat\b/i.test(folder.name) ? "chat" : "meeting",
+      starred: meta.starred === true,
+      bytes: folderUsage(dir).totalBytes,
     });
     if (out.length >= (words.length > 0 ? MAX_HITS : max)) break;
   }

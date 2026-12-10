@@ -461,6 +461,7 @@
     head.append(el("span", "lib-date", dateLabel(r.date) || r.folder));
     const sub = el("div", "lib-sub-line", line ?? [r.minutes ? `${r.minutes} min` : "", r.participants.length ? r.participants.slice(0, 8).join(", ") + (r.participants.length > 8 ? ` +${r.participants.length - 8}` : "") : ""].filter(Boolean).join(" · "));
     item.append(head, sub);
+    window.viewerMaint?.decorateRow(item, r);
     const open = () => window.recorderViewer.open(r.dir, undefined);
     item.addEventListener("click", () => {
       if (!item.querySelector(".lib-title-edit")) open();
@@ -583,6 +584,8 @@
     $("lib-note").textContent = q ? `${items.length} match${items.length === 1 ? "" : "es"} for "${q}"` : `The ${items.length} newest recording${items.length === 1 ? "" : "s"}`;
     if (!items.length) list.append(el("div", "no-hits", q ? "No recordings match." : "No recordings yet. Finish one and it shows up here."));
     for (const r of items) list.append(recordingRow(r));
+    if (window.viewerMaint) window.viewerMaint.reload = loadLibrary;
+    window.viewerMaint?.refresh();
     const hitsBox = $("lib-hits");
     hitsBox.replaceChildren();
     $("lib-hits-title").hidden = true;

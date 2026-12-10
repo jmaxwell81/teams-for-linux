@@ -40,6 +40,13 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshotsInline` | `boolean` | `true` | Show every interval screenshot as a thumbnail in the transcript at the time it was taken |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
+| `recorder.consentReminder` | `boolean` | `false` | At the start of a recording show a notification and a live-panel banner: "Remember to tell attendees this meeting is being recorded" (see [Recording indicator and consent](#recording-indicator-and-consent)) |
+| `recorder.splitOnNameChange` | `boolean` | `false` | Start a new recording when the meeting name changes to a different real name (see [Splitting on a name change](#splitting-on-a-name-change)). Reload the Teams page after turning it on |
+| `recorder.retention.days` | `number` | `0` | Prune recordings older than this many days; `0` keeps everything (see [Retention](#retention)) |
+| `recorder.retention.scope` | `string` | `"media"` | `media` removes audio and screenshots, `folder` removes the whole recording |
+| `recorder.retention.keepAudio` | `boolean` | `false` | With `media`, keep `audio.webm` |
+| `recorder.retention.keepStarred` | `boolean` | `true` | Never prune a starred recording |
+| `recorder.retention.auto` | `boolean` | `false` | Prune without asking, at start and daily. Off means a dry run |
 | `recorder.endGraceSec` | `number` | `20` | Seconds with no live call anywhere before the recording stops by itself |
 | `recorder.weekStart` | `number` | `1` | First day of the week for chat archives: 0 = Sunday ... 6 = Saturday |
 | `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
@@ -147,6 +154,31 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
+
+### Disk use and stars
+
+The recording list shows each recording's size and the size of the whole save folder. The star beside a title keeps that recording out of any [retention](#retention) prune (stored as `"starred": true` in `meta.json`; a recording still in progress cannot be starred).
+
+### Clean up names
+
+**Clean up names...** in the list is a one-off tool, never automatic. It previews every recording whose title or folder name does not start with a letter (a leading number or symbol is dropped, the same rule new recordings follow), and every recording with no title, which gets one from its participants ("Call with Don McMullen") or its first caption ("Meeting: first few words"). Untick any line you want to keep, then **Rename selected** asks for a confirmation and renames through the same path as **Rename**: title, `transcript.md` and `summary.md` headings, and the folder (the date stamp stays). A recording still in progress is skipped.
+
+## Retention
+
+Recordings pile up, mostly the audio and screenshots. Retention removes them after `recorder.retention.days` days (`0`, the default, keeps everything).
+
+- `recorder.retention.scope`: `media` (default) deletes the audio and the interval screenshots and keeps the transcript, summary and images you added by hand; `folder` deletes the whole recording. `recorder.retention.keepAudio` keeps `audio.webm` in `media` mode.
+- Starred recordings are skipped while `recorder.retention.keepStarred` is on (the default).
+- A recording in progress, one whose summary is queued or running, and, with summaries on, one that still has no `summary.md`, are never pruned. A recording with no known date is never pruned.
+- It is a dry run unless `recorder.retention.auto` is on. At start and then every day the recorder only logs how many recordings would be pruned. The viewer list shows the same count and size, with a **Prune now** button that asks you to confirm and then prunes what matches at that moment.
+
+## Recording indicator and consent
+
+While a recording runs, the live panel header shows a red **Recording** badge, and a small transcript icon sits at the top of the Teams window. With `recorder.consentReminder` on, each recording also starts with a desktop notification and a banner in the live panel ("Remember to tell attendees this meeting is being recorded", dismissed with **Got it**), once per meeting. The reminder does not post to the meeting chat: there is no safe chat-send path in the recorder, so it stays a reminder.
+
+## Splitting on a name change
+
+With `recorder.splitOnNameChange` on, a change of the Teams meeting name to a different, real name (a breakout room, say) saves the recording so far and starts a new one named for the new meeting, with a notification. A generic name ("Meeting", "Microsoft Teams", "Call with ...") on either side never splits, and the new name must be read twice in a row first. The new recording does not repeat the consent reminder. A recording with no title that gets finalized is named from its participants, or from its first caption when only you spoke. The setting is read when the Teams page loads, so press `Ctrl+R` after turning it on.
 
 ## Correcting the transcript
 
