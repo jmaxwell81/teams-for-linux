@@ -8,7 +8,7 @@ const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-vocabulary"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -266,7 +266,12 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-edit", (event, req) => {
       if (!mine(event) || typeof req?.uid !== "string" || req.uid.length === 0 || req.uid.length > 64 || typeof req.text !== "string") return { ok: false, error: "denied" };
       const done = this.#recorder.editEntry({ uid: req.uid, text: req.text });
-      return done.ok ? { ok: true, corrected: true, text: done.entry.text } : done;
+      return done.ok ? { ok: true, corrected: true, text: done.entry.text, suggestions: done.suggestions ?? [] } : done;
+    });
+    // The names-and-terms list: op is list, add, update, remove or bulk (see RecorderManager.vocabulary).
+    ipcMain.handle("plugin:recorder:local-live-vocabulary", (event, op, req) => {
+      if (!mine(event) || typeof op !== "string") return { ok: false, error: "denied", entries: [] };
+      return this.#recorder.vocabulary(op, req && typeof req === "object" ? req : {});
     });
     ipcMain.handle("plugin:recorder:local-live-handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
   }

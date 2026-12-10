@@ -8,6 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src file: data:; media-src file:; base-uri 'none'; form-action 'none'">
   <title>Meeting Recording</title>
   <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="../vocabDialog.css">
 </head>
 <body>
   <div class="topbar">
@@ -25,6 +26,7 @@
       <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-export" hidden title="Save the screenshots (duplicates removed) as a zip">Export screenshots</button>
+      <button type="button" class="btn" id="btn-vocab" title="Names and terms the captions get wrong, and spellings to keep">Names &amp; terms</button>
       <button type="button" class="btn" id="btn-reveal" hidden>Open folder</button>
     </div>
   </div>
@@ -91,6 +93,7 @@
 
   <script src="timeline.js"></script>
   <script src="../summaryProgress.js"></script>
+  <script src="../vocabDialog.js"></script>
   <script src="viewer.js"></script>
 </body>
 </html>

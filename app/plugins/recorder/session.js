@@ -87,8 +87,11 @@ class RecorderSession {
   #call = null;
   #summaryFile = null;
   #openedWithTitle = false;
+  #vocabulary;
 
-  constructor({ baseDir, startTime = Date.now(), settings = {} }) {
+  /** @param {{apply: (text: string) => {text: string, changed: boolean}}} [o.vocabulary] - names and terms fixed in captions and speech-to-text as rows arrive (vocabulary.js) */
+  constructor({ baseDir, startTime = Date.now(), settings = {}, vocabulary = null }) {
+    this.#vocabulary = vocabulary;
     this.#baseDir = baseDir;
     this.#startTime = startTime;
     this.#settings = settings;
@@ -157,9 +160,13 @@ class RecorderSession {
         .slice(0, 20)
         .map((im) => ({ src: String(im?.src ?? "").slice(0, 2000), alt: String(im?.alt ?? "").slice(0, 500) }));
     }
+    if (!entry.source || entry.source === "asr") this.#fixWithVocabulary(entry);
     if (prev) {
       // The user's wording wins over anything the page or Teams sends later (other fields still update).
-      if (prev.corrected) Object.assign(entry, { text: prev.text, corrected: true });
+      if (prev.corrected) {
+        Object.assign(entry, { text: prev.text, corrected: true });
+        delete entry.vocab;
+      }
       this.#transcript[idx] = entry;
     } else if (event.op === "add") {
       this.#transcript.push(entry);
@@ -169,6 +176,13 @@ class RecorderSession {
     return true;
   }
 
+  /** Names and terms the user saved: fix a caption or speech-to-text row as it arrives. The wording heard is not kept; the row is flagged `vocab`. */
+  #fixWithVocabulary(entry) {
+    if (!this.#vocabulary) return;
+    const fixed = this.#vocabulary.apply(entry.text);
+    if (fixed.changed) Object.assign(entry, { text: fixed.text, vocab: true });
+  }
+
   /** The call state (and which window carries it), recorded in meta.json. */
   setCall(call) {
     this.#call = call;
@@ -176,14 +190,16 @@ class RecorderSession {
 
   /** Add speech-to-text rows (source "asr"). */
   addAsr(entries) {
-    this.#asr.push(...entries.map((e) => (e.uid ? e : { ...e, uid: newUid() })));
+    const rows = entries.map((e) => (e.uid ? { ...e } : { ...e, uid: newUid() }));
+    for (const row of rows) this.#fixWithVocabulary(row);
+    this.#asr.push(...rows);
   }
 
   /**
    * Replace the text of one row (caption, chat, speech-to-text or screenshot caption) with what the user typed.
    * The old text is not kept anywhere. The row is flagged `corrected` so nothing rewrites it later.
    * @param {{uid?: string, index?: number, expected?: string, text: string}} req
-   * @returns {{ok: true, entry: object} | {ok: false, error: string}}
+   * @returns {{ok: true, entry: object, before: string} | {ok: false, error: string}} `before` is only for working out what the edit changed; it is not stored
    */
   editEntry(req) {
     const rows = this.merged();
@@ -192,10 +208,12 @@ class RecorderSession {
     const entry = rows[found.index];
     const clean = cleanEditText(req?.text, { shot: entry.source === "shot" });
     if (!clean.ok) return clean;
+    const before = entry.text;
     entry.text = clean.text;
     entry.corrected = true;
+    delete entry.vocab;
     entry.uid ??= newUid();
-    return { ok: true, entry };
+    return { ok: true, entry, before };
   }
 
   /**

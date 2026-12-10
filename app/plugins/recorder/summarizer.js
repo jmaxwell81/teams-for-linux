@@ -110,6 +110,9 @@ function chunkByChars(lines, maxChars) {
   return chunks;
 }
 
+/** The saved names and terms (vocabulary.js promptNote) go in front of every prompt of a summary. */
+const withVocabulary = (prompt, note) => (note ? `${note}\n\n${prompt}` : prompt);
+
 /** Remove <think>...</think> blocks some reasoning models emit. */
 function stripThink(text) {
   return String(text).replaceAll(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -200,7 +203,7 @@ ${body}`;
  * @param {object} cfg - recorder.summary config
  * @returns {Promise<string>}
  */
-async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal } = {}) {
+async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal, vocabulary = "" } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
   if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
@@ -208,7 +211,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const lines = transcriptLines(meta);
   if (lines.length === 0) throw new Error("the transcript is empty");
   const full = lines.join("\n");
-  const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs, signal);
+  const call = (prompt) => complete(withVocabulary(prompt, vocabulary), resolved, fetchFn, timeoutMs, signal);
 
   if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full));
 

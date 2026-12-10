@@ -32,6 +32,9 @@ module.exports = {
           "endpoint": "",
           "model": ""
         },
+        "vocabulary": {
+          "enabled": true
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -156,6 +159,10 @@ module.exports = {
         "shortcut": {
           "type": "string",
           "describe": "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default."
+        },
+        "vocabulary.enabled": {
+          "type": "boolean",
+          "describe": "Use your saved names and terms (Names & terms in the live panel and the viewer): replacement rules and very safe one-letter spelling fixes of saved names are applied to captions and speech-to-text as they are recorded, the editor offers to save a word you corrected, and the summary prompt lists them. On by default; the list itself is kept in recorder-vocabulary.json in the app data folder."
         },
         "livePanel.enabled": {
           "type": "boolean",
@@ -289,6 +296,12 @@ module.exports = {
             ]
           },
           {
+            "title": "Names and terms",
+            "fields": [
+              "recorder.vocabulary.enabled"
+            ]
+          },
+          {
             "title": "Summary",
             "fields": [
               "recorder.summary.enabled",
@@ -378,6 +391,9 @@ module.exports = {
         "max": 500,
         "integer": true
       },
+      "recorder.vocabulary.enabled": {
+        "label": "Use saved names and terms"
+      },
       "recorder.livePanel.enabled": {
         "label": "Live transcript panel"
       },
@@ -447,6 +463,7 @@ module.exports = {
       "recorder.summary.provider",
       "recorder.summary.endpoint",
       "recorder.summary.model",
+      "recorder.vocabulary.enabled",
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",

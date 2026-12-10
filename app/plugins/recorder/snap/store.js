@@ -62,12 +62,14 @@ function editInFinishedRecording({ folder, saveDir, uid, index, expected, text }
     const entry = meta.transcript[found.index];
     const clean = cleanEditText(text, { shot: entry.source === "shot" });
     if (!clean.ok) return clean;
+    const before = entry.text;
     entry.text = clean.text;
     entry.corrected = true;
+    delete entry.vocab;
     entry.uid ??= newUid();
     const start = Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt);
     writeTranscript(folder, meta, meta.transcript, start);
-    return { ok: true, entry, transcript: meta.transcript };
+    return { ok: true, entry, transcript: meta.transcript, before };
   } catch (error) {
     return { ok: false, error: error.message };
   }

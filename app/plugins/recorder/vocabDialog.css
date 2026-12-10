@@ -1,0 +1,27 @@
+/* "Names & terms" dialog and the Save-as prompt, shared by the live panel and the viewer. Uses each page's theme variables. */
+.vd-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+.vd-box { width: min(520px, 94vw); max-height: 90vh; overflow-y: auto; padding: 14px; background: var(--surface, #24243a); color: var(--text, #e9e9f2); border: 1px solid var(--border, #35354f); border-radius: 8px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.vd-box:focus { outline: none; }
+.vd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.vd-head h2 { font-size: 14px; font-weight: 600; }
+.vd-hint, .vd-off { font-size: 11px; color: var(--muted, #9a9ab5); margin: 4px 0 8px; }
+.vd-list { list-style: none; max-height: 220px; overflow-y: auto; margin: 6px 0 10px; border: 1px solid var(--border, #35354f); border-radius: 6px; }
+.vd-item, .vd-empty, .vd-toast-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; }
+.vd-item + .vd-item { border-top: 1px solid var(--border, #35354f); }
+.vd-empty { color: var(--muted, #9a9ab5); }
+.vd-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vd-form { display: flex; flex-direction: column; gap: 6px; }
+.vd-field { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted, #9a9ab5); }
+.vd-field input, .vd-field select, .vd-bulk textarea { padding: 5px 8px; background: var(--bg, #1b1b24); color: var(--text, #e9e9f2); border: 1px solid var(--border, #35354f); border-radius: 6px; font: inherit; font-size: 12px; }
+.vd-bulk textarea { width: 100%; display: block; margin: 6px 0; resize: vertical; }
+.vd-bulk { margin-top: 10px; }
+.vd-opts, .vd-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.vd-check { display: flex; gap: 4px; align-items: center; font-size: 12px; }
+.vd-err { font-size: 11px; color: #e5604d; }
+.vd-btn { padding: 4px 10px; background: var(--bg, #1b1b24); color: var(--text, #e9e9f2); border: 1px solid var(--border, #35354f); border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.vd-btn:hover:not(:disabled) { border-color: var(--accent, #7b83eb); }
+.vd-btn:disabled { opacity: 0.5; cursor: default; }
+.vd-btn.primary { background: var(--accent, #7b83eb); border-color: var(--accent, #7b83eb); color: #fff; }
+.vd-btn:focus-visible, .vd-box input:focus-visible, .vd-box select:focus-visible, .vd-box textarea:focus-visible { outline: 2px solid var(--accent, #7b83eb); outline-offset: 1px; }
+.vd-toast { position: fixed; z-index: 55; left: 10px; right: 10px; bottom: 10px; max-width: 420px; padding: 6px 8px; background: var(--surface, #24243a); color: var(--text, #e9e9f2); border: 1px solid var(--accent, #7b83eb); border-radius: 8px; font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+.vd-toast > .vd-btn { margin: 2px 8px 4px; }

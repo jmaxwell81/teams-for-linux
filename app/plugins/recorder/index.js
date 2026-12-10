@@ -8,6 +8,7 @@ const ScreenshotCapturer = require("./screenshots");
 const summaryHistory = require("./summaryHistory");
 const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
+const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
@@ -52,6 +53,7 @@ class RecorderManager {
   #stopping = false;
   #asrQueue = null;
   #merger = new CaptionMerger();
+  #vocab = null; // the saved names and terms (vocabulary.js), created with the first use
   #chatIndex = new Map(); // chat message id -> index in the session transcript
   #tracker = null;
   #callTimer = null;
@@ -128,7 +130,44 @@ class RecorderManager {
 
   /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
   summarize(folder, signal) {
-    return summarizeFolder(folder, this.#config.summary, { signal });
+    return summarizeFolder(folder, this.#config.summary, { signal, vocabulary: this.isVocabularyEnabled() ? this.#vocabulary().promptNote() : "" });
+  }
+
+  /** recorder.vocabulary.enabled (default on): saved names and terms are applied, offered after an edit and given to the summary. */
+  isVocabularyEnabled() {
+    return this.#config.vocabulary?.enabled !== false;
+  }
+
+  #vocabulary() {
+    this.#vocab ??= new VocabularyStore({ file: this.#hooks.vocabularyFile });
+    return this.#vocab;
+  }
+
+  /**
+   * The names-and-terms list for the panel and the viewer. `op` is list, add, update, remove or bulk; `req` has `entry`
+   * ({from, to, wholeWord, caseSensitive} or {term}), `id` or `text` (bulk: one entry per line). Always answers with the whole list.
+   * @returns {{ok: boolean, error?: string, entries: object[], enabled: boolean, added?: number, skipped?: number}}
+   */
+  vocabulary(op, req = {}) {
+    const store = this.#vocabulary();
+    let res = { ok: true };
+    try {
+      if (op === "add") res = store.add(req.entry);
+      else if (op === "update") res = store.update(String(req.id ?? ""), req.entry);
+      else if (op === "remove") res = store.remove(String(req.id ?? ""));
+      else if (op === "bulk") res = store.bulkAdd(typeof req.text === "string" ? req.text.slice(0, 200000) : "");
+      else if (op !== "list") res = { ok: false, error: "Unknown request." };
+    } catch (error) {
+      res = { ok: false, error: error.message };
+    }
+    return { ...res, entries: store.list(), enabled: this.isVocabularyEnabled() };
+  }
+
+  // What the user changed in a row, as offers to save: only replaced runs of a few words, and not what the list already covers.
+  #suggestionsFor(before, after) {
+    if (!this.isVocabularyEnabled() || typeof before !== "string") return [];
+    const store = this.#vocabulary();
+    return suggestFromEdit(before, after).filter((s) => !store.has(s));
   }
 
   /**
@@ -308,7 +347,7 @@ class RecorderManager {
         this.#merger.correct(done.entry.uid, done.entry.text); // its own copy of the rows: the page keeps re-sending the original words
         s.checkpoint(); // deliberate: write it now rather than after the debounce
         this.#notifyLive.flush();
-        return { ok: true, recording: true, entry: done.entry };
+        return { ok: true, recording: true, entry: done.entry, suggestions: this.#suggestionsFor(done.before, done.entry.text) };
       }
       const target = folder ?? this.#lastFolder;
       if (!target) return { ok: false, error: "No recording to edit." };
@@ -318,7 +357,7 @@ class RecorderManager {
         this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
         this.#notifyLive.flush();
       }
-      return { ok: true, recording: false, entry: done.entry };
+      return { ok: true, recording: false, entry: done.entry, suggestions: this.#suggestionsFor(done.before, done.entry.text) };
     } catch (error) {
       return { ok: false, error: error.message };
     }
@@ -694,6 +733,7 @@ class RecorderManager {
     this.#selfName = "";
     this.#session = new RecorderSession({
       baseDir: this.getSaveDir(),
+      vocabulary: { apply: (text) => (this.isVocabularyEnabled() ? this.#vocabulary().apply(text) : { text, changed: false }) },
       settings: {
         screenshots: this.#config.screenshots === true,
         screenshotIntervalSec: interval,

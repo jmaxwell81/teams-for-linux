@@ -34,6 +34,7 @@
       head.append(el("span", "e-time", entry.elapsed));
       head.append(el("span", "e-author", entry.author));
       if (entry.corrected) head.append(correctedMark());
+      else if (entry.vocab) head.append(vocabMark());
       if (entry.source === "chat") head.append(el("span", "e-tag", entry.sentAt ? `chat ${new Date(entry.sentAt).toTimeString().slice(0, 8)}${entry.pulled ? " (pulled)" : ""}` : "chat"));
       if (entry.source === "asr") head.append(el("span", "e-tag", "speech-to-text"));
       if (entry.replyTo) row.append(el("div", "e-reply", `↪ ${entry.replyTo}`));
@@ -62,11 +63,22 @@
 
   const canEdit = () => data?.meta?.kind !== "chat";
 
+  const vocab = window.VocabDialog.init({ call: (op, req) => window.recorderViewer.vocabulary(op, req) });
+  $("btn-vocab").addEventListener("click", () => vocab.open());
+
   function correctedMark() {
     const mark = el("span", "e-mark", "\u270E");
     mark.title = "corrected by you";
     mark.setAttribute("role", "img");
     mark.setAttribute("aria-label", "corrected by you");
+    return mark;
+  }
+
+  function vocabMark() {
+    const mark = el("span", "e-mark", "\u2713");
+    mark.title = "fixed from your names and terms";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", "fixed from your names and terms");
     return mark;
   }
 
@@ -123,7 +135,11 @@
     editing = null;
     ed.err.remove();
     ed.ta.replaceWith(el("div", "e-text", text));
-    if (ed.entry.corrected && !ed.row.querySelector(".e-mark")) ed.row.querySelector(".e-author").after(correctedMark());
+    if (ed.entry.corrected) {
+      delete ed.entry.vocab;
+      ed.row.querySelector(".e-mark")?.remove();
+      ed.row.querySelector(".e-author").after(correctedMark());
+    }
     filterTranscript();
     if (refocus) ed.row.querySelector(".e-edit")?.focus();
   }
@@ -149,6 +165,7 @@
     Object.assign(ed.entry, { text: res.entry.text, corrected: true, uid: res.entry.uid ?? ed.entry.uid });
     $("edit-note").hidden = !data.summary;
     endEdit(ed, ed.entry.text, viaKey);
+    vocab.offer(res.suggestions);
   }
 
   $("transcript-list").addEventListener("dblclick", (e) => {

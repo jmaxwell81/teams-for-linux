@@ -50,6 +50,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.provider` | `string` | `"ollama"` | `ollama` or `openai` (any OpenAI-compatible server) |
 | `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
+| `recorder.vocabulary.enabled` | `boolean` | `true` | Use the saved names and terms (see [Names and terms](#names-and-terms)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 | `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
 | `recorder.livePanel.autoShow` | `boolean` | `true` | Open the panel when a recording starts |
@@ -219,6 +220,25 @@ With `recorder.summary.enabled`, stopping a recording also sends the transcript 
 The summary has four parts: Summary, Decisions, Action Items (`Owner: task (due: date)`, with the owner and date only when someone said them) and Open Questions. Long meetings are summarized in chunks and merged. The viewer shows it at the top and has a **Summarize** button to run it again.
 
 It runs after the transcript is saved. If the server is down or answers badly you get a notification and a log line, and nothing already saved changes. The transcript text goes to the address you configure; use a local server.
+
+## Names and terms
+
+Captions often get a surname or a product name wrong. **Names & terms** (a button in the live panel and in the viewer's top bar) keeps a list that fixes them for you. It has two kinds of entry:
+
+- **Replace a word**: `heard as` becomes `write as`. Options: whole word only (default on) and match case (default off). Matching is literal text, not a regular expression.
+- **Name or term**: a spelling to keep, such as `McMullen` or `Kubernetes`.
+
+What it does:
+
+1. **Fixes new lines as they are recorded.** Caption and speech-to-text lines get the replacement rules, then a very conservative spelling fix for your saved names and terms: a word of 5 or more letters that is exactly one letter off a saved word, starts with the same letter, is not just its plural, and (for a name saved with a capital) is itself capitalised. A word two saved names could both claim is left alone. The fixed line is flagged `"vocab": true` in `meta.json` (a small tick in the viewer); the wording Teams heard is not kept. Chat messages and screenshot captions are not changed, a line you corrected by hand is never touched, and lines already recorded stay as they are.
+2. **Offers to learn from your edits.** After you correct a line, a small prompt (it does not block anything and goes away by itself) shows the words you changed, for example `Mcmulen -> McMullen`, with **Replacement** and **Name or term** buttons. It appears only when the edit replaced up to three runs of up to three words each, so rewriting a sentence offers nothing, and not for something the list already has.
+3. **Tells the summary.** The summary prompts start with `Known names and terms (use exactly these spellings): ...` and the list of replacements, so `summary.md` uses the right spellings.
+
+The dialog lists every entry with Edit and Delete, has an add form, and an **Add many at once** box: one entry per line, `wrong => right` for a replacement or just the term. Entering the same wrong word or term again updates the entry. The list holds up to 2000 entries.
+
+The list is one JSON file, `recorder-vocabulary.json`, in the Teams II data folder (the same place as the recorder's other state files, `~/.config/teams-for-linux/` by default), shared by every recording. It is not in the recordings folder, so it is not part of a recording you share. Turn the whole feature off with `recorder.vocabulary.enabled`: the list is kept, but nothing is applied, offered or sent to the summary.
+
+The recorder has no MCP tools, so the list is not exposed there; the MCP add-on (`app/plugins/mcp`) only serves the AppBus.
 
 ## Speech-to-text fallback
 
