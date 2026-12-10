@@ -338,12 +338,12 @@ describe('pages and channels (source level, no DOM here)', () => {
 	});
 
 	it('the viewer: same interaction, patches data.meta, refocuses the Edit button, summary hint only with a summary', () => {
-		const js = read('viewer', 'viewer.js');
+		const js = read('viewer', 'transcript.js');
 		assert.match(js, /addEventListener\("dblclick"/);
 		assert.match(js, /e\.key === "Enter" && !e\.shiftKey/);
 		assert.match(js, /window\.recorderViewer\.editEntry\(req\)/);
 		assert.match(js, /Object\.assign\(ed\.entry, \{ text: res\.entry\.text, corrected: true/);
-		assert.match(js, /\$\("edit-note"\)\.hidden = !data\.summary/);
+		assert.match(js, /\$\("edit-note"\)\.hidden = !S\.data\.summary/);
 		assert.match(js, /filterTranscript\(\);\n/);
 		assert.match(js, /\.e-edit"\)\?\.focus\(\)/);
 		assert.match(read('viewer', 'viewer.html'), /id="edit-note"[^>]*hidden>Line corrected\. Summary not updated\./);

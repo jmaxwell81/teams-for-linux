@@ -262,7 +262,7 @@ async function summarizeFolder(folder, cfg, opts) {
  * newest first, one at a time. Returns how many were written.
  */
 async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldStop = () => false, skip = () => false, summarize = summarizeFolder } = {}) {
-  let names = [];
+  let names;
   try {
     names = fs.readdirSync(baseDir);
   } catch {
