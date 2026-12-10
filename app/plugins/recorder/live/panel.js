@@ -343,6 +343,8 @@
     $("btn-new").hidden = !live.recording;
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
+    $("cap-warn").hidden = !live.captionWarning;
+    $("cap-warn").textContent = live.captionWarning || "";
     if (live.recording) summaryStale = false;
     renderSaved();
     clearInterval(sumTick);

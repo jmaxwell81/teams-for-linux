@@ -41,6 +41,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
 | `recorder.endGraceSec` | `number` | `20` | Seconds with no live call anywhere before the recording stops by itself |
+| `recorder.captionWatchdog.minutes` | `number` | `3` | Minutes without a caption row, in a live call, before a warning shows (0 = off, see [Caption watchdog](#caption-watchdog)) |
 | `recorder.weekStart` | `number` | `1` | First day of the week for chat archives: 0 = Sunday ... 6 = Saturday |
 | `recorder.audio` | `boolean` | `false` | Also record the meeting audio to `audio.webm` (see [Audio](#audio)) |
 | `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
@@ -100,6 +101,23 @@ While you record, the transcript is visible in a panel docked on the right edge 
 - When you stop, the panel stays open and says **Saved** with an **Open transcript** button. The viewer window is not opened over the panel; if the panel is closed or turned off, the viewer opens as before.
 
 The panel is a local page with no network access, like the viewer.
+
+## Caption watchdog
+
+A recording that captures no captions used to say nothing. While a recording runs and the call is live, the recorder now counts the time since the last caption row. After `recorder.captionWatchdog.minutes` (default 3, `0` turns it off) it shows a red warning in the live panel and fires one desktop notification. The warning says what the Teams page reports (Live Captions panel missing, or open but empty) and whether the [speech-to-text fallback](#speech-to-text-fallback) is configured and running. It clears by itself when captions resume. A recording started mid-call, or a call that resumes, gets the full time before it is called stalled.
+
+If the Live Captions panel is missing for 12 seconds in a call, the Teams page also tries, up to three times, to open the call's More menu and click the turn-on item. This is best effort and its selectors are not verified against a live Teams client; if they miss, nothing changes and you turn captions on by hand.
+
+## Checking the Teams selectors
+
+Teams changes its markup without notice. Every selector the recorder reads from the Teams page is listed in `app/plugins/recorder/renderer/selectors.js`. To see which still match, start Teams II with remote debugging, open a call (and the meeting chat) with Live Captions on, and run:
+
+```bash
+teams-ii --remote-debugging-port=9333     # or: npm start -- --remote-debugging-port=9333
+node scripts/probe-recorder-selectors.js  # optional: --port 9333, --host 127.0.0.1
+```
+
+It prints one row per selector with how many elements match and how many are visible. It reports structure only: counts, never caption or chat text. Each group has a `when` column: a miss in a `call`, `captions` or `chat` group is expected when that surface is not on screen, and the script says so. A miss in a group that should be on screen, for example `captionRoot` during a call with captions on, means Teams changed its markup: update that group in `selectors.js`, which both renderer tools read. A group is healthy when at least one of its selectors matches, since the others are fallbacks. The `captionMore`/`captionToggle` rows belong to the best-effort captions auto-enable and are unverified. The script exits 1 when a group that should match has no match, which makes it usable as a canary.
 
 ## Screenshots of a screen region
 

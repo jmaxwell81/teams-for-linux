@@ -2031,6 +2031,9 @@
         "chatSaveMenu": true,
         "recentRecordings": 15,
         "endGraceSec": 20,
+        "captionWatchdog": {
+          "minutes": 3
+        },
         "transcribe": {
           "endpoint": "",
           "model": "whisper-1"
@@ -2153,6 +2156,12 @@
           "type": "number",
           "default": 20,
           "description": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
+        },
+        {
+          "path": "captionWatchdog.minutes",
+          "type": "number",
+          "default": 3,
+          "description": "Caption watchdog: minutes without a caption row, while recording in a live call, before the live panel shows a warning and one desktop notification (cleared when captions resume). The recorder also tries to turn Live Captions on and says whether the speech-to-text fallback is running. 0 turns it off. Default 3."
         },
         {
           "path": "audio",

@@ -19,57 +19,24 @@
  * PII: caption text, author names and the meeting title are never logged.
  */
 
-const ROOT_SELECTORS = [
-	'[data-tid="closed-caption-v2-virtual-list-content"]',
-	'[data-tid="closed-caption-renderer-wrapper"]',
-	'[aria-label="Live Captions"]',
-];
-const TEXT_SEL = '[data-tid="closed-caption-text"]';
-const AUTHOR_SEL = '[data-tid="author"]';
-const CAPTION_BODY_SEL = ".fui-ChatMessageCompact__body";
+// Every Teams selector lives in ./selectors.js (one list, also read by scripts/probe-recorder-selectors.js).
+const sel = require("./selectors");
 
-const MEETING_TITLE_SELECTORS = [
-	'[data-tid="call-title"]',
-	'[data-tid="calling-meeting-title"]',
-	'[data-tid="meeting-title"]',
-	'[data-tid="title-bar-title"]',
-];
-
-// Candidate selectors for the meeting stage, so screenshots can be cropped to
-// the shared content instead of the whole Teams window.
-const STAGE_SELECTORS = [
-	'[data-tid="calling-stage"]',
-	'[data-tid="calling-stage-layout"]',
-	'[data-tid="stage"]',
-	'[data-tid="screen-share-stage"]',
-	'[data-tid="shared-content"]',
-	'[data-tid="maingrid-video-container"]',
-	'[data-tid="main-stage-content"]',
-];
-
-// Call-only UI. NOT a plain text chat, which a fuzzy "Leave" match would hit.
-const MEETING_SELECTORS = [
-	"#hangup-button",
-	'[data-tid="hangup-button"]',
-	'[data-tid="call-hangup"]',
-	'[data-tid="call-duration"]',
-	'[data-tid="call-duration-custom"]',
-	'[data-tid="modern-stage-wrapper"]',
-	'[data-tid="calling-stage"]',
-	'[data-tid="ubar-toolbar-wrapper"]',
-];
-// A second, independent signal that people are in the call.
-const ROSTER_SELECTORS = [
-	'[data-tid="participant-info-nametag"]',
-	'[data-tid="roster-button-tile"]',
-	'[data-tid="roster-button"]',
-	'[data-tid="call-recording-indicator"]',
-	'[data-tid="closed-caption-v2-virtual-list-content"]',
-];
-
-const CHAT_MSG_SEL = '[data-tid="chat-pane-message"], [id^="message-body-"]';
+const ROOT_SELECTORS = sel.list("captionRoot");
+const TEXT_SEL = sel.one("captionText");
+const AUTHOR_SEL = sel.one("captionAuthor");
+const CAPTION_BODY_SEL = sel.one("captionBody");
+const MEETING_TITLE_SELECTORS = sel.list("meetingTitle");
+// Candidate selectors for the meeting stage, so screenshots can be cropped to the shared content instead of the whole Teams window.
+const STAGE_SELECTORS = sel.list("stage");
+const MEETING_SELECTORS = sel.list("meeting");
+const ROSTER_SELECTORS = sel.list("roster");
+const CHAT_MSG_SEL = sel.one("chatMessage");
 
 const WATCHDOG_MS = 2000;
+const ENABLE_MAX_TRIES = 3;
+const ENABLE_RETRY_MS = 30000;
+const MENU_SETTLE_MS = 400;
 const CHAT_SCAN_MS = 2500;
 const SIGNAL_MS = 3000;
 const SIGNAL_HEARTBEAT_MS = 9000;
@@ -140,7 +107,7 @@ function normalizeMeetingName(s) {
 /** The meeting chat's name in the chat list ("Meeting join Weekly Sync" becomes "Weekly Sync"), found by the meeting's thread id. */
 function meetingNameFromChatList(doc, threadId) {
 	if (!threadId) return "";
-	const el = queryOne(doc, `[id="title-chat-list-item_${String(threadId).replaceAll('"', "")}"]`);
+	const el = queryOne(doc, sel.chatListItemById(threadId));
 	const name = String(el?.textContent ?? "").replaceAll(/\s+/g, " ").trim().replace(/^meeting join\s+/i, "");
 	return normalizeMeetingName(name).slice(0, 200);
 }
@@ -211,6 +178,20 @@ async function meetingNameFromCalendar(startMs) {
 	}
 }
 
+/**
+ * The menu item that turns Live Captions on, or null. An item that offers to turn them OFF is skipped: clicking it
+ * would hide captions that are running. The selectors are UNVERIFIED against a live client (see selectors.js).
+ */
+function findCaptionToggle(doc) {
+	for (const selector of sel.list("captionToggle")) {
+		for (const el of queryAll(doc, selector)) {
+			const label = `${el.getAttribute?.("aria-label") ?? ""} ${el.textContent ?? ""}`;
+			if (!/\b(?:turn off|hide|stop)\b/i.test(label) && isElementVisible(el)) return el;
+		}
+	}
+	return null;
+}
+
 /** [{ author, text }] for every caption row inside `root` (default: the whole document). */
 function readCaptionRows(root) {
 	const rows = [];
@@ -244,20 +225,25 @@ function chatImages(scope) {
 
 function chatAuthorOf(scope) {
 	if (!scope?.querySelector) return "";
-	const nameEl = queryOne(scope, '[data-tid="message-author-name"]');
+	const nameEl = queryOne(scope, AUTHOR_NAME_SEL);
 	if (nameEl?.textContent?.trim()) return nameEl.textContent.trim();
-	const chip = queryOne(scope, "[data-person-mri][aria-label]");
+	const chip = queryOne(scope, AUTHOR_CHIP_SEL);
 	return chip?.getAttribute("aria-label")?.trim() || "";
 }
 
 const THREAD_ID_RE = /19:[\w.-]+@(?:thread\.(?:v2|tacv2|skype)|unq\.gbl\.spaces)/;
-const EDITED_SEL = '[data-tid="message-edited"], [data-tid*="edited" i], [aria-label="Edited"]';
-const DELETED_SEL = '[data-tid*="deleted" i], [data-tid="message-deleted"]';
-const REPLY_SEL = '[data-tid*="quoted-reply" i], [data-tid*="reply-preview" i], [data-tid*="reply-card" i], blockquote';
-const REACTION_SEL = '[data-tid*="reaction" i][aria-label]';
-const ATTACHMENT_SEL = '[data-tid*="attachment" i], [data-tid*="file-card" i], [data-tid*="file-name" i]';
+const EDITED_SEL = sel.one("chatEdited");
+const DELETED_SEL = sel.one("chatDeleted");
+const REPLY_SEL = sel.one("chatReply");
+const REACTION_SEL = sel.one("chatReaction");
+const ATTACHMENT_SEL = sel.one("chatAttachment");
+const [CONTENT_ID_SEL, CONTENT_ATTR_SEL] = sel.list("chatContent");
+const CONTROL_MESSAGE_SEL = sel.one("chatControlMessage");
+const [AUTHOR_NAME_SEL, AUTHOR_CHIP_SEL] = sel.list("chatAuthor");
+const [CHAT_ITEM_SEL, CHAT_MESSAGE_CLASS_SEL] = sel.list("chatItem");
+const CHAT_TIME_SEL = sel.one("chatTime");
 // The call surface holds the stage; a mini call bar over another chat does not.
-const STAGE_MARKERS = [...STAGE_SELECTORS, '[data-tid="modern-stage-wrapper"]'];
+const STAGE_MARKERS = [...STAGE_SELECTORS, sel.list("meeting").find((s) => s.includes("modern-stage-wrapper"))];
 const CALL_SURFACE_MAX_DEPTH = 6;
 
 /**
@@ -349,10 +335,10 @@ function linksIn(scope) {
  */
 function parseChatMessage(bodyEl, doc) {
 	if (!bodyEl) return null;
-	if (bodyEl.getAttribute("data-tid") === "control-message-renderer") return null;
-	if (queryOne(bodyEl, '[data-tid="control-message-renderer"]')) return null;
+	if (bodyEl.closest?.(CONTROL_MESSAGE_SEL)) return null;
+	if (queryOne(bodyEl, CONTROL_MESSAGE_SEL)) return null;
 	const id = bodyEl.getAttribute("data-mid") || (bodyEl.id || "").replace(/^message-body-/, "");
-	const contentEl = queryOne(bodyEl, '[id^="content-"]') || queryOne(bodyEl, "[data-message-content]");
+	const contentEl = queryOne(bodyEl, CONTENT_ID_SEL) || queryOne(bodyEl, CONTENT_ATTR_SEL);
 	let text = contentEl ? (contentEl.getAttribute("aria-label") || contentEl.textContent || "").trim() : "";
 	const deleted = Boolean(queryOne(bodyEl, DELETED_SEL));
 	const links = contentEl ? linksIn(contentEl) : [];
@@ -364,11 +350,11 @@ function parseChatMessage(bodyEl, doc) {
 	const images = chatImages(contentEl || bodyEl);
 	// A reply shows the message it answers as a quoted card; keep it as context, not as text of its own.
 	const replyEl = queryOne(bodyEl, REPLY_SEL);
-	const replyTo = replyEl && !replyEl.closest?.('[id^="content-"]') ? (replyEl.textContent || "").trim().slice(0, 300) : "";
+	const replyTo = replyEl && !replyEl.closest?.(CONTENT_ID_SEL) ? (replyEl.textContent || "").trim().slice(0, 300) : "";
 	const reactions = queryAll(bodyEl, REACTION_SEL).map((r) => r.getAttribute("aria-label")).filter(Boolean).slice(0, 10);
 
 	const msg =
-		bodyEl.closest('[data-tid="chat-pane-item"]') || bodyEl.closest(".fui-ChatMessage") || bodyEl.parentElement;
+		bodyEl.closest(CHAT_ITEM_SEL) || bodyEl.closest(CHAT_MESSAGE_CLASS_SEL) || bodyEl.parentElement;
 	// Grouped consecutive messages from one sender omit the author: walk back.
 	let author = chatAuthorOf(msg);
 	let scan = msg;
@@ -379,7 +365,7 @@ function parseChatMessage(bodyEl, doc) {
 	if (!author) author = "Unknown";
 
 	let ts = null;
-	const timeEl = msg ? queryOne(msg, "time[datetime]") : null;
+	const timeEl = msg ? queryOne(msg, CHAT_TIME_SEL) : null;
 	if (timeEl) {
 		const d = new Date(timeEl.getAttribute("datetime"));
 		if (!Number.isNaN(d.getTime())) ts = d.getTime();
@@ -437,6 +423,11 @@ class CaptionRecorder {
 	#observer = null;
 	#observedRoot = null;
 	#warnedNoCaptions = false;
+	#enableTries = 0;
+	#enableAt = 0;
+	#enableClicked = false;
+	#enabling = false;
+	#lastCaptionStatusKey = "";
 	#activeSince = 0;
 	#watchdogTimer = null;
 	#chatTimer = null;
@@ -527,6 +518,10 @@ class CaptionRecorder {
 		this.#meetingThreadId = "";
 		this.#lastTargetStatus = "";
 		this.#warnedNoCaptions = false;
+		this.#enableTries = 0;
+		this.#enableAt = 0;
+		this.#enableClicked = false;
+		this.#lastCaptionStatusKey = "";
 		this.#calendarTriedAt = 0;
 		this.#selfNameSent = false;
 
@@ -589,7 +584,58 @@ class CaptionRecorder {
 			this.#warnedNoCaptions = true;
 			console.warn("[CaptionRecorder] Live Captions panel not found after 12s. Is Live Captions turned on?");
 		}
+		if (!root && Date.now() - this.#activeSince > 12000) this.#tryEnableCaptions();
+		this.#reportCaptionStatus(Boolean(root));
 		this.#reportMeta();
+	}
+
+	// Tells main whether this page shows a Live Captions panel and whether it tried to turn captions on, so the
+	// caption watchdog's warning can say what is wrong. Sent on change only.
+	#reportCaptionStatus(panelFound) {
+		const key = `${panelFound}|${this.#enableTries > 0}|${this.#enableClicked}`;
+		if (key === this.#lastCaptionStatusKey) return;
+		this.#lastCaptionStatusKey = key;
+		this.#ipc.send("plugin:recorder:caption-status", { panelFound, enableTried: this.#enableTries > 0, enableClicked: this.#enableClicked });
+	}
+
+	// Best effort, only while a call is on screen and the captions panel is missing: open the call's More menu and click
+	// "turn on live captions". At most ENABLE_MAX_TRIES per recording, ENABLE_RETRY_MS apart. UNVERIFIED against a
+	// live client; every step is optional and a miss changes nothing.
+	async #tryEnableCaptions() {
+		const now = Date.now();
+		if (this.#enabling || this.#enableTries >= ENABLE_MAX_TRIES || now - this.#enableAt < ENABLE_RETRY_MS) return;
+		if (!anyVisible(this.#doc, MEETING_SELECTORS)) return;
+		this.#enabling = true;
+		this.#enableTries++;
+		this.#enableAt = now;
+		const settle = () => new Promise((resolve) => setTimeout(resolve, MENU_SETTLE_MS));
+		try {
+			let item = findCaptionToggle(this.#doc);
+			if (!item) {
+				const more = findFirst(this.#doc, sel.list("captionMore"));
+				if (!more || !isElementVisible(more)) return;
+				more.click();
+				await settle();
+				item = findCaptionToggle(this.#doc);
+				if (!item) {
+					findFirst(this.#doc, sel.list("captionLanguageMenu"))?.click();
+					await settle();
+					item = findCaptionToggle(this.#doc);
+				}
+			}
+			if (item) {
+				item.click();
+				this.#enableClicked = true;
+				console.info("[CaptionRecorder] Asked Teams to turn Live Captions on");
+			} else {
+				this.#doc.dispatchEvent?.(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); // close the menu we opened
+				console.debug("[CaptionRecorder] Live Captions menu item not found");
+			}
+		} catch {
+			// a changed menu must never break the recorder
+		} finally {
+			this.#enabling = false;
+		}
 	}
 
 	/** Read the caption rows and send the ones that changed. Exposed for tests. */
@@ -693,6 +739,7 @@ module.exports.helpers = {
 	meetingNameFromChatList,
 	normalizeMeetingName,
 	findFirst,
+	findCaptionToggle,
 	findStageRect,
 	anyVisible,
 	ROOT_SELECTORS,

@@ -154,3 +154,14 @@ describe('meeting name from the chat list', () => {
 		assert.strictEqual(tool.helpers.meetingNameFromChatList(doc, ''), '');
 	});
 });
+
+describe('findCaptionToggle', () => {
+	const { findCaptionToggle } = tool.helpers;
+	it('finds the turn-on item and ignores a turn-off one', () => {
+		const on = parseHtml('<div data-tid="closed-captions-button" aria-label="Turn on live captions">Turn on live captions</div>');
+		assert.ok(findCaptionToggle(on));
+		const off = parseHtml('<div data-tid="closed-captions-button" aria-label="Turn off live captions">Turn off live captions</div>');
+		assert.strictEqual(findCaptionToggle(off), null);
+		assert.strictEqual(findCaptionToggle(parseHtml('<div></div>')), null);
+	});
+});
