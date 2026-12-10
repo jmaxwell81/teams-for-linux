@@ -18,5 +18,7 @@ contextBridge.exposeInMainWorld("recorderViewer", {
     ipcRenderer.on("plugin:recorder:local-viewer-summary", (_event, state) => callback(state));
   },
   cancelSummary: () => ipcRenderer.invoke("plugin:recorder:local-viewer-cancel-summary"),
-  summarize: () => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize"),
+  summarize: (templateId) => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize", templateId ? String(templateId) : null),
+  actionItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-action-items"),
+  saveActionItems: (format) => ipcRenderer.invoke("plugin:recorder:local-viewer-save-action-items", format === "csv" ? "csv" : "md"),
 });

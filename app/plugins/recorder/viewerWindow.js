@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { buildShotsZip } = require("./shotsExport");
+const { parseActionItems, toMarkdown, toCsv } = require("./actionItems");
 const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
@@ -47,6 +48,7 @@ function loadFolderData(folder) {
 class ViewerWindow {
   #getSaveDir;
   #summarize;
+  #listTemplates;
   #getSummaryStatus;
   #cancelSummary;
   #addImage;
@@ -65,7 +67,7 @@ class ViewerWindow {
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    */
-  constructor({ getSaveDir, summarize = null, getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null }) {
     this.#getSummaryStatus = getSummaryStatus;
     this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
@@ -73,6 +75,7 @@ class ViewerWindow {
     this.#getSaveDir = getSaveDir;
     this.#getRecentCount = getRecentCount;
     this.#summarize = summarize;
+    this.#listTemplates = listTemplates;
   }
 
   registerIpc() {
@@ -84,7 +87,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording:", error.message);
         return null;
@@ -190,13 +193,48 @@ class ViewerWindow {
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).
-    this.#ipc.handle("plugin:recorder:local-viewer-summarize", async (event) => {
+    // An optional template id (from the dropdown) is checked against the known templates; an unknown one is refused.
+    // The old summary.md stays until the new one is written.
+    this.#ipc.handle("plugin:recorder:local-viewer-summarize", async (event, templateId) => {
       if (!fromViewer(event) || !this.#folder || !this.#summarize) return { ok: false, error: "unavailable" };
-      return this.#summarize(this.#folder);
+      const id = typeof templateId === "string" && templateId ? templateId : null;
+      if (id && !this.#listTemplates().some((t) => t.id === id)) return { ok: false, error: "Unknown template." };
+      return this.#summarize(this.#folder, id);
+    });
+
+    // The open recording's action items parsed from summary.md, as structured items plus ready-made markdown and CSV text.
+    this.#ipc.handle("plugin:recorder:local-viewer-action-items", (event) => {
+      if (!fromViewer(event) || !this.#folder) return { ok: false, error: "unavailable" };
+      return this.#actionItems(this.#folder);
+    });
+
+    // Save the action items as .md or .csv through a save dialog (the main process writes the file; the page never names a path).
+    this.#ipc.handle("plugin:recorder:local-viewer-save-action-items", async (event, format) => {
+      if (!fromViewer(event) || !this.#folder) return { ok: false, error: "unavailable" };
+      const kind = format === "csv" ? "csv" : "md";
+      const got = this.#actionItems(this.#folder);
+      if (!got.ok) return got;
+      const pick = await dialog.showSaveDialog(this.#window, { title: "Save action items", defaultPath: path.join(this.#folder, `action-items.${kind}`), filters: [{ name: kind === "csv" ? "CSV" : "Markdown", extensions: [kind] }] });
+      if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+      try {
+        fs.writeFileSync(pick.filePath, kind === "csv" ? got.csv : got.markdown);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
     });
 
     // Stop the open recording's summary (running or waiting); no automatic retry follows.
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
+  }
+
+  #actionItems(folder) {
+    try {
+      const items = parseActionItems(fs.readFileSync(path.join(folder, "summary.md"), "utf8"));
+      return { ok: true, items, markdown: toMarkdown(items), csv: toCsv(items) };
+    } catch {
+      return { ok: false, error: "There is no summary yet." };
+    }
   }
 
   /** Remove the IPC handlers and close the window. */

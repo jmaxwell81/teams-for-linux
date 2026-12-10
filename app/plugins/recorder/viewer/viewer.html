@@ -23,6 +23,7 @@
       <button type="button" class="btn" id="btn-library" hidden>All recordings</button>
       <button type="button" class="btn" id="btn-rename" hidden>Rename</button>
       <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
+      <select class="btn" id="summary-template" hidden aria-label="Summary template" title="Template used when you press Summarize"></select>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-export" hidden title="Save the screenshots (duplicates removed) as a zip">Export screenshots</button>
       <button type="button" class="btn" id="btn-reveal" hidden>Open folder</button>
@@ -33,6 +34,12 @@
     <summary>Summary and action items</summary>
     <div id="summary-status" class="summary-status" role="status" hidden></div>
     <div id="summary-body"></div>
+    <div class="summary-actions" id="summary-actions" hidden>
+      <button type="button" class="btn" id="btn-ai-copy">Copy action items</button>
+      <button type="button" class="btn" id="btn-ai-md">Save as .md</button>
+      <button type="button" class="btn" id="btn-ai-csv">Save as .csv</button>
+      <span id="ai-note" role="status"></span>
+    </div>
   </details>
 
   <div class="main" id="main">

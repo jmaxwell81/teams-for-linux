@@ -2039,7 +2039,8 @@
           "enabled": false,
           "provider": "ollama",
           "endpoint": "",
-          "model": ""
+          "model": "",
+          "autoTemplate": false
         },
         "livePanel": {
           "enabled": true,
@@ -2187,6 +2188,12 @@
           "type": "string",
           "default": "",
           "description": "Model name (Ollama defaults to llama3; llama-server ignores it)."
+        },
+        {
+          "path": "summary.autoTemplate",
+          "type": "boolean",
+          "default": false,
+          "description": "Pick the summary template from the meeting name and the number of participants (standup, 1:1, workshop, decision meeting) instead of always using the default. Off by default. A template chosen by hand in the viewer is remembered for that recording."
         },
         {
           "path": "transcribe.endpoint",

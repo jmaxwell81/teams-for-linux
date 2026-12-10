@@ -6,6 +6,7 @@ const path = require("node:path");
 const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
 const summaryHistory = require("./summaryHistory");
+const { listForUi: listTemplatesForUi } = require("./summaryTemplates");
 const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
@@ -71,6 +72,7 @@ class RecorderManager {
   #summaryPending = 0;
   #summaryByFolder = new Map();
   #summaryRun = null; // { folder, controller } of the summary in flight, so Cancel can abort its request
+  #summaryTemplate = new Map(); // folder -> template id chosen for the queued or running summary (by hand); absent means the recording's own or auto
   #summaryDropped = new Set(); // queued folders cancelled before their turn
   #summaryCancelled = new Set(); // folders the user cancelled: the sweep leaves them alone until Summarize is used by hand
   #sweepTimer = null;
@@ -128,7 +130,18 @@ class RecorderManager {
 
   /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
   summarize(folder, signal) {
-    return summarizeFolder(folder, this.#config.summary, { signal });
+    const templateId = this.#summaryTemplate.get(folder);
+    return summarizeFolder(folder, this.#config.summary, {
+      signal,
+      templateId,
+      autoTemplate: this.#config.summary?.autoTemplate === true,
+      templatesFile: this.#hooks.summaryTemplatesFile,
+    });
+  }
+
+  /** The templates the viewer's dropdown offers: built-in first, then the user's. */
+  listSummaryTemplates() {
+    return listTemplatesForUi(this.#hooks.summaryTemplatesFile);
   }
 
   /**
@@ -827,10 +840,12 @@ class RecorderManager {
   }
 
   /** A summary asked for by hand (the viewer's button): waits its turn behind running ones; resolves with { ok, text | error }. */
-  summarizeQueued(folder) {
+  summarizeQueued(folder, templateId = null) {
     if (!this.isSummaryEnabled()) return Promise.resolve({ ok: false, error: "Summaries are not enabled." });
     this.#summaryCancelled.delete(folder);
-    return new Promise((resolve) => this.#enqueueSummary(folder, 1, resolve));
+    if (templateId) this.#summaryTemplate.set(folder, templateId);
+    else this.#summaryTemplate.delete(folder);
+    return new Promise((resolve) => this.#enqueueSummary(folder, 1, resolve)).finally(() => this.#summaryTemplate.delete(folder));
   }
 
   /** Cancel the summary of `folder`: abort the request when it is running, drop it when it is queued. No retry follows. */

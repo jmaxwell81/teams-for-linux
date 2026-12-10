@@ -3,6 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./session");
+const templates = require("./summaryTemplates");
+const { parseActionItems } = require("./actionItems");
 
 // Ported from the Teams Meeting Documenter's llm.js (prompts and the
 // chunk/map/reduce flow). Only local servers are supported here: Ollama and any
@@ -11,22 +13,6 @@ const DEFAULT_ENDPOINTS = { ollama: "http://localhost:11434", openai: "http://lo
 const DEFAULT_OLLAMA_MODEL = "llama3";
 const CHUNK_CHARS = 12000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
-
-const STRUCTURE = `Respond in this exact markdown format:
-
-## Summary
-- [2-4 bullets: what the meeting was about and what was concluded]
-
-## Decisions
-- [decision]
-
-## Action Items
-- [Owner]: [task] (due: [date, only if one was stated])
-
-## Open Questions
-- [question or follow-up]
-
-Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named and leave out the due part when no date was stated. If a section has nothing, write "- None".`;
 
 /** One prompt line; chat rows are tagged and carry their attachment names so the summary can mention them. */
 function promptLine(e) {
@@ -47,10 +33,15 @@ function participantsOf(meta) {
   return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot").map((e) => e.author).filter(Boolean))];
 }
 
-function buildSummaryPrompt(meta, body) {
+/** The opening line(s) of each analyst prompt, the one place the role and the template's instruction are composed. */
+function promptHeader(template, role = "Analyze this Teams meeting transcript and extract a structured summary.") {
+  return `You are a meeting analyst. ${role}${templates.instructionOf(template)}`;
+}
+
+function buildSummaryPrompt(meta, body, template) {
   const when = meta.recordedAt ? new Date(meta.recordedAt) : null;
   const date = when && !Number.isNaN(when.getTime()) ? when.toLocaleString() : "";
-  return `You are a meeting analyst. Analyze this Teams meeting transcript and extract a structured summary.
+  return `${promptHeader(template)}
 
 MEETING: ${meta.title || "Teams Meeting"}
 DATE: ${date}
@@ -59,7 +50,7 @@ PARTICIPANTS: ${participantsOf(meta).join(", ")}
 TRANSCRIPT:
 ${body}
 
-${STRUCTURE}`;
+${templates.structureOf(template)}`;
 }
 
 function buildChunkPrompt(meta, chunk, idx, total) {
@@ -74,8 +65,8 @@ ${chunk}
 Bullet points from this part:`;
 }
 
-function buildReducePrompt(meta, notes) {
-  return `You are a meeting analyst. Below are notes taken from consecutive parts of ONE meeting (covering the whole meeting, start to end). Merge them into a single summary, removing duplicates and ordering logically.
+function buildReducePrompt(meta, notes, template) {
+  return `${promptHeader(template, "Below are notes taken from consecutive parts of ONE meeting (covering the whole meeting, start to end). Merge them into a single summary, removing duplicates and ordering logically.")}
 
 MEETING: ${meta.title || "Teams Meeting"}
 PARTICIPANTS: ${participantsOf(meta).join(", ")}
@@ -83,7 +74,7 @@ PARTICIPANTS: ${participantsOf(meta).join(", ")}
 NOTES FROM ALL PARTS:
 ${notes}
 
-${STRUCTURE}`;
+${templates.structureOf(template)}`;
 }
 
 /** Split lines into chunks of at most maxChars, never dropping content. */
@@ -200,7 +191,7 @@ ${body}`;
  * @param {object} cfg - recorder.summary config
  * @returns {Promise<string>}
  */
-async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal } = {}) {
+async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal, template } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
   if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
@@ -210,7 +201,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const full = lines.join("\n");
   const call = (prompt) => complete(prompt, resolved, fetchFn, timeoutMs, signal);
 
-  if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full));
+  if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full, template));
 
   const chunks = chunkByChars(lines, chunkChars);
   const notes = [];
@@ -218,8 +209,17 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
     const note = await call(buildChunkPrompt(meta, chunks[i], i + 1, chunks.length));
     if (note.trim()) notes.push(note.trim());
   }
-  if (notes.length === 0) return call(buildSummaryPrompt(meta, full.slice(0, chunkChars)));
-  return call(buildReducePrompt(meta, notes.join("\n\n")));
+  if (notes.length === 0) return call(buildSummaryPrompt(meta, full.slice(0, chunkChars), template));
+  return call(buildReducePrompt(meta, notes.join("\n\n"), template));
+}
+
+/** action-items.json beside summary.md: the parsed "Action Items" section. Best effort, never fails the summary. */
+function writeActionItems(folder, markdown) {
+  try {
+    writeFileAtomic(path.join(folder, "action-items.json"), JSON.stringify(parseActionItems(markdown), null, 2));
+  } catch (error) {
+    console.warn(`[Recorder] Could not write action-items.json: ${error.message}`);
+  }
 }
 
 /**
@@ -233,13 +233,19 @@ async function summarizeFolder(folder, cfg, opts) {
   try {
     const metaFile = path.join(folder, "meta.json");
     const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
-    const text = (await summarizeMeta(meta, cfg, opts)).trim();
+    // Template: the one asked for, else the one this recording was last summarized with, else auto-picked (when on), else the default.
+    // The old summary.md stays in place until the new text is ready, so a failure here leaves it untouched.
+    const id = opts?.templateId || meta.summaryTemplate || (opts?.autoTemplate ? templates.autoPickTemplate(meta) : "default");
+    const template = templates.getTemplate(id, opts?.templatesFile);
+    const text = (await summarizeMeta(meta, cfg, { ...opts, template })).trim();
     if (!text) throw new Error("the model returned nothing");
     const title = meta.title ? `# ${meta.title}\n\n` : "";
     writeFileAtomic(path.join(folder, "summary.md"), `${title}${text}\n`);
     // The run took minutes: re-read meta.json so edits made meanwhile (corrected rows, added screenshots) are kept.
     const latest = JSON.parse(fs.readFileSync(metaFile, "utf8"));
     latest.summary = "summary.md";
+    latest.summaryTemplate = template.id;
+    writeActionItems(folder, text);
     writeFileAtomic(metaFile, JSON.stringify(latest, null, 2));
     return { ok: true, text };
   } catch (error) {
@@ -281,4 +287,4 @@ async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldSt
   return written;
 }
 
-module.exports = { summarizeMissing, summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, DEFAULT_ENDPOINTS, catchUp };
+module.exports = { summarizeMissing, summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, buildReducePrompt, promptHeader, writeActionItems, DEFAULT_ENDPOINTS, catchUp };

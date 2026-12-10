@@ -342,6 +342,7 @@
       else if (line.trim()) body.append(el("p", null, line));
     }
     summaryHasText = body.childNodes.length > 0;
+    $("summary-actions").hidden = !/^#{1,6}\s*action\s+items?/im.test(String(text || ""));
     syncSummaryBlock();
   }
 
@@ -350,6 +351,8 @@
   function syncSummaryBlock() {
     $("summary-block").hidden = !(summaryHasText || !$("summary-status").hidden);
   }
+
+  const summarizeLabel = () => (data?.summary ? "Re-summarize" : "Summarize");
 
   // Where this recording's summary stands: waiting for another, running, failed (with the reason). Finished and idle show nothing here.
   let summaryTick = null;
@@ -375,7 +378,7 @@
       summaryTick = setInterval(draw, 1000);
       box.append(el("span", "spin"), text, cancel());
     } else if (phase === "failed") {
-      const retry = status.retrying ? " Trying again automatically." : " Use Summarize to try again.";
+      const retry = status.retrying ? " Trying again automatically." : data?.summary ? " The earlier summary is kept. Use Re-summarize to try again." : " Use Summarize to try again.";
       box.append(el("span", null, `Summary failed: ${status.error || "the summary server did not answer"}.${retry}`));
     } else if (phase === "cancelled") {
       box.append(el("span", null, "Summary cancelled. Use Summarize to try again."));
@@ -386,7 +389,7 @@
     if (!btn.hidden) {
       const busy = phase === "queued" || phase === "running";
       btn.disabled = busy;
-      btn.textContent = busy ? "Summarizing…" : "Summarize";
+      btn.textContent = busy ? "Summarizing…" : summarizeLabel();
     }
     syncSummaryBlock();
   }
@@ -614,6 +617,11 @@
     $("btn-export").hidden = meta.shots.length === 0;
     $("btn-library").hidden = false;
     $("btn-summary").hidden = !data.canSummarize;
+    const pick = $("summary-template");
+    pick.hidden = !data.canSummarize || !data.templates?.length;
+    pick.replaceChildren(...(data.templates ?? []).map((t) => Object.assign(el("option", null, t.custom ? `${t.name} (yours)` : t.name), { value: t.id })));
+    pick.value = data.meta.summaryTemplate && (data.templates ?? []).some((t) => t.id === data.meta.summaryTemplate) ? data.meta.summaryTemplate : "default";
+    $("btn-summary").textContent = summarizeLabel();
     buildTranscript();
 
     $("transcript-list").addEventListener("click", (e) => {
@@ -731,7 +739,7 @@
     btn.disabled = true;
     btn.textContent = "Summarizing…";
     try {
-      const result = await window.recorderViewer.summarize();
+      const result = await window.recorderViewer.summarize($("summary-template").value || null);
       // A failure is shown by the status line (pushed from the main process), not as summary text.
       if (result.ok) {
         renderSummary(result.text);
@@ -741,9 +749,32 @@
       $("summary-block").open = true;
     } finally {
       btn.disabled = false;
-      btn.textContent = "Summarize";
+      btn.textContent = summarizeLabel();
     }
   });
+
+  // Action items from the summary: copy as a markdown checklist, or save as .md / .csv.
+  const aiNote = (text) => {
+    $("ai-note").textContent = text;
+    setTimeout(() => ($("ai-note").textContent = ""), 3000);
+  };
+  $("btn-ai-copy").addEventListener("click", async () => {
+    const got = await window.recorderViewer.actionItems();
+    if (!got.ok) return aiNote(got.error);
+    try {
+      await navigator.clipboard.writeText(got.markdown);
+      aiNote(got.items.length ? `Copied ${got.items.length} action item${got.items.length === 1 ? "" : "s"}.` : "No action items.");
+    } catch {
+      aiNote("The clipboard is not available.");
+    }
+  });
+  for (const [id, format] of [["btn-ai-md", "md"], ["btn-ai-csv", "csv"]]) {
+    $(id).addEventListener("click", async () => {
+      const r = await window.recorderViewer.saveActionItems(format);
+      if (r.ok) aiNote("Saved.");
+      else if (!r.canceled) aiNote(r.error || "Could not save.");
+    });
+  }
 
   window.recorderViewer.load().then((loaded) => {
     data = loaded;

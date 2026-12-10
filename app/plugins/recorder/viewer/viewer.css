@@ -119,3 +119,4 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .rec-menu-item:hover, .rec-menu-item:focus-visible { background: var(--border); }
 .lib-title-edit { font: inherit; padding: 1px 4px; min-width: 260px; }
 .lib-rename-error { color: var(--critical, #c4372b); }
+.summary-actions { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }

@@ -30,7 +30,8 @@ module.exports = {
           "enabled": false,
           "provider": "ollama",
           "endpoint": "",
-          "model": ""
+          "model": "",
+          "autoTemplate": false
         },
         "livePanel": {
           "enabled": true,
@@ -140,6 +141,10 @@ module.exports = {
         "summary.model": {
           "type": "string",
           "describe": "Model name (Ollama defaults to llama3; llama-server ignores it)."
+        },
+        "summary.autoTemplate": {
+          "type": "boolean",
+          "describe": "Pick the summary template from the meeting name and the number of participants (standup, 1:1, workshop, decision meeting) instead of always using the default. Off by default. A template chosen by hand in the viewer is remembered for that recording."
         },
         "transcribe.endpoint": {
           "type": "string",
@@ -294,7 +299,8 @@ module.exports = {
               "recorder.summary.enabled",
               "recorder.summary.provider",
               "recorder.summary.endpoint",
-              "recorder.summary.model"
+              "recorder.summary.model",
+              "recorder.summary.autoTemplate"
             ]
           },
           {
@@ -447,6 +453,7 @@ module.exports = {
       "recorder.summary.provider",
       "recorder.summary.endpoint",
       "recorder.summary.model",
+      "recorder.summary.autoTemplate",
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",

@@ -50,6 +50,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.provider` | `string` | `"ollama"` | `ollama` or `openai` (any OpenAI-compatible server) |
 | `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
+| `recorder.summary.autoTemplate` | `boolean` | `false` | Pick the summary template from the meeting name and participant count (see [Summary templates](#summary-templates)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 | `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
 | `recorder.livePanel.autoShow` | `boolean` | `true` | Open the panel when a recording starts |
@@ -74,6 +75,7 @@ Most options can be changed in the [Teams II settings window](#teams-ii-settings
   meta.json            title, times, participants, screenshot list, the transcript as data
   screenshots/0001.jpg 960 px wide JPEGs (when recorder.screenshots is on)
   summary.md           summary, decisions, action items (when recorder.summary is on)
+  action-items.json    the action items of summary.md as { owner, task, due }
   audio.webm           opus audio of the meeting (when recorder.audio is on)
 ```
 
@@ -217,6 +219,30 @@ With `recorder.summary.enabled`, stopping a recording also sends the transcript 
 ```
 
 The summary has four parts: Summary, Decisions, Action Items (`Owner: task (due: date)`, with the owner and date only when someone said them) and Open Questions. Long meetings are summarized in chunks and merged. The viewer shows it at the top and has a **Summarize** button to run it again.
+
+### Summary templates
+
+A template sets the instruction and the sections the model fills in. Built in: **Default** (the four parts above), **Standup**, **1:1**, **Workshop or training** and **Decision meeting**. Every template ends up with an Action Items section, so the action item export always works.
+
+- **Per recording.** Pick a template in the dropdown next to the viewer's **Summarize** button (it reads **Re-summarize** once a summary exists). The run goes through the same queue as any summary, and the old `summary.md` stays until the new one is written. If the run fails or is cancelled, the old summary is kept and the viewer shows the error. The template used is stored in `meta.json` as `summaryTemplate` and reused by later runs unless you pick another.
+- **Automatic.** With `recorder.summary.autoTemplate` on, a recording without a chosen template gets one from its name: standup/daily/scrum/huddle, 1:1/one-on-one, workshop/training/webinar/onboarding/lesson/class, decision/steering/approval. Failing that, a meeting with exactly two participants is a 1:1. Anything else uses Default.
+- **Your own.** Put a JSON array in `recorder-summary-templates.json` in the Teams for Linux user data folder (next to `config.json`). Reopen the viewer to see changes:
+
+```json
+[
+  {
+    "name": "Sales call",
+    "instruction": "Focus on the deal: needs, objections and next steps.",
+    "sections": ["Deal Status", { "title": "Objections", "hint": "objection raised and the answer given" }, "Action Items"]
+  }
+]
+```
+
+A section is a title or `{ "title", "hint" }`. At most 12 sections; Action Items is added at the end when you leave it out. Your templates show as "(yours)" in the dropdown.
+
+### Action items
+
+After each summary the recorder parses the **Action Items** section and writes `action-items.json` beside `summary.md`, a list of `{ "owner", "task", "due" }` (`owner` is "Unassigned" and `due` is empty when none was stated). The viewer has **Copy action items** (a markdown checklist), **Save as .md** and **Save as .csv** under the summary. They read the current `summary.md`, so a summary edited by hand is exported as it stands.
 
 It runs after the transcript is saved. If the server is down or answers badly you get a notification and a log line, and nothing already saved changes. The transcript text goes to the address you configure; use a local server.
 
