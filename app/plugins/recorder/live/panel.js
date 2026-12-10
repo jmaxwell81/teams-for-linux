@@ -11,6 +11,7 @@
   let lastKey = "";
   let stick = true; // follow the newest row until the user scrolls up
   let tick = null;
+  let consentDismissedFor = 0; // startTime of the recording whose "tell attendees" banner was dismissed
   let summaryStale = false; // a line was corrected after the summary was written; summary.md is not regenerated
 
   function el(tag, className, text) {
@@ -324,6 +325,10 @@
                 : "Saved.";
     $("btn-cancel-summary").hidden = !(saved && busy);
   }
+  $("btn-consent-ok").addEventListener("click", () => {
+    consentDismissedFor = state?.live?.startTime ?? 0;
+    render();
+  });
   $("btn-cancel-summary").addEventListener("click", () => api.cancelSummary());
 
   function render() {
@@ -342,6 +347,7 @@
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("title").textContent = live.title;
+    $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
     if (live.recording) summaryStale = false;
     renderSaved();

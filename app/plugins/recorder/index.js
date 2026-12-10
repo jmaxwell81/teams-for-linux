@@ -14,6 +14,8 @@ const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { addToFinishedRecording, editInFinishedRecording } = require("./snap/store");
 const { validateRegion, regionToPixels, describeRegion } = require("./snap/geometry");
+const retention = require("./retention");
+const { shouldSplitOnNameChange } = require("./naming");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
@@ -21,6 +23,8 @@ const CHECKPOINT_DELAY_MS = 2000;
 // event a moment to arrive before the transcript is finalised.
 const SUMMARY_RETRY_MS = 3 * 60 * 1000;
 const SUMMARY_SWEEP_MS = 15 * 60 * 1000;
+const RETENTION_FIRST_MS = 90 * 1000;
+const RETENTION_SWEEP_MS = 24 * 60 * 60 * 1000;
 const STOP_GRACE_MS = 400;
 const PULL_TIMEOUT_MS = 120000; // a long chat is scrolled back in steps
 const CHAT_BACKSCROLL_CUTOFF_MS = 60000; // chat older than this before the recording began belongs to an earlier meeting
@@ -74,6 +78,9 @@ class RecorderManager {
   #summaryDropped = new Set(); // queued folders cancelled before their turn
   #summaryCancelled = new Set(); // folders the user cancelled: the sweep leaves them alone until Summarize is used by hand
   #sweepTimer = null;
+  #retentionTimers = [];
+  #consentReminder = false; // the recording in progress shows the "tell attendees" banner in the live panel
+  #splitting = false; // a recording is being split on a meeting name change
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
@@ -238,6 +245,7 @@ class RecorderManager {
     };
     const s = this.#session;
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
+    options.consentReminder = Boolean(s) && this.#consentReminder;
     if (s) {
       return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: withShotSrc(windowRows(s.merged()), s.dir), folder: s.dir, ...options };
     }
@@ -324,6 +332,54 @@ class RecorderManager {
     }
   }
 
+  // ── Retention (recorder.retention.*) ──────────────────────────────────────
+  #retentionOptions() {
+    const r = this.#config.retention ?? {};
+    return {
+      days: Math.max(0, Math.floor(Number(r.days)) || 0),
+      scope: r.scope === "folder" ? "folder" : "media",
+      keepAudio: r.keepAudio === true,
+      keepStarred: r.keepStarred !== false,
+      auto: r.auto === true,
+    };
+  }
+
+  // The recording in progress, and one whose summary is queued, running or still to come, are never pruned.
+  #isBusy(dir, meta) {
+    if (this.#session?.dir === dir) return true;
+    const phase = this.getSummaryStatus(dir).phase;
+    if (phase === "queued" || phase === "running") return true;
+    return this.isSummaryEnabled() && !meta.summary && !this.#summaryCancelled.has(dir);
+  }
+
+  /** What a prune would remove right now (nothing when recorder.retention.days is 0). */
+  getRetentionPlan() {
+    const o = this.#retentionOptions();
+    const items = o.days > 0 ? retention.selectPrunable(retention.readRetentionRecords(this.getSaveDir(), (d, m) => this.#isBusy(d, m)), o) : [];
+    return { ...o, items, count: items.length, bytes: items.reduce((n, i) => n + i.bytes, 0) };
+  }
+
+  /** Delete what getRetentionPlan lists, selected afresh now. */
+  pruneNow() {
+    const plan = this.getRetentionPlan();
+    const done = retention.applyPrune(this.getSaveDir(), plan.items, plan);
+    console.info(`[Recorder] Retention pruned ${done.pruned} recording${done.pruned === 1 ? "" : "s"}`);
+    return done;
+  }
+
+  // Dry run unless recorder.retention.auto: it only logs how many recordings a prune would remove.
+  #retentionSweep() {
+    if (!this.isEnabled() || this.isRecording()) return;
+    const plan = this.getRetentionPlan();
+    if (plan.days <= 0 || plan.count === 0) return;
+    if (plan.auto) {
+      const done = this.pruneNow();
+      if (done.pruned > 0) this.#notify("Old recordings pruned", `${done.pruned} recording${done.pruned === 1 ? "" : "s"} older than ${plan.days} days.`);
+    } else {
+      console.info(`[Recorder] Retention (dry run): ${plan.count} recording${plan.count === 1 ? "" : "s"} would be pruned`);
+    }
+  }
+
   /** Resolved save folder: a leading ~ expands to the home directory. */
   getSaveDir() {
     const dir = this.#config.saveDir || DEFAULT_SAVE_DIR;
@@ -382,6 +438,8 @@ class RecorderManager {
     this.#shortcut = null;
     clearInterval(this.#callTimer);
     clearInterval(this.#sweepTimer);
+    for (const t of this.#retentionTimers) clearTimeout(t);
+    this.#retentionTimers = [];
     this.#callTimer = null;
     clearTimeout(this.#checkpointTimer);
     this.#checkpointTimer = null;
@@ -415,6 +473,10 @@ class RecorderManager {
       this.#sweepTimer = setInterval(() => this.#sweepMissingSummaries(), SUMMARY_SWEEP_MS);
       this.#sweepTimer.unref?.();
     }
+    const firstRetention = setTimeout(() => this.#retentionSweep(), RETENTION_FIRST_MS);
+    const dailyRetention = setInterval(() => this.#retentionSweep(), RETENTION_SWEEP_MS);
+    this.#retentionTimers = [firstRetention, dailyRetention];
+    for (const t of this.#retentionTimers) t.unref?.();
     const shortcut = this.#config.shortcut;
     if (shortcut) {
       const registered = globalShortcut.register(shortcut, () => this.toggle());
@@ -489,9 +551,14 @@ class RecorderManager {
 
     // Meeting title and the stage rectangle used to crop screenshots.
     this.#ipc.on("plugin:recorder:meta", (event, meta) => {
-      if (!this.isRecording() || !this.#session) return;
+      if (!this.isRecording() || !this.#session || this.#splitting) return;
       if (typeof meta?.meetingName === "string") {
-        this.#session.setTitle(meta.meetingName.slice(0, 200));
+        const name = meta.meetingName.slice(0, 200);
+        if (shouldSplitOnNameChange({ enabled: this.#config.splitOnNameChange, current: this.#session.title, next: name })) {
+          this.#splitOnNameChange(name).catch((error) => console.warn("[Recorder] Could not split the recording:", error.message));
+          return;
+        }
+        this.#session.setTitle(name);
         this.#scheduleCheckpoint();
       }
       if (typeof meta?.selfName === "string") this.#selfName = meta.selfName.slice(0, 200);
@@ -642,10 +709,26 @@ class RecorderManager {
    * Back-to-back meetings: finish the recording in progress (its summary runs in the background) and begin a new one at
    * once. Without a recording in progress it just starts one.
    */
-  async startNew({ auto = false } = {}) {
+  async startNew({ auto = false, continued = false } = {}) {
     if (this.#stopping) return this.#queueStart(auto);
     if (this.isRecording()) await this.stop();
-    return this.start({ auto });
+    return this.start({ auto, continued });
+  }
+
+  // recorder.splitOnNameChange: the meeting is now called something else (a breakout room), so what was said so far is saved as
+  // one recording and the rest goes into a new one named for the new meeting.
+  async #splitOnNameChange(name) {
+    this.#splitting = true;
+    try {
+      await this.stop();
+      if (this.start({ auto: true, continued: true })) {
+        this.#session.setTitle(name);
+        this.#scheduleCheckpoint();
+        this.#notify("Meeting recording split", "The meeting name changed, so a new recording was started.");
+      }
+    } finally {
+      this.#splitting = false;
+    }
   }
 
   // A start asked for while a stop is still saving is remembered and run when the stop finishes, never dropped.
@@ -687,7 +770,7 @@ class RecorderManager {
     });
   }
 
-  start({ auto = false } = {}) {
+  start({ auto = false, continued = false } = {}) {
     if (this.#stopping) return this.#queueStart(auto);
     if (!this.isEnabled() || this.isRecording()) return false;
     const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
@@ -711,6 +794,9 @@ class RecorderManager {
     this.#notifyLive.flush();
     for (const sender of this.#senders) this.#sendStart(sender, false);
     if (this.#config.screenshots === true) this.#startScreenshots(interval);
+    // recorder.consentReminder: once per meeting, so the new half of a split recording does not repeat it.
+    this.#consentReminder = this.#config.consentReminder === true && !continued;
+    if (this.#consentReminder) this.#notify("Recording started", "Remember to tell attendees this meeting is being recorded.");
     this.#notify(
       "Meeting recording started",
       this.#config.audio === true

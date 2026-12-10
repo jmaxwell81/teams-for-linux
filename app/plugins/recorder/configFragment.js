@@ -21,6 +21,15 @@ module.exports = {
         "chatSaveButton": false,
         "chatSaveMenu": true,
         "recentRecordings": 15,
+        "consentReminder": false,
+        "splitOnNameChange": false,
+        "retention": {
+          "days": 0,
+          "scope": "media",
+          "keepAudio": false,
+          "keepStarred": true,
+          "auto": false
+        },
         "endGraceSec": 20,
         "transcribe": {
           "endpoint": "",
@@ -108,6 +117,38 @@ module.exports = {
         "recentRecordings": {
           "type": "number",
           "describe": "How many of the newest recordings the recording list shows (1-500). Typing in its filter searches all of them. Default 15."
+        },
+        "consentReminder": {
+          "type": "boolean",
+          "describe": "When a recording starts, show a desktop notification and a banner in the live panel reminding you to tell attendees the meeting is being recorded. Once per meeting (the new half of a split recording does not repeat it). Off by default. It only reminds you; nothing is sent to the meeting chat."
+        },
+        "splitOnNameChange": {
+          "type": "boolean",
+          "describe": "When the Teams meeting name changes during a recording to a different, real name (for example a breakout room), save the recording so far and start a new one for the new meeting, with a notification. A generic name such as Meeting or Microsoft Teams never splits. Off by default. Reload the Teams page (Ctrl+R) after turning it on."
+        },
+        "retention.days": {
+          "type": "number",
+          "describe": "Recordings older than this many days are pruned (see retention.scope). 0 keeps everything forever. Default 0. Nothing is deleted until you press Prune now in the recording viewer or turn on retention.auto; before that the recorder only logs and shows how many recordings would be pruned."
+        },
+        "retention.scope": {
+          "type": "string",
+          "choices": [
+            "media",
+            "folder"
+          ],
+          "describe": "What a prune removes: media (default) deletes the audio and interval screenshots and keeps the transcript, summary and images you added; folder deletes the whole recording folder. A recording being recorded or summarized is never pruned."
+        },
+        "retention.keepAudio": {
+          "type": "boolean",
+          "describe": "With retention.scope media, keep audio.webm and prune only the screenshots. Default off."
+        },
+        "retention.keepStarred": {
+          "type": "boolean",
+          "describe": "Never prune a recording you starred in the recording viewer. Default on."
+        },
+        "retention.auto": {
+          "type": "boolean",
+          "describe": "Prune old recordings by itself, at start and then daily, without asking. Off by default (dry run: the viewer lists what would go and Prune now asks you to confirm)."
         },
         "weekStart": {
           "type": "number",
@@ -245,7 +286,19 @@ module.exports = {
               "recorder.weekStart",
               "recorder.chatSaveButton",
               "recorder.chatSaveMenu",
-              "recorder.recentRecordings"
+              "recorder.recentRecordings",
+              "recorder.consentReminder",
+              "recorder.splitOnNameChange"
+            ]
+          },
+          {
+            "title": "Retention",
+            "fields": [
+              "recorder.retention.days",
+              "recorder.retention.scope",
+              "recorder.retention.keepAudio",
+              "recorder.retention.keepStarred",
+              "recorder.retention.auto"
             ]
           },
           {
@@ -372,6 +425,41 @@ module.exports = {
       "recorder.chatSaveMenu": {
         "label": "Save chat in right-click menu"
       },
+      "recorder.consentReminder": {
+        "label": "Remind me to tell attendees"
+      },
+      "recorder.splitOnNameChange": {
+        "label": "Split when the meeting name changes",
+        "note": "Reload the Teams page (Ctrl+R) after turning it on."
+      },
+      "recorder.retention.days": {
+        "label": "Prune after (days)",
+        "note": "0 keeps everything. Nothing is deleted until you confirm in the recording viewer, unless Prune automatically is on.",
+        "min": 0,
+        "max": 3650,
+        "integer": true
+      },
+      "recorder.retention.scope": {
+        "widget": "select",
+        "choices": [
+          "media",
+          "folder"
+        ],
+        "choiceLabels": [
+          "Audio and screenshots only",
+          "The whole recording"
+        ],
+        "label": "What to prune"
+      },
+      "recorder.retention.keepAudio": {
+        "label": "Keep audio"
+      },
+      "recorder.retention.keepStarred": {
+        "label": "Keep starred recordings"
+      },
+      "recorder.retention.auto": {
+        "label": "Prune automatically"
+      },
       "recorder.recentRecordings": {
         "label": "Recordings shown in the list",
         "min": 1,
@@ -451,6 +539,13 @@ module.exports = {
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",
       "recorder.captureMeetingChat",
+      "recorder.consentReminder",
+      "recorder.splitOnNameChange",
+      "recorder.retention.days",
+      "recorder.retention.scope",
+      "recorder.retention.keepAudio",
+      "recorder.retention.keepStarred",
+      "recorder.retention.auto",
       "recorder.snap.enabled",
       "recorder.snap.backend",
       "recorder.snap.presets",

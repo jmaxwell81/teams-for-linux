@@ -431,6 +431,8 @@ class CaptionRecorder {
 	#captureChat = true;
 	#lastTargetStatus = "";
 	#meetingName = "";
+	#splitOnName = false;
+	#pendingName = ""; // a changed meeting name must be seen twice in a row before it is reported
 	#lastStageKey = "";
 	#calendarTriedAt = 0;
 	#selfNameSent = false;
@@ -454,6 +456,7 @@ class CaptionRecorder {
 		this.#ipc = ipcRenderer;
 		this.#doc = doc;
 		this.#captureChat = config.recorder.captureMeetingChat !== false;
+		this.#splitOnName = config.recorder.splitOnNameChange === true;
 		this.#patchPeerConnection(env);
 		ipcRenderer.on("plugin:recorder:command", (_event, command) => this.#onCommand(command));
 		// Tell main this renderer exists. If a recording is running (a pop-out
@@ -643,6 +646,21 @@ class CaptionRecorder {
 		this.#ipc.send("plugin:recorder:target-status", { status, threadId: this.#meetingThreadId });
 	}
 
+	// recorder.splitOnNameChange: report a new meeting name once it has been read twice in a row, so a title that flickers while
+	// Teams re-renders does not cut the recording. The main process decides whether the change is a split (naming.js).
+	#watchNameChange(meta) {
+		const name = detectMeetingName(this.#doc, this.#meetingThreadId);
+		if (!name || name === this.#meetingName) {
+			this.#pendingName = "";
+		} else if (name === this.#pendingName) {
+			this.#meetingName = name;
+			this.#pendingName = "";
+			meta.meetingName = name;
+		} else {
+			this.#pendingName = name;
+		}
+	}
+
 	#reportMeta() {
 		const meta = {};
 		if (!this.#meetingName) {
@@ -664,6 +682,8 @@ class CaptionRecorder {
 					}
 				});
 			}
+		} else if (this.#splitOnName) {
+			this.#watchNameChange(meta);
 		}
 		const stage = findStageRect(this.#doc);
 		const key = stage ? `${stage.x},${stage.y},${stage.width},${stage.height}` : "";

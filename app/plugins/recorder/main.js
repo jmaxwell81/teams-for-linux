@@ -76,6 +76,7 @@ exports.activate = (ctx) => {
     cancelSummary: (folder) => manager.cancelSummary(folder),
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
+    retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({

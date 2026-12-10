@@ -281,3 +281,67 @@ describe('RecorderManager: one recording across windows (call state)', () => {
 		assert.ok(Array.isArray(meta.call.events));
 	});
 });
+
+describe('RecorderManager: consent reminder, split on name change, retention', () => {
+	const rebuild = (recorder) => {
+		delete require.cache[managerPath];
+		const Manager = require(managerPath);
+		manager = new Manager({ recorder: { enabled: true, saveDir: base, ...recorder } }, { getMainWebContents: () => main, setTrayStatus: () => {} });
+		manager.initialize();
+	};
+
+	it('reminds once per meeting only when recorder.consentReminder is on, and shows the banner flag', async () => {
+		emit('plugin:recorder:register', main);
+		manager.start();
+		assert.strictEqual(manager.getLiveState().consentReminder, false);
+		assert.ok(!notifications.some((n) => /tell attendees/.test(n.body)));
+		await manager.stop();
+		rebuild({ consentReminder: true });
+		manager.start();
+		assert.strictEqual(manager.getLiveState().consentReminder, true);
+		assert.strictEqual(notifications.filter((n) => /tell attendees/.test(n.body)).length, 1);
+		await manager.stop();
+	});
+
+	it('splits into a new recording when the meeting name changes to a different real name, if enabled', async () => {
+		rebuild({ splitOnNameChange: true, consentReminder: true });
+		emit('plugin:recorder:register', main);
+		manager.start();
+		emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'Hello from the main room' }] });
+		emit('plugin:recorder:meta', main, { meetingName: 'Weekly Sync' });
+		assert.strictEqual(manager.getLiveState().title, 'Weekly Sync');
+		const first = manager.getLiveState().startTime;
+		emit('plugin:recorder:meta', main, { meetingName: 'Breakout room 2' });
+		await new Promise((r) => setTimeout(r, 1200));
+		assert.strictEqual(manager.isRecording(), true);
+		assert.notStrictEqual(manager.getLiveState().startTime, first);
+		assert.strictEqual(manager.getLiveState().title, 'Breakout room 2');
+		assert.ok(manager.getLastFolder().includes('Weekly Sync'), 'the first half was saved under its own name');
+		assert.ok(notifications.some((n) => /split/i.test(n.title)));
+		assert.strictEqual(notifications.filter((n) => /tell attendees/.test(n.body)).length, 1, 'no second reminder for the same meeting');
+		await manager.stop();
+	});
+
+	it('only renames the title when splitOnNameChange is off', async () => {
+		emit('plugin:recorder:register', main);
+		manager.start();
+		const first = manager.getLiveState().startTime;
+		emit('plugin:recorder:meta', main, { meetingName: 'Weekly Sync' });
+		emit('plugin:recorder:meta', main, { meetingName: 'Breakout room 2' });
+		await new Promise((r) => setTimeout(r, 100));
+		assert.strictEqual(manager.getLiveState().startTime, first);
+		assert.strictEqual(manager.getLiveState().title, 'Breakout room 2');
+		await manager.stop();
+	});
+
+	it('plans a retention prune from the config, never touching the recording in progress', async () => {
+		rebuild({ retention: { days: 1 } });
+		emit('plugin:recorder:register', main);
+		manager.start();
+		emit('plugin:recorder:captions', main, { rows: [{ author: 'Ann', text: 'Hi' }] });
+		await new Promise((r) => setTimeout(r, 2200));
+		assert.strictEqual(manager.getRetentionPlan().count, 0);
+		await manager.stop();
+		assert.strictEqual(manager.getRetentionPlan().count, 0, 'too young');
+	});
+});

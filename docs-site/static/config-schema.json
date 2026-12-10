@@ -2030,6 +2030,15 @@
         "chatSaveButton": false,
         "chatSaveMenu": true,
         "recentRecordings": 15,
+        "consentReminder": false,
+        "splitOnNameChange": false,
+        "retention": {
+          "days": 0,
+          "scope": "media",
+          "keepAudio": false,
+          "keepStarred": true,
+          "auto": false
+        },
         "endGraceSec": 20,
         "transcribe": {
           "endpoint": "",
@@ -2141,6 +2150,52 @@
           "type": "number",
           "default": 15,
           "description": "How many of the newest recordings the recording list shows (1-500). Typing in its filter searches all of them. Default 15."
+        },
+        {
+          "path": "consentReminder",
+          "type": "boolean",
+          "default": false,
+          "description": "When a recording starts, show a desktop notification and a banner in the live panel reminding you to tell attendees the meeting is being recorded. Once per meeting (the new half of a split recording does not repeat it). Off by default. It only reminds you; nothing is sent to the meeting chat."
+        },
+        {
+          "path": "splitOnNameChange",
+          "type": "boolean",
+          "default": false,
+          "description": "When the Teams meeting name changes during a recording to a different, real name (for example a breakout room), save the recording so far and start a new one for the new meeting, with a notification. A generic name such as Meeting or Microsoft Teams never splits. Off by default. Reload the Teams page (Ctrl+R) after turning it on."
+        },
+        {
+          "path": "retention.days",
+          "type": "number",
+          "default": 0,
+          "description": "Recordings older than this many days are pruned (see retention.scope). 0 keeps everything forever. Default 0. Nothing is deleted until you press Prune now in the recording viewer or turn on retention.auto; before that the recorder only logs and shows how many recordings would be pruned."
+        },
+        {
+          "path": "retention.scope",
+          "type": "string",
+          "default": "media",
+          "description": "What a prune removes: media (default) deletes the audio and interval screenshots and keeps the transcript, summary and images you added; folder deletes the whole recording folder. A recording being recorded or summarized is never pruned.",
+          "choices": [
+            "media",
+            "folder"
+          ]
+        },
+        {
+          "path": "retention.keepAudio",
+          "type": "boolean",
+          "default": false,
+          "description": "With retention.scope media, keep audio.webm and prune only the screenshots. Default off."
+        },
+        {
+          "path": "retention.keepStarred",
+          "type": "boolean",
+          "default": true,
+          "description": "Never prune a recording you starred in the recording viewer. Default on."
+        },
+        {
+          "path": "retention.auto",
+          "type": "boolean",
+          "default": false,
+          "description": "Prune old recordings by itself, at start and then daily, without asking. Off by default (dry run: the viewer lists what would go and Prune now asks you to confirm)."
         },
         {
           "path": "weekStart",
