@@ -1,10 +1,26 @@
 "use strict";
 
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { msToTimestamp } = require("./format");
 
 const MAX_ROWS = 200;
 const MAX_TEXT = 2000;
 const THROTTLE_MS = 1000;
+
+const SHOT_FILE = /^manual-\d{4,}\.(png|jpg|webp)$/;
+
+/** The manual image of a "shot" row, only when its name is one this recorder writes (meta.json is not trusted). */
+function shotFileOf(e) {
+  const file = e?.source === "shot" ? e.images?.[0]?.file : null;
+  return typeof file === "string" && SHOT_FILE.test(file) ? file : null;
+}
+
+/** Rows with a `shot` name get a file:// `src` inside `dir` (the recording's CURRENT folder, so a rename is followed). */
+function withShotSrc(rows, dir) {
+  if (!dir) return rows.map((r) => { const c = { ...r }; delete c.shot; return c; });
+  return rows.map((r) => (r.shot ? { ...r, src: pathToFileURL(path.join(dir, r.shot)).href } : r));
+}
 
 /** The last `max` transcript rows in the shape the live panel shows: text cut to `maxText`, source "caption" | "chat" | "asr". */
 function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
@@ -16,6 +32,7 @@ function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
     author: String(e.author ?? "").slice(0, 200),
     text: String(e.text ?? "").slice(0, maxText),
     source: e.source || "caption",
+    ...(shotFileOf(e) ? { shot: shotFileOf(e) } : {}),
     ...(Array.isArray(e.attachments) && e.attachments.length > 0 ? { attachments: e.attachments.slice(0, 20) } : {}),
     ...(Number.isFinite(e.sentAt) ? { sentAt: e.sentAt } : {}),
     ...(e.replyTo ? { replyTo: String(e.replyTo).slice(0, 300) } : {}),
@@ -50,4 +67,4 @@ function throttle(fn, ms = THROTTLE_MS, { now = Date.now, setTimer = setTimeout,
   return call;
 }
 
-module.exports = { windowRows, throttle, MAX_ROWS, MAX_TEXT };
+module.exports = { windowRows, withShotSrc, shotFileOf, throttle, MAX_ROWS, MAX_TEXT };

@@ -27,6 +27,78 @@
     return (h > 0 ? `${pad(h)}:` : "") + `${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
   }
 
+  // A screenshot's thumbnail is kept by its file URL, so a new state moves the same loaded <img> into the redrawn row.
+  const thumbs = new Map(); // src -> wrapper element
+  function shotThumb(r) {
+    const label = `Screenshot ${r.elapsed}${r.text ? `: ${r.text}` : ""}`;
+    let wrap = thumbs.get(r.src);
+    if (!wrap) {
+      wrap = el("div", "shot-thumb");
+      const img = el("img");
+      img.decoding = "async";
+      img.tabIndex = 0;
+      img.setAttribute("role", "button");
+      img.src = r.src;
+      const miss = el("span", "shot-miss", "Image unavailable");
+      miss.hidden = true;
+      img.addEventListener("error", () => {
+        img.hidden = true;
+        miss.hidden = false;
+      });
+      img.addEventListener("load", () => {
+        if (stick && !editing) $("rows").scrollTop = $("rows").scrollHeight; // a late-loading image must not push the newest row out of view
+      });
+      wrap.append(img, miss);
+      thumbs.set(r.src, wrap);
+    }
+    const img = wrap.firstChild;
+    img.alt = label;
+    img.title = "Click to view full size";
+    wrap.dataset.src = r.src;
+    return wrap;
+  }
+
+  // ── Full-size view ────────────────────────────────────────────────────────
+  let lightboxFrom = null;
+  function openLightbox(img) {
+    lightboxFrom = img;
+    $("lightbox-stage").classList.remove("zoom");
+    $("lightbox-img").alt = img.alt;
+    $("lightbox-img").src = img.src;
+    $("lightbox").hidden = false;
+    $("lightbox-close").focus();
+  }
+  function closeLightbox() {
+    if ($("lightbox").hidden) return;
+    $("lightbox").hidden = true;
+    $("lightbox-img").removeAttribute("src");
+    const from = lightboxFrom;
+    lightboxFrom = null;
+    const live = from?.isConnected ? from : $("rows").querySelector(`.shot-thumb[data-src="${CSS.escape(from?.src ?? "")}"] img`);
+    live?.focus();
+  }
+  $("lightbox-close").addEventListener("click", closeLightbox);
+  $("lightbox-viewer").addEventListener("click", () => {
+    api.openTranscript();
+    closeLightbox();
+  });
+  $("lightbox-img").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("lightbox-stage").classList.toggle("zoom");
+  });
+  $("lightbox-stage").addEventListener("click", closeLightbox);
+  $("rows").addEventListener("click", (e) => {
+    const img = e.target.closest?.(".shot-thumb img");
+    if (img) openLightbox(img);
+  });
+  $("rows").addEventListener("keydown", (e) => {
+    const img = e.target.closest?.(".shot-thumb img");
+    if (img && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      openLightbox(img);
+    }
+  });
+
   function row(r) {
     const e = el("div", `row ${r.source}`);
     if (r.uid) e.dataset.uid = r.uid;
@@ -50,6 +122,7 @@
     }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
     e.append(head, el("div", "text", r.text));
+    if (r.src) e.append(shotThumb(r));
     if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;
   }
@@ -60,6 +133,7 @@
     for (const r of rows) {
       for (let i = 0; i < r.text.length; i++) h = (h * 31 + r.text.charCodeAt(i)) | 0;
       h = (h * 31 + (r.corrected ? 7 : 3)) | 0;
+      for (let i = 0; i < (r.src?.length ?? 0); i++) h = (h * 31 + r.src.charCodeAt(i)) | 0;
     }
     return h;
   }
@@ -71,6 +145,7 @@
     const key = `${rows.length}|${last?.author}|${fingerprint(rows)}`;
     if (key === lastKey) return;
     lastKey = key;
+    for (const k of [...thumbs.keys()]) if (!rows.some((r) => r.src === k)) thumbs.delete(k);
     if (editing && !rows.some((r) => r.uid === editing.uid)) editing = null; // the row left the window
     if (rows.length === 0) {
       box.replaceChildren(el("div", "empty", "Nothing yet. Turn on Live Captions in the meeting and the words appear here."));
@@ -366,6 +441,11 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("lightbox").hidden) {
+      e.stopPropagation();
+      closeLightbox(); // Escape closes the full-size view first, not the panel
+      return;
+    }
     if (e.key === "Escape" && state && !state.pinned) api.hide();
   });
 

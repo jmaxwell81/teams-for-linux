@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const { windowRows, throttle, MAX_ROWS, MAX_TEXT } = require('../../app/plugins/recorder/liveSnapshot');
+const { windowRows, withShotSrc, throttle, MAX_ROWS, MAX_TEXT } = require('../../app/plugins/recorder/liveSnapshot');
 
 describe('live transcript rows', () => {
 	it('keeps the last MAX_ROWS rows and cuts long text', () => {
@@ -177,5 +177,35 @@ describe('recording list', () => {
 		assert.strictEqual(listRecordings(root, { query: 'don' }).length, 1);
 		assert.strictEqual(listRecordings(root, { query: '2026-12-06' })[0].title, 'Sprint Planning');
 		assert.strictEqual(listRecordings(root, { query: 'don planning' }).length, 0);
+	});
+});
+
+describe('live panel screenshot rows', () => {
+	const shot = (file, extra = {}) => ({ uid: 'u1', elapsed: '00:05', timestamp: 5000, author: 'Screenshot', text: 'cap', source: 'shot', images: [{ file }], ...extra });
+
+	it('builds a file URL inside the folder only for names this recorder writes', () => {
+		const good = withShotSrc(windowRows([shot('manual-0001.png'), shot('manual-12345.webp')]), '/tmp/rec one');
+		assert.strictEqual(good[0].src, 'file:///tmp/rec%20one/manual-0001.png');
+		assert.strictEqual(good[1].src, 'file:///tmp/rec%20one/manual-12345.webp');
+		const odd = withShotSrc(windowRows([shot('../../etc/passwd'), shot('manual-1.png'), shot('manual-0001.png/../x.png'), shot('screenshot-0001.jpg'), shot(42), { ...shot('manual-0001.png'), source: 'chat' }]), '/tmp/rec');
+		for (const r of odd) {
+			assert.strictEqual(r.src, undefined);
+			assert.strictEqual(r.shot, undefined);
+		}
+	});
+
+	it('follows a renamed folder because the URL is built from the current one', () => {
+		const rows = windowRows([shot('manual-0001.png')]);
+		assert.ok(withShotSrc(rows, '/docs/old')[0].src.includes('/docs/old/'));
+		assert.ok(withShotSrc(rows, '/docs/new')[0].src.includes('/docs/new/'));
+		assert.strictEqual(withShotSrc(rows, null)[0].src, undefined);
+	});
+
+	it('panel CSP allows images from itself and file: and nothing wider', () => {
+		const html = fs.readFileSync(path.join(__dirname, '../../app/plugins/recorder/live/panel.html'), 'utf8');
+		const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+		assert.match(csp, /(^|; )img-src 'self' file:(;|$)/);
+		assert.match(csp, /default-src 'none'/);
+		assert.doesNotMatch(csp, /data:|https?:|\*|unsafe/);
 	});
 });

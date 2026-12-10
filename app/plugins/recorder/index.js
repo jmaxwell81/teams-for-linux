@@ -8,7 +8,7 @@ const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
-const { windowRows, throttle } = require("./liveSnapshot");
+const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { addToFinishedRecording, editInFinishedRecording } = require("./snap/store");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
@@ -221,9 +221,10 @@ class RecorderManager {
     const s = this.#session;
     options.summary = this.#summaryState;
     if (s) {
-      return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: windowRows(s.merged()), folder: s.dir, ...options };
+      return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: withShotSrc(windowRows(s.merged()), s.dir), folder: s.dir, ...options };
     }
-    return { recording: false, title: "", startTime: 0, elapsed: 0, rows: [], folder: this.#lastFolder, ...this.#finished, ...options };
+    const idle = { recording: false, title: "", startTime: 0, elapsed: 0, rows: [], folder: this.#lastFolder, ...this.#finished, ...options };
+    return { ...idle, rows: withShotSrc(idle.rows, idle.folder) };
   }
 
   getLastFolder() {
