@@ -34,15 +34,6 @@ function mapTeamsNotification(n, { app = "teams-ii", classify = () => null } = {
   return { type: `notification.${kind}`, data };
 }
 
-/** "outlook-ii" -> "Outlook II": the app id as a person would write it. */
-function appLabel(app) {
-  return String(app ?? "")
-    .split("-")
-    .filter(Boolean)
-    .map((p) => (p.length <= 2 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)))
-    .join(" ");
-}
-
 class AppBus {
   #o;
   #node;
@@ -120,11 +111,11 @@ class AppBus {
     return { v: 1, id: ulid(this.#o.now()), ts: this.#o.now(), origin: this.#o.app, hops: [this.#o.app], type, data, corr };
   }
 
-  // A notification from another app says which one it came from, first thing in the title: "[Outlook II] New mail".
+  // A notification from another app says which one it came from, first thing in the title: "outlook-ii: New mail" (same as Outlook II).
   #show(event) {
     const d = event.data;
     const title = String(d.title ?? event.type);
-    this.#o.notify({ title: event.origin === this.#o.app ? title : `[${appLabel(event.origin)}] ${title}`, body: String(d.body ?? "") });
+    this.#o.notify({ title: event.origin === this.#o.app ? title : `${event.origin}: ${title}`, body: String(d.body ?? "") });
   }
 
   #incoming(event, from) {
