@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 90,
+  "optionCount": 92,
   "options": [
     {
       "name": "dbusControl",
@@ -1057,23 +1057,6 @@
       "applyMode": "restart",
       "fields": [
         {
-          "path": "microphone.noiseSuppression",
-          "type": "string",
-          "default": "auto",
-          "description": "How Teams' microphone is noise-filtered: auto (default) uses a system-level filtered input such as OpenKrisp, NoiseTorch or an RNNoise PipeWire filter if one is present and otherwise Chromium's built-in suppression, device forces the filtered input, builtin forces Chromium's suppression, off does nothing. A microphone you picked in Teams is respected in auto mode.",
-          "choices": [
-            "auto",
-            "device",
-            "builtin",
-            "off"
-          ]
-        },
-        {
-          "path": "microphone.preferredDevicePattern",
-          "type": "string",
-          "description": "Case-insensitive regular expression matched against audio input labels to find the filtered microphone. Unset uses openkrisp|krisp|noisetorch|rnnoise|denois|nois.*(cancel|suppress)."
-        },
-        {
           "path": "microphone.disableAutogain",
           "type": "boolean",
           "default": false,
@@ -1171,6 +1154,23 @@
           "type": "boolean",
           "default": true,
           "description": "On macOS, force-enable native hardware/rendering optimizations (Metal ANGLE, GPU rasterization, hardware WebRTC codecs) at startup; set false to opt out without disabling the GPU entirely."
+        },
+        {
+          "path": "microphone.noiseSuppression",
+          "type": "string",
+          "default": "auto",
+          "description": "How Teams' microphone is noise-filtered: auto (default) uses a system-level filtered input such as OpenKrisp, NoiseTorch or an RNNoise PipeWire filter if one is present and otherwise Chromium's built-in suppression, device forces the filtered input, builtin forces Chromium's suppression, off does nothing. A microphone you picked in Teams is respected in auto mode.",
+          "choices": [
+            "auto",
+            "device",
+            "builtin",
+            "off"
+          ]
+        },
+        {
+          "path": "microphone.preferredDevicePattern",
+          "type": "string",
+          "description": "Case-insensitive regular expression matched against audio input labels to find the filtered microphone. Unset uses openkrisp|krisp|noisetorch|rnnoise|denois|nois.*(cancel|suppress)."
         }
       ]
     },
@@ -1336,553 +1336,6 @@
           "path": "shortcut",
           "type": "string",
           "description": "Keyboard shortcut to toggle the Quick Chat modal (e.g. CommandOrControl+Alt+Q); unset by default."
-        }
-      ]
-    },
-    {
-      "name": "servicenow",
-      "type": "object",
-      "default": {
-        "enabled": false,
-        "instance": "",
-        "importFile": "",
-        "importMigrated": false,
-        "filters": [],
-        "fields": [
-          "number",
-          "short_description",
-          "state",
-          "assigned_to",
-          "priority",
-          "opened_at"
-        ],
-        "pollSec": 300,
-        "maxTickets": 25,
-        "thresholds": {
-          "warn": 5,
-          "critical": 10
-        },
-        "additionalFields": [],
-        "tableFields": {},
-        "colors": {
-          "red": "",
-          "yellow": "",
-          "green": ""
-        },
-        "debug": false,
-        "auth": {
-          "mode": "browser",
-          "username": "",
-          "oauth": {
-            "clientId": "",
-            "scope": "useraccount"
-          }
-        },
-        "panel": {
-          "shortcut": "Ctrl+Alt+S",
-          "reserveSpace": true,
-          "handle": true,
-          "openOnHover": false
-        }
-      },
-      "description": "ServiceNow side panel docked in the Teams window: one tile per filter with a live count and ticket list. Read-only (GET requests only). You sign in through a normal window, so SSO and MFA work; no password or token is stored.",
-      "applyMode": "restart",
-      "fields": [
-        {
-          "path": "enabled",
-          "type": "boolean",
-          "default": false,
-          "description": "Enable the ServiceNow panel. Off by default."
-        },
-        {
-          "path": "instance",
-          "type": "string",
-          "default": "",
-          "description": "Your instance, e.g. https://example.service-now.com (https only)."
-        },
-        {
-          "path": "importFile",
-          "type": "string",
-          "default": "",
-          "description": "Path to a ServiceNow ticket monitor config file (servicenow-ticket-monitor-config.json). If servicenow.filters is empty, its queues are copied into servicenow.filters once at startup; after that the file is only used by the settings window's Import button, which merges by name."
-        },
-        {
-          "path": "importMigrated",
-          "type": "boolean",
-          "default": false,
-          "description": "Set by the app once the queues of importFile were copied into filters (a one-time move). After that the file is only read by the settings window's Import button."
-        },
-        {
-          "path": "filters",
-          "type": "array",
-          "default": [],
-          "description": "Filters: [{ name, table, query, enabled?, fields?, thresholds? }] (enabled: false keeps a filter in the file but not in the panel) where query is an encoded query such as active=true^priority=1 and table is e.g. incident."
-        },
-        {
-          "path": "fields",
-          "type": "array",
-          "default": [
-            "number",
-            "short_description",
-            "state",
-            "assigned_to",
-            "priority",
-            "opened_at"
-          ],
-          "description": "Fields requested for every filter, unless a filter sets its own."
-        },
-        {
-          "path": "pollSec",
-          "type": "number",
-          "default": 300,
-          "description": "Seconds between polls (minimum 30). Polling pauses while the system is idle."
-        },
-        {
-          "path": "maxTickets",
-          "type": "number",
-          "default": 25,
-          "description": "Most tickets listed per filter (1-100). The count is the real total."
-        },
-        {
-          "path": "thresholds.warn",
-          "type": "number",
-          "default": 5,
-          "description": "Count at which a tile turns amber."
-        },
-        {
-          "path": "thresholds.critical",
-          "type": "number",
-          "default": 10,
-          "description": "Count at which a tile turns red."
-        },
-        {
-          "path": "additionalFields",
-          "type": "array",
-          "default": [],
-          "description": "Extra fields requested for every filter, on top of fields. The Ticket Monitor's additionalFields."
-        },
-        {
-          "path": "tableFields",
-          "type": "object",
-          "default": {},
-          "description": "Extra fields per table, e.g. { \"incident\": [\"caller_id\"] }, added to filters of that table that set no fields of their own. The Ticket Monitor's tableSpecificFields."
-        },
-        {
-          "path": "colors.red",
-          "type": "string",
-          "default": "",
-          "description": "Tile colour at or above thresholds.critical, as #rrggbb. Empty uses the theme colour."
-        },
-        {
-          "path": "colors.yellow",
-          "type": "string",
-          "default": "",
-          "description": "Tile colour at or above thresholds.warn, as #rrggbb. Empty uses the theme colour."
-        },
-        {
-          "path": "colors.green",
-          "type": "string",
-          "default": "",
-          "description": "Tile colour below thresholds.warn, as #rrggbb. Empty uses the theme colour."
-        },
-        {
-          "path": "debug",
-          "type": "boolean",
-          "default": false,
-          "description": "Log each poll (filter id, count and timing, never names, queries or tickets)."
-        },
-        {
-          "path": "auth.mode",
-          "type": "string",
-          "default": "browser",
-          "description": "How the panel signs in. browser (default): a normal sign-in window whose session cookies are used, so SSO and MFA work. basic: a username and password sent as a Basic header; only for accounts without SSO or MFA. oauth: OAuth 2.0 authorization code with PKCE against an Application Registry entry you create; works with SSO and MFA. Passwords, client secrets and tokens are never written to config.json; they are stored encrypted with the system keyring.",
-          "choices": [
-            "browser",
-            "basic",
-            "oauth"
-          ]
-        },
-        {
-          "path": "auth.username",
-          "type": "string",
-          "default": "",
-          "description": "Username for basic mode. The password is entered in the settings window and stored encrypted, never here."
-        },
-        {
-          "path": "auth.oauth.clientId",
-          "type": "string",
-          "default": "",
-          "description": "Client ID of the Application Registry entry (oauth mode). The client secret, if the entry has one, is entered in the settings window and stored encrypted."
-        },
-        {
-          "path": "auth.oauth.scope",
-          "type": "string",
-          "default": "useraccount",
-          "description": "OAuth scope requested (oauth mode). Default useraccount."
-        },
-        {
-          "path": "panel.shortcut",
-          "type": "string",
-          "default": "Ctrl+Alt+S",
-          "description": "Global shortcut that shows or hides the panel. Default Ctrl+Alt+S; empty turns it off. It is skipped (and logged) when another Teams II shortcut or another application already uses it."
-        },
-        {
-          "path": "panel.handle",
-          "type": "boolean",
-          "default": true,
-          "description": "Show a slim tab on the right edge of the Teams window while the panel is closed. It shows the total count in the worst tile colour and opens the panel on click. Default on."
-        },
-        {
-          "path": "panel.openOnHover",
-          "type": "boolean",
-          "default": false,
-          "description": "Also open the panel when the pointer rests on the edge handle. Default off."
-        },
-        {
-          "path": "panel.reserveSpace",
-          "type": "boolean",
-          "default": true,
-          "description": "When pinned, shrink the Teams page by the panel's width instead of covering it. Turn off if Teams' layout misbehaves."
-        }
-      ]
-    },
-    {
-      "name": "reminders",
-      "type": "object",
-      "default": {
-        "enabled": true,
-        "events": [
-          "meetingStarted",
-          "meetingReminder"
-        ],
-        "repeatEverySec": 60,
-        "maxRepeats": 5,
-        "urgency": "critical",
-        "sound": true,
-        "stopWhen": [
-          "focus",
-          "join",
-          "end",
-          "click"
-        ],
-        "patterns": {
-          "meetingReminder": [
-            "starts in",
-            "starting in",
-            "is starting",
-            "meeting reminder"
-          ],
-          "mention": [
-            "mentioned you"
-          ]
-        }
-      },
-      "description": "Repeat reminders for Teams toasts that are easy to miss (meeting started, meeting reminder, incoming call, mention). Each repeat replaces the previous one. Silence them for the current meeting from the tray menu.",
-      "applyMode": "restart",
-      "fields": [
-        {
-          "path": "enabled",
-          "type": "boolean",
-          "default": true,
-          "description": "Enable repeat reminders. Only the listed events produce any."
-        },
-        {
-          "path": "events",
-          "type": "array",
-          "default": [
-            "meetingStarted",
-            "meetingReminder"
-          ],
-          "description": "Which events repeat: meetingStarted, meetingReminder, incomingCall, mention. Default meetingStarted and meetingReminder."
-        },
-        {
-          "path": "repeatEverySec",
-          "type": "number",
-          "default": 60,
-          "description": "Seconds between repeats. Default 60."
-        },
-        {
-          "path": "maxRepeats",
-          "type": "number",
-          "default": 5,
-          "description": "Most repeats per event. Default 5; 0 turns repeating off."
-        },
-        {
-          "path": "urgency",
-          "type": "string",
-          "default": "critical",
-          "description": "Notification urgency. critical (default) can get through Do Not Disturb where the desktop allows it.",
-          "choices": [
-            "low",
-            "normal",
-            "critical"
-          ]
-        },
-        {
-          "path": "sound",
-          "type": "boolean",
-          "default": true,
-          "description": "Play the system notification sound on each repeat. Default true."
-        },
-        {
-          "path": "stopWhen",
-          "type": "array",
-          "default": [
-            "focus",
-            "join",
-            "end",
-            "click"
-          ],
-          "description": "What ends the repeats: focus (the Teams window gets focus), join (you join a call), end (a call ends), click (the reminder is clicked or dismissed). Default all four."
-        },
-        {
-          "path": "patterns.meetingReminder",
-          "type": "array",
-          "default": [
-            "starts in",
-            "starting in",
-            "is starting",
-            "meeting reminder"
-          ],
-          "description": "Case-insensitive regular expressions that mark a Teams notification as a meeting reminder (English by default; add your language)."
-        },
-        {
-          "path": "patterns.mention",
-          "type": "array",
-          "default": [
-            "mentioned you"
-          ],
-          "description": "Case-insensitive regular expressions that mark a Teams notification as a mention."
-        }
-      ]
-    },
-    {
-      "name": "plugins",
-      "type": "object",
-      "default": {
-        "safeMode": false
-      },
-      "description": "Plugins (see the Plugins page in the docs). Per-plugin settings live under plugins.<id>.* and are managed in Teams II settings > Plugins; do not edit plugins.<id>.granted by hand.",
-      "applyMode": "restart",
-      "fields": [
-        {
-          "path": "safeMode",
-          "type": "boolean",
-          "default": false,
-          "description": "Start without any user-installed plugin (a recovery switch). Built-in plugins still follow their own settings."
-        }
-      ]
-    },
-    {
-      "name": "keepAlive",
-      "type": "object",
-      "default": {
-        "enabled": false,
-        "startOnLaunch": false,
-        "nudgeIntervalSec": 60,
-        "schedule": {
-          "enabled": false,
-          "days": [
-            1,
-            2,
-            3,
-            4,
-            5
-          ],
-          "startHour": 8,
-          "endHour": 17
-        }
-      },
-      "description": "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
-      "applyMode": "restart",
-      "fields": [
-        {
-          "path": "enabled",
-          "type": "boolean",
-          "default": false,
-          "description": "Enable keep-alive and its tray submenu. Off by default."
-        },
-        {
-          "path": "startOnLaunch",
-          "type": "boolean",
-          "default": false,
-          "description": "Start with keep-alive on. With schedule.enabled it only nudges inside the working hours."
-        },
-        {
-          "path": "nudgeIntervalSec",
-          "type": "number",
-          "default": 60,
-          "description": "Seconds between nudges (minimum 5). Default 60."
-        },
-        {
-          "path": "schedule.enabled",
-          "type": "boolean",
-          "default": false,
-          "description": "Limit a launch-time keep-alive to the working hours below. Turning it on by hand always nudges."
-        },
-        {
-          "path": "schedule.days",
-          "type": "array",
-          "default": [
-            1,
-            2,
-            3,
-            4,
-            5
-          ],
-          "description": "Working days, 1 = Monday ... 7 = Sunday. Default [1,2,3,4,5]."
-        },
-        {
-          "path": "schedule.startHour",
-          "type": "number",
-          "default": 8,
-          "description": "Hour the working day starts, 0-23 local time. Default 8."
-        },
-        {
-          "path": "schedule.endHour",
-          "type": "number",
-          "default": 17,
-          "description": "Hour the working day ends (exclusive), 0-24 local time. Default 17."
-        }
-      ]
-    },
-    {
-      "name": "recorder",
-      "type": "object",
-      "default": {
-        "enabled": false,
-        "saveDir": "~/Documents/Teams Recordings",
-        "screenshots": false,
-        "screenshotIntervalSec": 5,
-        "autoStartOnMeeting": false,
-        "audio": false,
-        "captureMeetingChat": true,
-        "weekStart": 1,
-        "chatSaveButton": true,
-        "endGraceSec": 20,
-        "transcribe": {
-          "endpoint": "",
-          "model": "whisper-1"
-        },
-        "summary": {
-          "enabled": false,
-          "provider": "ollama",
-          "endpoint": "",
-          "model": ""
-        }
-      },
-      "description": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
-      "applyMode": "restart",
-      "fields": [
-        {
-          "path": "enabled",
-          "type": "boolean",
-          "default": false,
-          "description": "Enable the meeting recorder. Adds a Start/Stop meeting recording item to the app and tray menu. Live Captions must be turned on in the Teams meeting."
-        },
-        {
-          "path": "saveDir",
-          "type": "string",
-          "default": "~/Documents/Teams Recordings",
-          "description": "Folder the recordings are written to; one subfolder per meeting. A leading ~ is expanded to your home directory."
-        },
-        {
-          "path": "screenshots",
-          "type": "boolean",
-          "default": false,
-          "description": "Also capture a screenshot of the Teams window every screenshotIntervalSec seconds while recording."
-        },
-        {
-          "path": "screenshotIntervalSec",
-          "type": "number",
-          "default": 5,
-          "description": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
-        },
-        {
-          "path": "autoStartOnMeeting",
-          "type": "boolean",
-          "default": false,
-          "description": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
-        },
-        {
-          "path": "captureMeetingChat",
-          "type": "boolean",
-          "default": true,
-          "description": "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped."
-        },
-        {
-          "path": "chatSaveButton",
-          "type": "boolean",
-          "default": true,
-          "description": "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default on; applies at once."
-        },
-        {
-          "path": "weekStart",
-          "type": "number",
-          "default": 1,
-          "description": "First day of the week for Archive this chat > This week, 0 = Sunday ... 6 = Saturday. Default 1 (Monday, 00:00 in your local time zone)."
-        },
-        {
-          "path": "endGraceSec",
-          "type": "number",
-          "default": 20,
-          "description": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
-        },
-        {
-          "path": "audio",
-          "type": "boolean",
-          "default": false,
-          "description": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
-        },
-        {
-          "path": "summary.enabled",
-          "type": "boolean",
-          "default": false,
-          "description": "After you stop, send the transcript to a local LLM and write summary.md (summary, decisions, action items with owner and due date when stated) beside it. Off by default. A failure never affects the saved transcript. Adds a Summarize button to the viewer."
-        },
-        {
-          "path": "summary.provider",
-          "type": "string",
-          "default": "ollama",
-          "description": "ollama uses the Ollama API (default http://localhost:11434); openai uses any OpenAI-compatible /v1/chat/completions server such as llama-server (default http://localhost:8082).",
-          "choices": [
-            "ollama",
-            "openai"
-          ]
-        },
-        {
-          "path": "summary.endpoint",
-          "type": "string",
-          "default": "",
-          "description": "Base URL of the summary server. Unset uses the provider's default. Meeting text is sent there, so use a server you run."
-        },
-        {
-          "path": "summary.model",
-          "type": "string",
-          "default": "",
-          "description": "Model name (Ollama defaults to llama3; llama-server ignores it)."
-        },
-        {
-          "path": "transcribe.endpoint",
-          "type": "string",
-          "default": "",
-          "description": "Speech-to-text fallback: URL of an OpenAI-compatible /v1/audio/transcriptions server you run yourself (whisper.cpp server, faster-whisper-server), e.g. http://localhost:8080. When captions are off or empty, 30-second audio chunks are sent there and the text is added to the transcript marked as speech-to-text. Needs recorder.audio. Empty (off) by default; nothing is bundled."
-        },
-        {
-          "path": "transcribe.model",
-          "type": "string",
-          "default": "whisper-1",
-          "description": "Model name sent to the speech-to-text endpoint (many local servers ignore it)."
-        },
-        {
-          "path": "transcribe.language",
-          "type": "string",
-          "description": "Language code sent to the speech-to-text endpoint (e.g. en); unset lets the server detect it."
-        },
-        {
-          "path": "shortcut",
-          "type": "string",
-          "description": "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default."
         }
       ]
     },
@@ -2539,6 +1992,781 @@
           "type": "boolean",
           "default": false,
           "description": "Watch for changes in the config file and reload the app"
+        }
+      ]
+    },
+    {
+      "name": "plugins",
+      "type": "object",
+      "default": {
+        "safeMode": false
+      },
+      "description": "Plugins (see the Plugins page in the docs). Per-plugin settings live under plugins.<id>.* and are managed in Teams II settings > Plugins; do not edit plugins.<id>.granted by hand.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "safeMode",
+          "type": "boolean",
+          "default": false,
+          "description": "Start without any user-installed plugin (a recovery switch). Built-in plugins still follow their own settings."
+        }
+      ]
+    },
+    {
+      "name": "recorder",
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "saveDir": "~/Documents/Teams Recordings",
+        "screenshots": false,
+        "screenshotIntervalSec": 5,
+        "autoStartOnMeeting": false,
+        "audio": false,
+        "captureMeetingChat": true,
+        "weekStart": 1,
+        "chatSaveButton": false,
+        "chatSaveMenu": true,
+        "recentRecordings": 15,
+        "endGraceSec": 20,
+        "transcribe": {
+          "endpoint": "",
+          "model": "whisper-1"
+        },
+        "summary": {
+          "enabled": false,
+          "provider": "ollama",
+          "endpoint": "",
+          "model": ""
+        },
+        "livePanel": {
+          "enabled": true,
+          "autoShow": true,
+          "shortcut": "Ctrl+Alt+T",
+          "handle": true
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
+        }
+      },
+      "description": "Meeting recorder: saves live captions (and optional screenshots) of a Teams meeting to a local folder as timestamped Markdown",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the meeting recorder. Adds a Start/Stop meeting recording item to the app and tray menu. Live Captions must be turned on in the Teams meeting."
+        },
+        {
+          "path": "saveDir",
+          "type": "string",
+          "default": "~/Documents/Teams Recordings",
+          "description": "Folder the recordings are written to; one subfolder per meeting. A leading ~ is expanded to your home directory."
+        },
+        {
+          "path": "screenshots",
+          "type": "boolean",
+          "default": false,
+          "description": "Also capture a screenshot of the Teams window every screenshotIntervalSec seconds while recording."
+        },
+        {
+          "path": "screenshotIntervalSec",
+          "type": "number",
+          "default": 5,
+          "description": "Seconds between screenshots when recorder.screenshots is on (minimum 1)."
+        },
+        {
+          "path": "autoStartOnMeeting",
+          "type": "boolean",
+          "default": false,
+          "description": "Start recording automatically when a call is detected, and stop and open the viewer when it ends."
+        },
+        {
+          "path": "captureMeetingChat",
+          "type": "boolean",
+          "default": true,
+          "description": "Interleave the meeting's own chat messages (marked [chat], with links and attachment names; edits and deletions noted) into the transcript. Read only from the call's chat pane, never from another chat you have open. Messages sent more than 60 seconds before the recording began are skipped."
+        },
+        {
+          "path": "chatSaveButton",
+          "type": "boolean",
+          "default": false,
+          "description": "Show a Save chat button in the Teams chat and channel view (next to the header actions, or floating at the top right of the message pane) that saves the open chat as a transcript folder like a meeting recording. Never shown over a call or in a meeting pop-out. Disabled with a hint while recorder.enabled is off. Default off (use recorder.chatSaveMenu, the right-click item); applies at once."
+        },
+        {
+          "path": "chatSaveMenu",
+          "type": "boolean",
+          "default": true,
+          "description": "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on."
+        },
+        {
+          "path": "recentRecordings",
+          "type": "number",
+          "default": 15,
+          "description": "How many of the newest recordings the recording list shows (1-500). Typing in its filter searches all of them. Default 15."
+        },
+        {
+          "path": "weekStart",
+          "type": "number",
+          "default": 1,
+          "description": "First day of the week for Archive this chat > This week, 0 = Sunday ... 6 = Saturday. Default 1 (Monday, 00:00 in your local time zone)."
+        },
+        {
+          "path": "endGraceSec",
+          "type": "number",
+          "default": 20,
+          "description": "Seconds with no live call anywhere (no window with a connected call) before the recording stops on its own. A call that moves to another window, or that you rejoin inside this time, continues the same recording."
+        },
+        {
+          "path": "audio",
+          "type": "boolean",
+          "default": false,
+          "description": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
+        },
+        {
+          "path": "summary.enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "After you stop, send the transcript to a local LLM and write summary.md (summary, decisions, action items with owner and due date when stated) beside it. Off by default. A failure never affects the saved transcript. Adds a Summarize button to the viewer."
+        },
+        {
+          "path": "summary.provider",
+          "type": "string",
+          "default": "ollama",
+          "description": "ollama uses the Ollama API (default http://localhost:11434); openai uses any OpenAI-compatible /v1/chat/completions server such as llama-server (default http://localhost:8082).",
+          "choices": [
+            "ollama",
+            "openai"
+          ]
+        },
+        {
+          "path": "summary.endpoint",
+          "type": "string",
+          "default": "",
+          "description": "Base URL of the summary server. Unset uses the provider's default. Meeting text is sent there, so use a server you run."
+        },
+        {
+          "path": "summary.model",
+          "type": "string",
+          "default": "",
+          "description": "Model name (Ollama defaults to llama3; llama-server ignores it)."
+        },
+        {
+          "path": "transcribe.endpoint",
+          "type": "string",
+          "default": "",
+          "description": "Speech-to-text fallback: URL of an OpenAI-compatible /v1/audio/transcriptions server you run yourself (whisper.cpp server, faster-whisper-server), e.g. http://localhost:8080. When captions are off or empty, 30-second audio chunks are sent there and the text is added to the transcript marked as speech-to-text. Needs recorder.audio. Empty (off) by default; nothing is bundled."
+        },
+        {
+          "path": "transcribe.model",
+          "type": "string",
+          "default": "whisper-1",
+          "description": "Model name sent to the speech-to-text endpoint (many local servers ignore it)."
+        },
+        {
+          "path": "transcribe.language",
+          "type": "string",
+          "description": "Language code sent to the speech-to-text endpoint (e.g. en); unset lets the server detect it."
+        },
+        {
+          "path": "shortcut",
+          "type": "string",
+          "description": "Global keyboard shortcut to start or stop recording (e.g. CommandOrControl+Alt+R); unset by default."
+        },
+        {
+          "path": "livePanel.enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Show the live transcript in a side panel docked on the right edge of the Teams window while you record, with switches for screenshots, audio and meeting chat. On by default; needs recorder.enabled."
+        },
+        {
+          "path": "livePanel.autoShow",
+          "type": "boolean",
+          "default": true,
+          "description": "Open the live transcript panel when a recording starts (by hand or automatically). The panel then stays open after the recording and the viewer window is not opened over it."
+        },
+        {
+          "path": "livePanel.shortcut",
+          "type": "string",
+          "default": "Ctrl+Alt+T",
+          "description": "Global keyboard shortcut that shows or hides the live transcript panel. Default Ctrl+Alt+T; empty turns it off. Skipped when another Teams II feature or application already uses it. Applies after a restart."
+        },
+        {
+          "path": "livePanel.handle",
+          "type": "boolean",
+          "default": true,
+          "description": "Show a small tab on the right edge of the Teams window that opens the live transcript panel."
+        },
+        {
+          "path": "statusText.tray",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        {
+          "path": "statusText.menu",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        {
+          "path": "statusText.tab",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
+        }
+      ]
+    },
+    {
+      "name": "keepAlive",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "startOnLaunch": true,
+        "nudgeIntervalSec": 60,
+        "schedule": {
+          "enabled": true,
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startHour": 8,
+          "endHour": 17,
+          "skipHolidays": true
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
+        }
+      },
+      "description": "Keep-alive: stops Teams from showing you as Away by sending trusted mouse-move events into the Teams page (never the real cursor, never focus). Control it from the tray menu or with teams-for-linux --keep-alive on|off|toggle|status|45m.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Enable keep-alive and its tray submenu. Off by default."
+        },
+        {
+          "path": "startOnLaunch",
+          "type": "boolean",
+          "default": true,
+          "description": "Start with keep-alive on. With schedule.enabled it only nudges inside the working hours."
+        },
+        {
+          "path": "nudgeIntervalSec",
+          "type": "number",
+          "default": 60,
+          "description": "Seconds between nudges (minimum 5). Default 60."
+        },
+        {
+          "path": "schedule.enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Limit a launch-time keep-alive to the working hours below (the toggle still shows on outside them). Turning it on by hand always nudges."
+        },
+        {
+          "path": "schedule.days",
+          "type": "array",
+          "default": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "description": "Working days, 1 = Monday ... 7 = Sunday. Default [1,2,3,4,5]."
+        },
+        {
+          "path": "schedule.startHour",
+          "type": "number",
+          "default": 8,
+          "description": "Hour the working day starts, 0-23 local time. Default 8."
+        },
+        {
+          "path": "schedule.endHour",
+          "type": "number",
+          "default": 17,
+          "description": "Hour the working day ends (exclusive), 0-24 local time. Default 17."
+        },
+        {
+          "path": "schedule.skipHolidays",
+          "type": "boolean",
+          "default": true,
+          "description": "Do not nudge on US federal holidays (a Saturday holiday is observed on the Friday, a Sunday one on the Monday). Default on."
+        },
+        {
+          "path": "schedule.holidays",
+          "type": "array",
+          "description": "Extra days off as YYYY-MM-DD strings, e.g. [\"2026-12-24\"]. Edit config.json."
+        },
+        {
+          "path": "statusText.tray",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        {
+          "path": "statusText.menu",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        {
+          "path": "statusText.tab",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
+        }
+      ]
+    },
+    {
+      "name": "reminders",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "events": [
+          "meetingStarted",
+          "meetingReminder"
+        ],
+        "repeatEverySec": 60,
+        "maxRepeats": 5,
+        "urgency": "critical",
+        "sound": true,
+        "stopWhen": [
+          "focus",
+          "join",
+          "end",
+          "click"
+        ],
+        "patterns": {
+          "meetingReminder": [
+            "starts in",
+            "starting in",
+            "is starting",
+            "meeting reminder"
+          ],
+          "mention": [
+            "mentioned you"
+          ]
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
+        }
+      },
+      "description": "Repeat reminders for Teams toasts that are easy to miss (meeting started, meeting reminder, incoming call, mention). Each repeat replaces the previous one. Silence them for the current meeting from the tray menu.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Enable repeat reminders. Only the listed events produce any."
+        },
+        {
+          "path": "events",
+          "type": "array",
+          "default": [
+            "meetingStarted",
+            "meetingReminder"
+          ],
+          "description": "Which events repeat: meetingStarted, meetingReminder, incomingCall, mention. Default meetingStarted and meetingReminder."
+        },
+        {
+          "path": "repeatEverySec",
+          "type": "number",
+          "default": 60,
+          "description": "Seconds between repeats. Default 60."
+        },
+        {
+          "path": "maxRepeats",
+          "type": "number",
+          "default": 5,
+          "description": "Most repeats per event. Default 5; 0 turns repeating off."
+        },
+        {
+          "path": "urgency",
+          "type": "string",
+          "default": "critical",
+          "description": "Notification urgency. critical (default) can get through Do Not Disturb where the desktop allows it.",
+          "choices": [
+            "low",
+            "normal",
+            "critical"
+          ]
+        },
+        {
+          "path": "sound",
+          "type": "boolean",
+          "default": true,
+          "description": "Play the system notification sound on each repeat. Default true."
+        },
+        {
+          "path": "stopWhen",
+          "type": "array",
+          "default": [
+            "focus",
+            "join",
+            "end",
+            "click"
+          ],
+          "description": "What ends the repeats: focus (the Teams window gets focus), join (you join a call), end (a call ends), click (the reminder is clicked or dismissed). Default all four."
+        },
+        {
+          "path": "patterns.meetingReminder",
+          "type": "array",
+          "default": [
+            "starts in",
+            "starting in",
+            "is starting",
+            "meeting reminder"
+          ],
+          "description": "Case-insensitive regular expressions that mark a Teams notification as a meeting reminder (English by default; add your language)."
+        },
+        {
+          "path": "patterns.mention",
+          "type": "array",
+          "default": [
+            "mentioned you"
+          ],
+          "description": "Case-insensitive regular expressions that mark a Teams notification as a mention."
+        },
+        {
+          "path": "statusText.tray",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        {
+          "path": "statusText.menu",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        {
+          "path": "statusText.tab",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
+        }
+      ]
+    },
+    {
+      "name": "appbus",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "publishNotifications": true,
+        "recentEvents": 500,
+        "defaultIngress": "notify",
+        "defaultEgress": "forward:*"
+      },
+      "description": "AppBus: exchange notifications and events with other desktop apps of yours (Outlook II, ...) over a local socket mesh, filtered by the rules in appbus-rules.json. Notifications from another app are shown on the desktop unless a rule says otherwise.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Run the AppBus node. Local sockets only, never TCP."
+        },
+        {
+          "path": "publishNotifications",
+          "type": "boolean",
+          "default": true,
+          "description": "Publish each Teams notification to the other apps as notification.message, call, calendar or other, through your egress rules. Default on."
+        },
+        {
+          "path": "recentEvents",
+          "type": "number",
+          "default": 500,
+          "description": "How many recent events the MCP tool bus_recent_events can see. Kept in memory only, never logged. Default 500; 0 keeps none."
+        },
+        {
+          "path": "defaultIngress",
+          "type": "string",
+          "default": "notify",
+          "description": "What happens to an event from another app when no rule acts: notify (show it on the desktop, the default) or drop. Only used when the rules file is first created; edit defaults.ingress in appbus-rules.json afterwards.",
+          "choices": [
+            "notify",
+            "drop"
+          ]
+        },
+        {
+          "path": "defaultEgress",
+          "type": "string",
+          "default": "forward:*",
+          "description": "What happens to your own events when no rule acts: forward:* (every peer, the default), forward:<app,app> or drop. Only used when the rules file is first created."
+        }
+      ]
+    },
+    {
+      "name": "servicenow",
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "instance": "",
+        "importFile": "",
+        "importMigrated": false,
+        "filters": [],
+        "fields": [
+          "number",
+          "short_description",
+          "state",
+          "assigned_to",
+          "priority",
+          "opened_at"
+        ],
+        "pollSec": 300,
+        "maxTickets": 25,
+        "thresholds": {
+          "warn": 5,
+          "critical": 10
+        },
+        "additionalFields": [],
+        "tableFields": {},
+        "colors": {
+          "red": "",
+          "yellow": "",
+          "green": ""
+        },
+        "debug": false,
+        "auth": {
+          "mode": "browser",
+          "username": "",
+          "oauth": {
+            "clientId": "",
+            "scope": "useraccount"
+          }
+        },
+        "panel": {
+          "shortcut": "Ctrl+Alt+S",
+          "reserveSpace": true,
+          "handle": true,
+          "openOnHover": false
+        },
+        "statusText": {
+          "tray": true,
+          "menu": true,
+          "tab": true
+        }
+      },
+      "description": "ServiceNow side panel docked in the Teams window: one tile per filter with a live count and ticket list. Read-only (GET requests only). You sign in through a normal window, so SSO and MFA work; no password or token is stored.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the ServiceNow panel. Off by default."
+        },
+        {
+          "path": "instance",
+          "type": "string",
+          "default": "",
+          "description": "Your instance, e.g. https://example.service-now.com (https only)."
+        },
+        {
+          "path": "importFile",
+          "type": "string",
+          "default": "",
+          "description": "Path to a ServiceNow ticket monitor config file (servicenow-ticket-monitor-config.json). If servicenow.filters is empty, its queues are copied into servicenow.filters once at startup; after that the file is only used by the settings window's Import button, which merges by name."
+        },
+        {
+          "path": "importMigrated",
+          "type": "boolean",
+          "default": false,
+          "description": "Set by the app once the queues of importFile were copied into filters (a one-time move). After that the file is only read by the settings window's Import button."
+        },
+        {
+          "path": "filters",
+          "type": "array",
+          "default": [],
+          "description": "Queues, shown in this order: [{ name, table, query, enabled?, fields?, thresholds?, groupBy? }] (enabled: false keeps a queue in the file but not in the panel; badge: false leaves it out of the number on the edge tab, default true; alert: { when: 'new' | 'atLeast' | 'any', at?, color? } turns the edge tab that colour on a new ticket, or at N or more, or on any ticket; 'new' stays on until the panel is opened) where query is an encoded query such as active=true^priority=1 and table is e.g. incident. groupBy is up to two field names (e.g. business_service, category; any table, dot-walked names allowed): the tile then lists a counted group per distinct value (from the read-only Stats API, so counts cover every ticket, not just maxTickets) and a group opens to its tickets on click; each group and the tile also has Open all, which opens the ServiceNow list view of it."
+        },
+        {
+          "path": "fields",
+          "type": "array",
+          "default": [
+            "number",
+            "short_description",
+            "state",
+            "assigned_to",
+            "priority",
+            "opened_at"
+          ],
+          "description": "Fields requested for every filter, unless a filter sets its own."
+        },
+        {
+          "path": "pollSec",
+          "type": "number",
+          "default": 300,
+          "description": "Seconds between polls (minimum 30). Polling pauses while the system is idle."
+        },
+        {
+          "path": "maxTickets",
+          "type": "number",
+          "default": 25,
+          "description": "Most tickets listed per filter (1-100). The count is the real total."
+        },
+        {
+          "path": "thresholds.warn",
+          "type": "number",
+          "default": 5,
+          "description": "Count at which a tile turns amber."
+        },
+        {
+          "path": "thresholds.critical",
+          "type": "number",
+          "default": 10,
+          "description": "Count at which a tile turns red."
+        },
+        {
+          "path": "additionalFields",
+          "type": "array",
+          "default": [],
+          "description": "Extra fields requested for every filter, on top of fields. The Ticket Monitor's additionalFields."
+        },
+        {
+          "path": "tableFields",
+          "type": "object",
+          "default": {},
+          "description": "Extra fields per table, e.g. { \"incident\": [\"caller_id\"] }, added to filters of that table that set no fields of their own. The Ticket Monitor's tableSpecificFields."
+        },
+        {
+          "path": "colors.red",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour at or above thresholds.critical, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "colors.yellow",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour at or above thresholds.warn, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "colors.green",
+          "type": "string",
+          "default": "",
+          "description": "Tile colour below thresholds.warn, as #rrggbb. Empty uses the theme colour."
+        },
+        {
+          "path": "debug",
+          "type": "boolean",
+          "default": false,
+          "description": "Log each poll (filter id, count and timing, never names, queries or tickets)."
+        },
+        {
+          "path": "auth.mode",
+          "type": "string",
+          "default": "browser",
+          "description": "How the panel signs in. browser (default): a normal sign-in window whose session cookies are used, so SSO and MFA work. basic: a username and password sent as a Basic header; only for accounts without SSO or MFA. oauth: OAuth 2.0 authorization code with PKCE against an Application Registry entry you create; works with SSO and MFA. Passwords, client secrets and tokens are never written to config.json; they are stored encrypted with the system keyring.",
+          "choices": [
+            "browser",
+            "basic",
+            "oauth"
+          ]
+        },
+        {
+          "path": "auth.username",
+          "type": "string",
+          "default": "",
+          "description": "Username for basic mode. The password is entered in the settings window and stored encrypted, never here."
+        },
+        {
+          "path": "auth.oauth.clientId",
+          "type": "string",
+          "default": "",
+          "description": "Client ID of the Application Registry entry (oauth mode). The client secret, if the entry has one, is entered in the settings window and stored encrypted."
+        },
+        {
+          "path": "auth.oauth.scope",
+          "type": "string",
+          "default": "useraccount",
+          "description": "OAuth scope requested (oauth mode). Default useraccount."
+        },
+        {
+          "path": "panel.shortcut",
+          "type": "string",
+          "default": "Ctrl+Alt+S",
+          "description": "Global shortcut that shows or hides the panel. Default Ctrl+Alt+S; empty turns it off. It is skipped (and logged) when another Teams II shortcut or another application already uses it."
+        },
+        {
+          "path": "panel.handle",
+          "type": "boolean",
+          "default": true,
+          "description": "Show a slim tab on the right edge of the Teams window while the panel is closed. It shows the total count in the worst tile colour and opens the panel on click. Default on."
+        },
+        {
+          "path": "panel.openOnHover",
+          "type": "boolean",
+          "default": false,
+          "description": "Also open the panel when the pointer rests on the edge handle. Default off."
+        },
+        {
+          "path": "panel.reserveSpace",
+          "type": "boolean",
+          "default": true,
+          "description": "When pinned, shrink the Teams page by the panel's width instead of covering it. Turn off if Teams' layout misbehaves."
+        },
+        {
+          "path": "statusText.tray",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the tray tooltip. Default on."
+        },
+        {
+          "path": "statusText.menu",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in a row under Plugins > this plugin. Default on."
+        },
+        {
+          "path": "statusText.tab",
+          "type": "boolean",
+          "default": true,
+          "description": "Show this plugin's status text (state glyph and text) in the panel's edge tab (only when it shows the plugin's text). Default on."
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "type": "object",
+      "default": {
+        "enabled": true,
+        "port": 47893,
+        "allowWrites": true
+      },
+      "description": "MCP server for AI agents (Streamable HTTP on 127.0.0.1, bearer token in the plugin's data folder, file mcp-token). Gives agents the AppBus tools: status, recent events, publish, and reading, testing and editing the rules.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Run the MCP server. It listens on 127.0.0.1 only and every request needs the bearer token."
+        },
+        {
+          "path": "port",
+          "type": "number",
+          "default": 47893,
+          "description": "TCP port on 127.0.0.1. Default 47893."
+        },
+        {
+          "path": "allowWrites",
+          "type": "boolean",
+          "default": true,
+          "description": "Let agents publish events (bus_publish) and change the rules (rules_set, rules_rollback). Default on: rules are declarative and every change is kept in the rules history. Off leaves the read-only tools."
         }
       ]
     }
