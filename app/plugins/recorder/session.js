@@ -8,6 +8,7 @@ const { buildMarkdown } = require("./markdown");
 const { msToTimestamp } = require("./format");
 const { checkImage } = require("./snap/image");
 const { shotEntry, nextManualName } = require("./snap/entry");
+const { newUid, cleanEditText, findEntry } = require("./edit");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -41,10 +42,21 @@ function writeFileAtomic(file, data) {
 
 /**
  * Consolidate caption rows (dedup.js) but leave meeting-chat and ASR rows
- * untouched, then restore time order.
+ * untouched, then restore time order. A row the user corrected is kept as
+ * written and is a barrier: captions on either side of it are never merged.
  */
 function consolidateCaptions(transcript) {
-  const captions = dedup.consolidateTranscript(transcript.filter((e) => !e.source));
+  const captions = [];
+  let run = [];
+  for (const e of transcript.filter((row) => !row.source)) {
+    if (e.corrected) {
+      captions.push(...dedup.consolidateTranscript(run), e);
+      run = [];
+    } else {
+      run.push(e);
+    }
+  }
+  captions.push(...dedup.consolidateTranscript(run));
   const others = transcript.filter((e) => e.source);
   return [...captions, ...others].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 }
@@ -118,7 +130,10 @@ class RecorderSession {
   apply(event) {
     const e = event?.entry;
     if (!e || typeof e.text !== "string" || typeof e.author !== "string") return false;
+    const idx = Number(event.index);
+    const prev = event.op === "update" && Number.isInteger(idx) ? this.#transcript[idx] : null;
     const entry = {
+      uid: prev?.uid ?? (typeof e.uid === "string" && e.uid ? e.uid.slice(0, 40) : newUid()),
       elapsed: String(e.elapsed ?? ""),
       timestamp: Number(e.timestamp) || 0,
       author: e.author.slice(0, 200),
@@ -141,8 +156,9 @@ class RecorderSession {
         .slice(0, 20)
         .map((im) => ({ src: String(im?.src ?? "").slice(0, 2000), alt: String(im?.alt ?? "").slice(0, 500) }));
     }
-    const idx = Number(event.index);
-    if (event.op === "update" && Number.isInteger(idx) && this.#transcript[idx]) {
+    if (prev) {
+      // The user's wording wins over anything the page or Teams sends later (other fields still update).
+      if (prev.corrected) Object.assign(entry, { text: prev.text, corrected: true });
       this.#transcript[idx] = entry;
     } else if (event.op === "add") {
       this.#transcript.push(entry);
@@ -159,7 +175,26 @@ class RecorderSession {
 
   /** Add speech-to-text rows (source "asr"). */
   addAsr(entries) {
-    this.#asr.push(...entries);
+    this.#asr.push(...entries.map((e) => (e.uid ? e : { ...e, uid: newUid() })));
+  }
+
+  /**
+   * Replace the text of one row (caption, chat, speech-to-text or screenshot caption) with what the user typed.
+   * The old text is not kept anywhere. The row is flagged `corrected` so nothing rewrites it later.
+   * @param {{uid?: string, index?: number, expected?: string, text: string}} req
+   * @returns {{ok: true, entry: object} | {ok: false, error: string}}
+   */
+  editEntry(req) {
+    const rows = this.merged();
+    const found = findEntry(rows, req);
+    if (!found.ok) return found;
+    const entry = rows[found.index];
+    const clean = cleanEditText(req?.text, { shot: entry.source === "shot" });
+    if (!clean.ok) return clean;
+    entry.text = clean.text;
+    entry.corrected = true;
+    entry.uid ??= newUid();
+    return { ok: true, entry };
   }
 
   /**

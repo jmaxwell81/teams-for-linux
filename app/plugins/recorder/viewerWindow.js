@@ -48,6 +48,7 @@ class ViewerWindow {
   #getSaveDir;
   #summarize;
   #addImage;
+  #editEntry;
   #getRecentCount;
   #window = null;
   #folder = null;
@@ -60,9 +61,11 @@ class ViewerWindow {
    * @param {() => string} o.getSaveDir
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
+   * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    */
-  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15, addImage = null }) {
+  constructor({ getSaveDir, summarize = null, getRecentCount = () => 15, addImage = null, editEntry = null }) {
     this.#addImage = addImage;
+    this.#editEntry = editEntry;
     this.#getSaveDir = getSaveDir;
     this.#getRecentCount = getRecentCount;
     this.#summarize = summarize;
@@ -159,6 +162,18 @@ class ViewerWindow {
       } catch (error) {
         return { ok: false, error: error.message };
       }
+    });
+
+    // Replace the text of one transcript row of the open recording. The folder is the one this window was opened on,
+    // never a path from the page; the manager routes a recording that is still running to its live session.
+    this.#ipc.handle("plugin:recorder:local-viewer-edit-entry", (event, req) => {
+      if (!fromViewer(event) || !this.#folder || !this.#editEntry || !isInsideSaveDir(this.#getSaveDir(), this.#folder)) return { ok: false, error: "unavailable" };
+      if (typeof req?.text !== "string") return { ok: false, error: "The text must be a string." };
+      const uid = typeof req.uid === "string" && req.uid.length <= 64 ? req.uid : undefined;
+      const index = Number.isInteger(req.index) ? req.index : undefined;
+      const expected = typeof req.expected === "string" ? req.expected : undefined;
+      const done = this.#editEntry(this.#folder, { uid, index, expected, text: req.text });
+      return done.ok ? { ok: true, entry: { uid: done.entry.uid, text: done.entry.text, corrected: true } } : { ok: false, error: String(done.error ?? "failed") };
     });
 
     // Generate summary.md for the open recording (LLM endpoint from config).

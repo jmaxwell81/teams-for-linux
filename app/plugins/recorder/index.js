@@ -10,7 +10,7 @@ const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { msToTimestamp } = require("./format");
 const { windowRows, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
-const { addToFinishedRecording } = require("./snap/store");
+const { addToFinishedRecording, editInFinishedRecording } = require("./snap/store");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 
 const CHECKPOINT_DELAY_MS = 2000;
@@ -267,6 +267,39 @@ class RecorderManager {
       }
       if (!quiet) this.#hooks.onShotAdded?.(target);
       return { ok: true, recording: false, elapsed: done.entry.elapsed, folder: target, title: this.#finished && target === this.#lastFolder ? this.#finished.title : "" };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /**
+   * Replace the text of one transcript row with what the user typed; the old text is not kept (see edit.js for the
+   * rules). While recording, `folder` null or the running folder edits the live session (rows, caption merger and the
+   * files on disk); otherwise the finished folder (`folder`, or the one just saved) is rewritten. summary.md is not regenerated.
+   * @param {{uid?: string, index?: number, expected?: string, text: string}} req - the row by uid, or by index plus its current text (older recordings)
+   * @param {{folder?: string|null}} [o]
+   * @returns {{ok: true, recording: boolean, entry: object} | {ok: false, error: string}}
+   */
+  editEntry(req, { folder = null } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const done = s.editEntry(req ?? {});
+        if (!done.ok) return done;
+        this.#merger.correct(done.entry.uid, done.entry.text); // its own copy of the rows: the page keeps re-sending the original words
+        s.checkpoint(); // deliberate: write it now rather than after the debounce
+        this.#notifyLive.flush();
+        return { ok: true, recording: true, entry: done.entry };
+      }
+      const target = folder ?? this.#lastFolder;
+      if (!target) return { ok: false, error: "No recording to edit." };
+      const done = editInFinishedRecording({ folder: target, saveDir: this.getSaveDir(), ...req });
+      if (!done.ok) return done;
+      if (target === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false, entry: done.entry };
     } catch (error) {
       return { ok: false, error: error.message };
     }

@@ -5,22 +5,22 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 
 const GRAB_TIMEOUT_MS = 10000;
-const EXPLICIT = new Set(["grim", "spectacle", "electron"]);
+const EXPLICIT = new Set(["grim", "spectacle", "kwin", "electron"]);
 
 function isWayland(env) {
   return env.XDG_SESSION_TYPE === "wayland" || Boolean(env.WAYLAND_DISPLAY);
 }
 
 /**
- * The full-screen grab tools to try, in order. "auto": Wayland tries grim (wlroots compositors) and spectacle (KDE; KWin
- * has no wlr-screencopy, so spectacle goes first there), then Electron's desktopCapturer (a portal prompt); X11 tries
+ * The full-screen grab tools to try, in order. "auto": Wayland tries grim (wlroots compositors) and, on KDE, KWin's own
+ * ScreenShot2 (native pixels of one monitor), then spectacle (KWin has no wlr-screencopy, so grim goes last there), then Electron's desktopCapturer (a portal prompt); X11 tries
  * ImageMagick `import` then Electron; Windows and macOS use Electron. A named backend is the only one tried.
  */
 function chooseBackends({ platform, env = {}, setting = "auto" }) {
   if (EXPLICIT.has(setting)) return [setting];
   if (platform !== "linux") return ["electron"];
   if (!isWayland(env)) return ["import", "electron"];
-  return /kde/i.test(env.XDG_CURRENT_DESKTOP ?? "") ? ["spectacle", "grim", "electron"] : ["grim", "spectacle", "electron"];
+  return /kde/i.test(env.XDG_CURRENT_DESKTOP ?? "") ? ["kwin", "spectacle", "grim", "electron"] : ["grim", "spectacle", "electron"];
 }
 
 /** The command line (no shell) that writes a PNG of the display to `out`, or null for a backend with no command. */

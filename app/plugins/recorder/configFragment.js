@@ -46,7 +46,8 @@ module.exports = {
           "shortcut": "Ctrl+Alt+S",
           "fullShortcut": "",
           "pickerMonitor": "primary",
-          "captureMonitor": "teams"
+          "captureMonitor": "teams",
+          "pickerSizePercent": 75
         },
         "statusText": {
           "tray": true,
@@ -166,10 +167,11 @@ module.exports = {
           "choices": [
             "auto",
             "grim",
+            "kwin",
             "spectacle",
             "electron"
           ],
-          "describe": "How the screen is grabbed for Region and Full screen. auto: on Wayland spectacle (KDE) or grim (wlroots), then Electron's screen capture (which asks for permission through the desktop portal); on X11 ImageMagick import, then Electron; on Windows and macOS Electron. A named backend is the only one tried."
+          "describe": "How the screen is grabbed for Region and Full screen. auto: on Wayland KDE KWin's own screenshot interface (native pixels of one monitor; needs python3 with PyGObject), spectacle, then grim; on other Wayland compositors grim, then spectacle; then Electron's screen capture (which asks for permission through the desktop portal); on X11 ImageMagick import, then Electron; on Windows and macOS Electron. A named backend is the only one tried."
         },
         "snap.presets": {
           "type": "array",
@@ -190,6 +192,10 @@ module.exports = {
         "snap.captureMonitor": {
           "type": "string",
           "describe": "The monitor Region and Full screen capture. teams (default: the monitor with the Teams window, else the one under the cursor), primary, cursor, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit."
+        },
+        "snap.pickerSizePercent": {
+          "type": "number",
+          "describe": "Size of the region picker window as a percentage (30 to 100, whole numbers) of the picker monitor, centred on it. Default 75. 100 fills the monitor. The picture is drawn as large as fits, so a bigger window means a sharper preview; the saved image is always cut from the native-resolution grab as lossless PNG. Also set from the live panel's Screenshot section."
         },
         "statusText.tray": {
           "type": "boolean",
@@ -253,7 +259,8 @@ module.exports = {
               "recorder.snap.shortcut",
               "recorder.snap.fullShortcut",
               "recorder.snap.pickerMonitor",
-              "recorder.snap.captureMonitor"
+              "recorder.snap.captureMonitor",
+              "recorder.snap.pickerSizePercent"
             ]
           },
           {
@@ -371,6 +378,10 @@ module.exports = {
         "label": "Capture monitor",
         "note": "teams, primary, cursor, a number or part of a monitor name."
       },
+      "recorder.snap.pickerSizePercent": {
+        "label": "Picker size (%)",
+        "note": "30 to 100 of the picker monitor, default 75."
+      },
       "recorder.transcribe.endpoint": {
         "widget": "url",
         "allowEmpty": true
@@ -403,7 +414,8 @@ module.exports = {
       "recorder.snap.backend",
       "recorder.snap.presets",
       "recorder.snap.pickerMonitor",
-      "recorder.snap.captureMonitor"
+      "recorder.snap.captureMonitor",
+      "recorder.snap.pickerSizePercent"
     ]
   }
 };

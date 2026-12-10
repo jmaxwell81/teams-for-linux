@@ -9,6 +9,9 @@ const THROTTLE_MS = 1000;
 /** The last `max` transcript rows in the shape the live panel shows: text cut to `maxText`, source "caption" | "chat" | "asr". */
 function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
   return transcript.slice(-max).map((e) => ({
+    ...(e.uid ? { uid: e.uid } : {}),
+    ...(e.corrected === true ? { corrected: true } : {}),
+    ...(String(e.text ?? "").length > maxText ? { cut: true } : {}), // shown shortened, so the panel must not offer to edit it
     elapsed: e.elapsed || msToTimestamp(e.timestamp),
     author: String(e.author ?? "").slice(0, 200),
     text: String(e.text ?? "").slice(0, maxText),

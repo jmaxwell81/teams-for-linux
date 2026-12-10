@@ -47,6 +47,8 @@ describe('manual screenshot rows', () => {
 		assert.strictEqual(nextManualName([], 'png'), 'manual-0001.png');
 		assert.strictEqual(nextManualName(['manual-0003.jpg', 'transcript.md', 'manual-0001.png'], 'png'), 'manual-0004.png');
 		const e = shotEntry({ file: 'manual-0001.png', caption: '  the\n  plan ', timestamp: 751234.6 });
+		assert.match(e.uid, /^[0-9a-f]{12}$/, 'every row carries a stable id');
+		delete e.uid;
 		assert.deepStrictEqual(e, { elapsed: '12:31', timestamp: 751235, author: 'Screenshot', text: 'the plan', source: 'shot', images: [{ file: 'manual-0001.png', alt: 'Screenshot' }] });
 	});
 
@@ -199,7 +201,7 @@ describe('presets and selection mapping', () => {
 describe('screen grab backends', () => {
 	it('picks the chain from the platform, session and setting', () => {
 		const wl = { XDG_SESSION_TYPE: 'wayland' };
-		assert.deepStrictEqual(chooseBackends({ platform: 'linux', env: { ...wl, XDG_CURRENT_DESKTOP: 'KDE' } }), ['spectacle', 'grim', 'electron']);
+		assert.deepStrictEqual(chooseBackends({ platform: 'linux', env: { ...wl, XDG_CURRENT_DESKTOP: 'KDE' } }), ['kwin', 'spectacle', 'grim', 'electron']);
 		assert.deepStrictEqual(chooseBackends({ platform: 'linux', env: { ...wl, XDG_CURRENT_DESKTOP: 'sway' } }), ['grim', 'spectacle', 'electron']);
 		assert.deepStrictEqual(chooseBackends({ platform: 'linux', env: { WAYLAND_DISPLAY: 'wayland-0' } })[0], 'grim');
 		assert.deepStrictEqual(chooseBackends({ platform: 'linux', env: { XDG_SESSION_TYPE: 'x11' } }), ['import', 'electron']);

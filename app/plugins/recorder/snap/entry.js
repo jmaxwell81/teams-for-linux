@@ -1,6 +1,7 @@
 "use strict";
 
 const { msToTimestamp } = require("../format");
+const { newUid } = require("../edit");
 
 /** Names of the manual images in a recording folder; never trusted from meta.json without this check. */
 const SHOT_FILE = /^manual-\d{4,}\.(png|jpg|webp)$/;
@@ -23,7 +24,7 @@ function nextManualName(taken, ext) {
 /** The transcript row for an image the user added by hand; `file` is relative to the recording folder. */
 function shotEntry({ file, caption, timestamp }) {
   const ts = Math.max(0, Math.round(Number(timestamp) || 0));
-  return { elapsed: msToTimestamp(ts), timestamp: ts, author: "Screenshot", text: cleanCaption(caption), source: "shot", images: [{ file, alt: "Screenshot" }] };
+  return { uid: newUid(), elapsed: msToTimestamp(ts), timestamp: ts, author: "Screenshot", text: cleanCaption(caption), source: "shot", images: [{ file, alt: "Screenshot" }] };
 }
 
 module.exports = { SHOT_FILE, shotEntry, nextManualName, cleanCaption };

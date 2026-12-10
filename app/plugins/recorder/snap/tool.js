@@ -3,10 +3,11 @@
 const fs = require("node:fs");
 const { execFile: nodeExecFile } = require("node:child_process");
 const { registerPanelShortcut } = require("../../handle");
-const { parsePresets, selectionToPixels, displayRectInDesktop } = require("./geometry");
+const { parsePresets, selectionToPixels, desktopCropPlan } = require("./geometry");
+const { grabKwinScreen } = require("./kwinShot");
 const { chooseBackends, grabWithTool, grabFirst } = require("./backends");
 const { openPicker } = require("./pickerWindow");
-const { resolveDisplay, validMonitorSpec, describeDisplays } = require("./displays");
+const { resolveDisplay, validMonitorSpec, describeDisplays, validPickerPercent, DEFAULT_PERCENT } = require("./displays");
 
 const MODES = new Set(["region", "full", "teams", "clipboard"]);
 
@@ -121,6 +122,7 @@ class SnapTool {
       image,
       presets,
       teams: this.#teamsOnDisplay(display),
+      sizePercent: this.#config.pickerSizePercent,
       placement: { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, env: this.#o.env, platform: this.#o.platform },
     });
     if (!selection) return null;
@@ -149,7 +151,7 @@ class SnapTool {
   monitorChoices() {
     const { screen } = this.#electron;
     const c = this.#config;
-    return { displays: describeDisplays({ displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }), pickerMonitor: validMonitorSpec(c.pickerMonitor) ? String(c.pickerMonitor) : "primary", captureMonitor: validMonitorSpec(c.captureMonitor) ? String(c.captureMonitor) : "teams" };
+    return { displays: describeDisplays({ displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }), pickerMonitor: validMonitorSpec(c.pickerMonitor) ? String(c.pickerMonitor) : "primary", captureMonitor: validMonitorSpec(c.captureMonitor) ? String(c.captureMonitor) : "teams", pickerSizePercent: validPickerPercent(c.pickerSizePercent) ? c.pickerSizePercent : DEFAULT_PERCENT };
   }
 
   async #grabTeams() {
@@ -182,13 +184,18 @@ class SnapTool {
     const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     fs.mkdirSync(this.#o.tmpDir, { recursive: true, mode: 0o700 });
     const names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
-    const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds, wholeDesktop: display.id !== cursorDisplay.id })));
+    const { backend, png } = await grabFirst(names, (name) => (name === "electron" ? this.#grabElectron(display) : name === "kwin" ? grabKwinScreen({ execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds }) : grabWithTool(name, { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, bounds: display.bounds, wholeDesktop: display.id !== cursorDisplay.id })));
     let image = nativeImage.createFromBuffer(png);
     if (image.isEmpty()) throw new Error("The screen grab was empty.");
     if (backend === "import" || (backend === "spectacle" && display.id !== cursorDisplay.id)) {
       // ImageMagick (and spectacle -f, used when the display is not the one under the cursor) grab every display: cut this one out.
-      const rect = displayRectInDesktop(display.bounds, screen.getAllDisplays().map((d) => d.bounds), image.getSize());
-      if (rect) image = image.crop(rect);
+      // The result is brought down to the monitor's native pixel size with the best resampler: a lossless crop of an
+      // upscaled grab is only as sharp as that grab, so this keeps the file the size of the screen, not 2x of it.
+      const plan = desktopCropPlan(display, screen.getAllDisplays().map((d) => d.bounds), image.getSize());
+      if (plan) {
+        image = image.crop(plan.rect);
+        if (plan.target) image = image.resize({ ...plan.target, quality: "best" });
+      }
     }
     return { image, display };
   }

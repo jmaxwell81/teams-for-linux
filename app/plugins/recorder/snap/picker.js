@@ -22,7 +22,8 @@
   let pointer = null; // last pointer position, window px
   let zoom = M.DEFAULT_ZOOM;
   let loupeOn = true;
-  const img = $("shot");
+  const img = $("src"); // the native-resolution picture: the loupe and the preview both draw from it
+  const view = $("shot");
   const loupe = $("loupe");
 
   // The picture is shown whole, never stretched: its frame is the largest rectangle of its aspect that fits the window,
@@ -35,7 +36,21 @@
   function layout() {
     if (!init) return;
     frame = M.fitFrame(win(), imageSize);
-    Object.assign(img.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` });
+    Object.assign(view.style, { left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` });
+    drawPreview();
+  }
+
+  // The preview is drawn once per layout into a canvas of the frame's size in device pixels with the high-quality
+  // resampler, so a 4K grab shown smaller stays crisp instead of getting the browser's fast bilinear shrink.
+  function drawPreview() {
+    if (!img.complete || !img.naturalWidth) return;
+    const dpr = window.devicePixelRatio || 1;
+    view.width = Math.max(1, Math.round(frame.width * dpr));
+    view.height = Math.max(1, Math.round(frame.height * dpr));
+    const ctx = view.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, view.width, view.height);
   }
 
   function render() {
@@ -261,7 +276,7 @@
     init = data;
     imageSize = data.imageSize;
     layout();
-    img.addEventListener("load", renderLoupe, { once: true });
+    img.addEventListener("load", () => { drawPreview(); renderLoupe(); }, { once: true });
     img.src = data.image;
     $("btn-teams").hidden = !data.teams;
     renderPresets();

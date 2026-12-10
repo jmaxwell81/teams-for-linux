@@ -175,6 +175,7 @@ function consolidateTranscript(transcript, opts = {}) {
     }
 
     acc.push({
+      uid: entry.uid,
       elapsed: entry.elapsed,
       timestamp: entry.timestamp,
       author,
@@ -184,6 +185,7 @@ function consolidateTranscript(transcript, opts = {}) {
   }
 
   return acc.map((e) => ({
+    ...(e.uid ? { uid: e.uid } : {}), // a merged row keeps the id of the first row of the run
     elapsed: e.elapsed,
     timestamp: e.timestamp,
     author: e.author,

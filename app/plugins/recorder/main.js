@@ -70,6 +70,7 @@ exports.activate = (ctx) => {
     getRecentCount: () => Math.max(1, Math.min(500, Math.round(Number(config.recorder?.recentRecordings)) || 15)),
     summarize: manager.isSummaryEnabled() ? (folder) => manager.summarize(folder) : null,
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
+    editEntry: (folder, req) => manager.editEntry(req, { folder }),
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({

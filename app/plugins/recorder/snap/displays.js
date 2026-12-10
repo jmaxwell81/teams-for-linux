@@ -62,4 +62,33 @@ function describeDisplays({ displays, primary }) {
   }));
 }
 
-module.exports = { resolveDisplay, validMonitorSpec, describeDisplays, MAX_SPEC };
+const MIN_PERCENT = 30;
+const MAX_PERCENT = 100;
+const DEFAULT_PERCENT = 75;
+const MIN_WIN = { width: 640, height: 400 };
+
+/** recorder.snap.pickerSizePercent: an integer from 30 to 100. */
+const validPickerPercent = (v) => Number.isInteger(v) && v >= MIN_PERCENT && v <= MAX_PERCENT;
+
+/**
+ * The picker window for a monitor: `percent` of its size in DIP (never under 640x400, never over the monitor), centred.
+ * 100 (or an invalid value of 100 or more) gives null: the window is fullscreen. A bad value uses the default.
+ * @returns {{x:number,y:number,width:number,height:number}|null}
+ */
+function pickerRect(bounds, percent = DEFAULT_PERCENT) {
+  const p = validPickerPercent(percent) ? percent : DEFAULT_PERCENT;
+  if (p >= MAX_PERCENT) return null;
+  const width = Math.min(bounds.width, Math.max(MIN_WIN.width, Math.round((bounds.width * p) / 100)));
+  const height = Math.min(bounds.height, Math.max(MIN_WIN.height, Math.round((bounds.height * p) / 100)));
+  return { x: bounds.x + Math.floor((bounds.width - width) / 2), y: bounds.y + Math.floor((bounds.height - height) / 2), width, height };
+}
+
+/**
+ * The KWin output (from `kscreen-doctor -j`: name, pos, size in mode pixels, scale) that is this display: same origin and
+ * the same logical size (mode size / scale, within 2 px for rounding). Null when none matches.
+ */
+function matchOutput(bounds, outputs) {
+  return (outputs ?? []).find((o) => o?.enabled !== false && o.pos?.x === bounds.x && o.pos?.y === bounds.y && o.scale > 0 && Math.abs(o.size.width / o.scale - bounds.width) <= 2 && Math.abs(o.size.height / o.scale - bounds.height) <= 2) ?? null;
+}
+
+module.exports = { resolveDisplay, validMonitorSpec, describeDisplays, validPickerPercent, pickerRect, matchOutput, MAX_SPEC, DEFAULT_PERCENT, MIN_PERCENT, MAX_PERCENT };

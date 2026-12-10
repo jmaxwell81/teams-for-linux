@@ -72,7 +72,7 @@ input:focus { outline: none; border-color: var(--accent); }
 .e-time { font-family: monospace; font-size: 10px; color: var(--accent2); background: rgba(139, 92, 246, 0.1); padding: 1px 5px; border-radius: 3px; }
 .e-author { font-size: 12px; font-weight: 600; color: var(--head); }
 .e-tag { font-size: 10px; color: var(--muted); }
-.e-text { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.e-text { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .library { flex: 1; padding: 14px 18px; overflow-y: auto; }
 .lib-bar { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
@@ -97,3 +97,14 @@ input:focus { outline: none; border-color: var(--accent); }
 .lightbox[hidden] { display: none; }
 .lightbox img { max-width: 96vw; max-height: 88vh; object-fit: contain; }
 body.drop-target::after { content: "Drop the image to add it to this recording"; position: fixed; inset: 8px; display: flex; align-items: center; justify-content: center; border: 3px dashed #5b9dff; border-radius: 8px; background: rgba(40, 70, 130, 0.35); color: #fff; font-size: 18px; pointer-events: none; z-index: 40; }
+
+/* Inline edit of a transcript line */
+.e-mark { color: var(--accent2); font-size: 12px; cursor: default; }
+.e-edit { margin-left: auto; font: inherit; font-size: 10px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.e-edit::before { content: "\270E  edit"; }
+.entry:hover .e-edit, .entry:focus-within .e-edit, .e-edit:focus-visible { opacity: 1; }
+.e-edit:hover { color: var(--text); border-color: var(--accent2); }
+.e-edit:focus-visible, .e-edit-box:focus-visible { outline: 2px solid #5b9dff; outline-offset: 1px; }
+.e-edit-box { display: block; width: 100%; resize: none; overflow: hidden; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--accent2); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.e-edit-err { font-size: 11px; color: #e5604d; margin-top: 2px; }
+.edit-note { padding: 4px 12px; font-size: 11px; color: var(--muted); background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }

@@ -33,6 +33,7 @@
       const head = el("div", "e-header");
       head.append(el("span", "e-time", entry.elapsed));
       head.append(el("span", "e-author", entry.author));
+      if (entry.corrected) head.append(correctedMark());
       if (entry.source === "chat") head.append(el("span", "e-tag", entry.sentAt ? `chat ${new Date(entry.sentAt).toTimeString().slice(0, 8)}${entry.pulled ? " (pulled)" : ""}` : "chat"));
       if (entry.source === "asr") head.append(el("span", "e-tag", "speech-to-text"));
       if (entry.replyTo) row.append(el("div", "e-reply", `↪ ${entry.replyTo}`));
@@ -40,6 +41,7 @@
         row.classList.add("shot");
         head.append(el("span", "e-tag", "screenshot"));
       }
+      if (canEdit()) head.append(editButton(entry));
       row.append(head, el("div", "e-text", entry.text));
       for (const im of entry.images ?? []) if (im.url) row.append(shotImage(im, entry));
       if (entry.attachments?.length) row.append(el("div", "e-files", `📎 ${entry.attachments.join(", ")}`));
@@ -50,6 +52,110 @@
     list.append(frag);
     $("caption-count").textContent = `${entryEls.length} lines`;
   }
+
+  // ── Inline edit ───────────────────────────────────────────────────────────
+  // Double-click a line's text, or its Edit button: the text becomes a textarea. Enter saves, Shift+Enter adds a line
+  // break, Esc cancels, leaving the box (a click elsewhere) saves only when the text changed. The old wording is not
+  // kept. The row is patched in place, so the scroll position, the active line and the search filter stay as they are.
+  let editing = null; // { row, entry, ta, err, original, busy }
+
+  const canEdit = () => data?.meta?.kind !== "chat";
+
+  function correctedMark() {
+    const mark = el("span", "e-mark", "\u270E");
+    mark.title = "corrected by you";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", "corrected by you");
+    return mark;
+  }
+
+  function editButton(entry) {
+    const b = el("button", "e-edit");
+    b.type = "button";
+    b.title = "Edit this line (or double-click it)";
+    b.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : "line"} by ${entry.author} at ${entry.elapsed}`);
+    return b;
+  }
+
+  function startEdit(row) {
+    if (editing || !canEdit()) return;
+    const entry = data.meta.transcript[Number(row.dataset.idx)];
+    const text = row.querySelector(".e-text");
+    if (!entry || !text) return;
+    const ta = el("textarea", "e-edit-box");
+    ta.value = entry.text;
+    ta.rows = 1;
+    ta.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : "line"} by ${entry.author} at ${entry.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    const err = el("div", "e-edit-err");
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    text.replaceWith(ta);
+    ta.after(err);
+    const ed = (editing = { row, entry, ta, err, original: entry.text, busy: false });
+    const fit = () => {
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.isComposing) return;
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        commitEdit(ed, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        if (!ed.busy) endEdit(ed, ed.original, true);
+      }
+    });
+    ta.addEventListener("blur", () => {
+      if (editing === ed && !ed.busy) commitEdit(ed, false);
+    });
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  // Put the text back as a plain row (saved or cancelled).
+  function endEdit(ed, text, refocus) {
+    if (editing !== ed) return;
+    editing = null;
+    ed.err.remove();
+    ed.ta.replaceWith(el("div", "e-text", text));
+    if (ed.entry.corrected && !ed.row.querySelector(".e-mark")) ed.row.querySelector(".e-author").after(correctedMark());
+    filterTranscript();
+    if (refocus) ed.row.querySelector(".e-edit")?.focus();
+  }
+
+  async function commitEdit(ed, viaKey) {
+    if (editing !== ed || ed.busy) return;
+    const value = ed.ta.value;
+    if (value.trim() === ed.original.trim()) return endEdit(ed, ed.original, viaKey);
+    ed.busy = true;
+    ed.ta.readOnly = true;
+    const req = { uid: ed.entry.uid, index: Number(ed.row.dataset.idx), expected: ed.original, text: value };
+    const res = await window.recorderViewer.editEntry(req).catch(() => ({ ok: false, error: "Could not save the change." }));
+    if (editing !== ed) return;
+    if (!res?.ok) {
+      ed.busy = false;
+      ed.ta.readOnly = false;
+      ed.err.textContent = res?.error || "Could not save the change.";
+      ed.err.hidden = false;
+      ed.ta.focus();
+      return;
+    }
+    // data.meta is what the search, the timeline and the rest of this page read, so it changes with the row.
+    Object.assign(ed.entry, { text: res.entry.text, corrected: true, uid: res.entry.uid ?? ed.entry.uid });
+    $("edit-note").hidden = !data.summary;
+    endEdit(ed, ed.entry.text, viaKey);
+  }
+
+  $("transcript-list").addEventListener("dblclick", (e) => {
+    if (e.target.closest(".e-text")) startEdit(e.target.closest(".entry"));
+  });
+  $("transcript-list").addEventListener("click", (e) => {
+    if (e.target.closest(".e-edit")) startEdit(e.target.closest(".entry"));
+  });
 
   // An image saved beside the transcript: a thumbnail you can click (or focus and press Enter) to enlarge.
   function shotImage(im, entry) {
@@ -355,7 +461,7 @@
 
     $("transcript-list").addEventListener("click", (e) => {
       const row = e.target.closest(".entry");
-      if (row) seekTo(Number(row.dataset.idx));
+      if (row && !e.target.closest(".e-edit, .e-edit-box")) seekTo(Number(row.dataset.idx));
     });
 
     const hasShots = meta.shots.length > 0;
@@ -456,6 +562,10 @@
     try {
       const result = await window.recorderViewer.summarize();
       renderSummary(result.ok ? result.text : `Could not summarize: ${result.error}`);
+      if (result.ok) {
+        data.summary = result.text;
+        $("edit-note").hidden = true; // a fresh summary reads the corrected transcript
+      }
       $("summary-block").open = true;
     } finally {
       btn.disabled = false;

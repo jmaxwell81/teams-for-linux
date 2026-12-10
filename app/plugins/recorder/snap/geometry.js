@@ -67,6 +67,27 @@ function displayRectInDesktop(bounds, displays, imageSize) {
   return clampRect({ x: (bounds.x - left) * sx, y: (bounds.y - top) * sy, width: bounds.width * sx, height: bounds.height * sy }, imageSize);
 }
 
+/** A display's size in physical pixels: its DIP size times its scale factor. */
+function nativeSize(display) {
+  const k = display.scaleFactor > 0 ? display.scaleFactor : 1;
+  return { width: Math.max(1, Math.round(display.bounds.width * k)), height: Math.max(1, Math.round(display.bounds.height * k)) };
+}
+
+/**
+ * A grab of the whole desktop (spectacle -f is upscaled to the densest monitor, ~2x the layout) -> where the display sits
+ * in it (`rect`) and the size that crop should be brought to (`target`, the display's native pixels). The crop is only ever
+ * shrunk to the native size: a smaller one has no more detail to give, so it is left alone (`target` null).
+ * @param {{bounds:object,scaleFactor?:number}} display
+ * @param {Array<{x:number,y:number,width:number,height:number}>} allBounds
+ * @param {{width:number,height:number}} imageSize
+ */
+function desktopCropPlan(display, allBounds, imageSize) {
+  const rect = displayRectInDesktop(display.bounds, allBounds, imageSize);
+  if (!rect) return null;
+  const native = nativeSize(display);
+  return { rect, target: rect.width > native.width || rect.height > native.height ? native : null };
+}
+
 const loupeMath = require("./loupeMath");
 
-module.exports = { loupeMath, parsePresets, clampRect, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };
+module.exports = { loupeMath, parsePresets, clampRect, nativeSize, desktopCropPlan, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };

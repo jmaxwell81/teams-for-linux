@@ -1,10 +1,12 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none; font: 13px system-ui, sans-serif; }
-#shot { position: fixed; object-fit: fill; }
+#shot { position: fixed; }
 #dim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); }
 #sel { position: fixed; box-sizing: border-box; border: 2px solid #5b9dff; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); background: transparent; pointer-events: none; }
 #dims { position: absolute; left: 0; top: -24px; padding: 2px 6px; background: #1f2a44; color: #fff; border-radius: 3px; white-space: nowrap; }
-#bar { position: fixed; z-index: 10; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: rgba(20, 24, 36, 0.92); color: #e8ecf5; border-radius: 6px; cursor: default; max-width: 96vw; flex-wrap: wrap; }
-#bar button { font: inherit; padding: 4px 9px; border: 1px solid #4a5675; border-radius: 4px; background: #2a3350; color: inherit; cursor: pointer; }
+/* The toolbar floats over the picture instead of taking room from it, and fades until the pointer or focus is on it. */
+#bar { position: fixed; z-index: 10; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; padding: 3px 6px; background: rgba(20, 24, 36, 0.92); opacity: 0.4; transition: opacity 0.15s; color: #e8ecf5; border-radius: 6px; cursor: default; max-width: 96vw; flex-wrap: wrap; }
+#bar:hover, #bar:focus-within { opacity: 1; }
+#bar button { font: inherit; padding: 2px 7px; border: 1px solid #4a5675; border-radius: 4px; background: #2a3350; color: inherit; cursor: pointer; }
 #bar button:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 1px; }
 #bar button[aria-pressed="true"] { background: #3d5fb5; border-color: #8fb8ff; }
 #bar button.primary:not(:disabled) { background: #2f7d4f; border-color: #6fcf97; }

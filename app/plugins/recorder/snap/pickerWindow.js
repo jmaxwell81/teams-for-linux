@@ -2,6 +2,7 @@
 
 const path = require("node:path");
 const { PICKER_TITLE, movePicker } = require("./placement");
+const { pickerRect } = require("./displays");
 
 const CHANNELS = ["plugin:recorder:local-snap-init", "plugin:recorder:local-snap-done"];
 const PICK_TIMEOUT_MS = 120000;
@@ -31,20 +32,24 @@ function isTooSmall(content, display, ratio = FILL_RATIO) {
  * (page: picker.html / picker.js). Resolves with the validated selection (picture-frame DIP) or null when cancelled.
  * @param {object} o
  * @param {object} o.electron - { BrowserWindow, ipcMain }
- * @param {Electron.Display} o.display - the monitor the picker fills
+ * @param {Electron.Display} o.display - the monitor the picker sits on
  * @param {Electron.Display} [o.captureDisplay] - the monitor the grab shows (default: `display`)
  * @param {Electron.NativeImage} o.image - the grab
  * @param {Array<{width:number,height:number,label:string}>} o.presets - in image pixels
  * @param {{x:number,y:number,width:number,height:number}|null} o.teams - the Teams window in DIP of the captured display, or null
+ * @param {number} [o.sizePercent] - window size as a share of the monitor (30 to 100; 100 is fullscreen)
  * @param {{execFile: Function, tmpDir: string, env?: object, platform?: string}} [o.placement] - compositor tools for Wayland
  */
-function openPicker({ electron, display, captureDisplay = display, image, presets, teams, placement }) {
+function openPicker({ electron, display, captureDisplay = display, image, presets, teams, placement, sizePercent = 100 }) {
   const { BrowserWindow, ipcMain } = electron;
   return new Promise((resolve) => {
     // Wayland ignores window positions: the window is moved after it is shown (placement.js) and bounds are not passed.
     const wayland = (placement?.env ?? process.env).XDG_SESSION_TYPE === "wayland";
+    // Under 100 %: a normal-sized window centred on the monitor. Wayland clients choose their own size but not their place,
+    // so the size is passed at creation and the compositor tool centres it afterwards.
+    const rect = pickerRect(display.bounds, sizePercent);
     const win = new BrowserWindow({
-      ...(wayland ? {} : display.bounds),
+      ...(rect ? (wayland ? { width: rect.width, height: rect.height } : rect) : wayland ? {} : display.bounds),
       title: PICKER_TITLE,
       show: false,
       frame: false,
@@ -53,7 +58,7 @@ function openPicker({ electron, display, captureDisplay = display, image, preset
       minimizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      fullscreen: true,
+      fullscreen: !rect,
       backgroundColor: "#000000",
       webPreferences: { preload: path.join(__dirname, "pickerPreload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
@@ -90,14 +95,17 @@ function openPicker({ electron, display, captureDisplay = display, image, preset
         const alive = () => !finished && !win.isDestroyed();
         timers.push(
           setTimeout(async () => {
-            if (alive()) await movePicker({ ...placement, display });
+            if (alive()) await movePicker({ ...placement, display, centre: Boolean(rect) });
           }, MOVE_DELAY_MS),
           setTimeout(async () => {
-            if (!alive() || !isTooSmall(win.getContentBounds(), display)) return;
-            // Clearly smaller than its monitor: ask for fullscreen once more, then place it again.
-            win.setFullScreen(false);
-            win.setFullScreen(true);
-            await movePicker({ ...placement, display });
+            if (!alive() || !isTooSmall(win.getContentBounds(), rect ? { bounds: rect } : display)) return;
+            // Clearly smaller than asked for: ask again (fullscreen, or the requested size), then place it again.
+            if (rect) win.setSize(rect.width, rect.height);
+            else {
+              win.setFullScreen(false);
+              win.setFullScreen(true);
+            }
+            await movePicker({ ...placement, display, centre: Boolean(rect) });
           }, CHECK_DELAY_MS),
         );
       }

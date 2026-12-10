@@ -3,11 +3,11 @@
 const { ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { PanelHost } = require("../panelHost");
-const { validMonitorSpec } = require("./snap/displays");
+const { validMonitorSpec, validPickerPercent } = require("./snap/displays");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-edit"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -17,6 +17,7 @@ const OPTIONS = {
   captureMeetingChat: { path: "recorder.captureMeetingChat", valid: (v) => typeof v === "boolean" },
   autoStartOnMeeting: { path: "recorder.autoStartOnMeeting", valid: (v) => typeof v === "boolean" },
   pickerMonitor: { path: "recorder.snap.pickerMonitor", valid: validMonitorSpec },
+  pickerSizePercent: { path: "recorder.snap.pickerSizePercent", valid: validPickerPercent },
   captureMonitor: { path: "recorder.snap.captureMonitor", valid: validMonitorSpec },
   screenshotIntervalSec: { path: "recorder.screenshotIntervalSec", valid: (v) => Number.isInteger(v) && v >= 1 && v <= 3600 },
 };
@@ -225,6 +226,12 @@ class RecorderLivePanel {
       } finally {
         if (hide) this.show();
       }
+    });
+    // Replace the text of one transcript row (named by its uid) with what the user typed; the old text is not kept.
+    ipcMain.handle("plugin:recorder:local-live-edit", (event, req) => {
+      if (!mine(event) || typeof req?.uid !== "string" || req.uid.length === 0 || req.uid.length > 64 || typeof req.text !== "string") return { ok: false, error: "denied" };
+      const done = this.#recorder.editEntry({ uid: req.uid, text: req.text });
+      return done.ok ? { ok: true, corrected: true, text: done.entry.text } : done;
     });
     ipcMain.handle("plugin:recorder:local-live-handle-open", (event) => this.#host?.ownsHandle(event.sender) === true && (this.show(), true));
   }

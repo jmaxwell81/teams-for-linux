@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="picker.css">
 </head>
 <body>
-  <img id="shot" alt="" draggable="false">
+  <img id="src" alt="" draggable="false" hidden>
+  <canvas id="shot" aria-hidden="true"></canvas>
   <div id="dim"></div>
   <div id="sel" hidden><span id="dims"></span></div>
   <div id="loupe-box" hidden>
@@ -27,7 +28,7 @@
     </span>
     <button type="button" id="btn-ok" class="primary" disabled>Capture (Enter)</button>
     <button type="button" id="btn-cancel">Cancel (Esc)</button>
-    <span id="hint">Drag a region, or click to place the chosen size. Arrow keys move the corner one pixel (Shift: ten). Double-click or Enter captures.</span>
+    <span id="hint">Drag a region or click to place a preset. Arrows nudge (Shift: 10). Enter captures.</span>
   </div>
   <script src="loupeMath.js"></script>
   <script src="picker.js"></script>

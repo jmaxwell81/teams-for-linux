@@ -11,6 +11,7 @@
   let lastKey = "";
   let stick = true; // follow the newest row until the user scrolls up
   let tick = null;
+  let summaryStale = false; // a line was corrected after the summary was written; summary.md is not regenerated
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -28,31 +29,167 @@
 
   function row(r) {
     const e = el("div", `row ${r.source}`);
+    if (r.uid) e.dataset.uid = r.uid;
     const head = el("div", "row-head");
     head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.author || "Unknown"), el("span", "time", r.elapsed));
+    if (r.corrected) {
+      const mark = el("span", "mark", "\u270E");
+      mark.title = "corrected by you";
+      mark.setAttribute("role", "img");
+      mark.setAttribute("aria-label", "corrected by you");
+      head.append(mark);
+    }
     if (r.source === "chat") head.append(el("span", "tag", r.sentAt ? `chat ${new Date(r.sentAt).toTimeString().slice(0, 5)}` : "chat"));
     else if (r.source === "asr") head.append(el("span", "tag", "speech-to-text"));
+    if (r.uid && !r.cut) {
+      const pencil = el("button", "edit-btn", "Edit");
+      pencil.type = "button";
+      pencil.title = "Edit this line (or double-click it)";
+      pencil.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}`);
+      head.append(pencil);
+    }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
     e.append(head, el("div", "text", r.text));
     if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;
   }
 
+  // A cheap fingerprint of every row's text, so a changed word (same length) still redraws.
+  function fingerprint(rows) {
+    let h = 0;
+    for (const r of rows) {
+      for (let i = 0; i < r.text.length; i++) h = (h * 31 + r.text.charCodeAt(i)) | 0;
+      h = (h * 31 + (r.corrected ? 7 : 3)) | 0;
+    }
+    return h;
+  }
+
   function renderRows(rows) {
     const box = $("rows");
-    // Cheap change test: the count and the newest row (captions grow in place).
+    // Cheap change test: the count, the newest row and the text (captions grow in place).
     const last = rows.at(-1);
-    const key = `${rows.length}|${last?.author}|${rows.reduce((n, r) => n + r.text.length, 0)}`;
+    const key = `${rows.length}|${last?.author}|${fingerprint(rows)}`;
     if (key === lastKey) return;
     lastKey = key;
+    if (editing && !rows.some((r) => r.uid === editing.uid)) editing = null; // the row left the window
     if (rows.length === 0) {
       box.replaceChildren(el("div", "empty", "Nothing yet. Turn on Live Captions in the meeting and the words appear here."));
       return;
+    }
+    if (editing) {
+      // Redraw around the row being edited without moving it: moving a node would drop its focus and caret.
+      let cur = box.firstChild;
+      for (const r of rows) {
+        if (r.uid === editing.uid) {
+          while (cur && cur !== editing.node) {
+            const next = cur.nextSibling;
+            cur.remove();
+            cur = next;
+          }
+          cur = editing.node.nextSibling;
+        } else {
+          box.insertBefore(row(r), cur);
+        }
+      }
+      while (cur) {
+        const next = cur.nextSibling;
+        cur.remove();
+        cur = next;
+      }
+      return; // no auto-scroll while typing
     }
     box.replaceChildren(...rows.map(row));
     if (stick) box.scrollTop = box.scrollHeight;
     $("jump").hidden = stick;
   }
+
+  // ── Inline edit ───────────────────────────────────────────────────────────
+  // Double-click a line's text, or its Edit button: the text becomes a textarea. Enter saves, Shift+Enter adds a
+  // line break, Esc cancels, leaving the box (a click elsewhere) saves only when the text changed. The old wording is
+  // not kept anywhere. The line being edited is never redrawn by a new state (see renderRows).
+  let editing = null; // { uid, node, ta, err, original, busy }
+
+  function startEdit(node) {
+    if (editing || !node?.dataset.uid) return;
+    const r = state?.live.rows.find((x) => x.uid === node.dataset.uid);
+    const text = node.querySelector(".text");
+    if (!r || r.cut || !text) return;
+    const ta = el("textarea", "edit-box");
+    ta.value = r.text;
+    ta.rows = 1;
+    ta.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    const err = el("div", "edit-err");
+    err.setAttribute("role", "alert");
+    err.hidden = true;
+    text.replaceWith(ta);
+    ta.after(err);
+    const ed = (editing = { uid: r.uid, node, ta, err, original: r.text, busy: false });
+    const fit = () => {
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        commit(ed, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation(); // Escape here cancels the edit; it must not also close the panel
+        if (!ed.busy) endEdit(ed, true);
+      }
+    });
+    ta.addEventListener("blur", () => {
+      if (editing === ed && !ed.busy) commit(ed, false);
+    });
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function endEdit(ed, refocus) {
+    if (editing !== ed) return;
+    editing = null;
+    lastKey = "";
+    const uid = ed.uid;
+    render();
+    if (refocus) $("rows").querySelector(`.row[data-uid="${CSS.escape(uid)}"] .edit-btn`)?.focus();
+  }
+
+  async function commit(ed, viaKey) {
+    if (editing !== ed || ed.busy) return;
+    const value = ed.ta.value;
+    if (value.trim() === ed.original.trim()) return endEdit(ed, viaKey);
+    ed.busy = true;
+    ed.ta.readOnly = true;
+    let res;
+    try {
+      res = await api.edit(ed.uid, value);
+    } catch {
+      res = { ok: false, error: "Could not save the change." };
+    }
+    if (editing !== ed) return;
+    if (!res?.ok) {
+      ed.busy = false;
+      ed.ta.readOnly = false;
+      ed.err.textContent = res?.error || "Could not save the change.";
+      ed.err.hidden = false;
+      ed.ta.focus();
+      return;
+    }
+    const r = state?.live.rows.find((x) => x.uid === ed.uid);
+    if (r) Object.assign(r, { text: res.text, corrected: true }); // until the next state arrives
+    if (!state?.live.recording && state?.live.summary?.phase === "done") summaryStale = true;
+    endEdit(ed, viaKey);
+  }
+
+  $("rows").addEventListener("dblclick", (e) => {
+    if (e.target.closest(".text")) startEdit(e.target.closest(".row"));
+  });
+  $("rows").addEventListener("click", (e) => {
+    if (e.target.closest(".edit-btn")) startEdit(e.target.closest(".row"));
+  });
 
   function setChecked(id, value) {
     const input = $(id);
@@ -92,7 +229,8 @@
     $("title").textContent = live.title;
     $("saved").hidden = !saved;
     const sum = live.summary ?? { phase: "idle" };
-    $("saved-text").textContent = !saved ? "" : sum.phase === "running" ? "Saved. Summarizing..." : sum.phase === "done" ? "Saved. Summary ready." : sum.phase === "failed" ? `Saved. Summary failed: ${sum.error || "see the log"}` : "Saved.";
+    if (live.recording) summaryStale = false;
+    $("saved-text").textContent = !saved ? "" : sum.phase === "running" ? "Saved. Summarizing..." : sum.phase === "done" ? `Saved. Summary ready${summaryStale ? " (not updated for your edits)" : ""}.` : sum.phase === "failed" ? `Saved. Summary failed: ${sum.error || "see the log"}` : "Saved.";
     renderElapsed();
     clearInterval(tick);
     tick = live.recording ? setInterval(renderElapsed, 1000) : null;
@@ -115,6 +253,7 @@
   // The monitor dropdowns: the keywords, then one entry per real display; a value set by hand in the settings file is kept as an extra entry.
   function renderMonitors(m) {
     if (!m) return;
+    renderPickerSize(m);
     for (const [id, key, keywords] of [["snap-picker-monitor", "pickerMonitor", [["primary", "Primary monitor"], ["cursor", "Monitor under the cursor"], ["teams", "Monitor with Teams"]]], ["snap-capture-monitor", "captureMonitor", [["teams", "Monitor with Teams"], ["primary", "Primary monitor"], ["cursor", "Monitor under the cursor"]]]]) {
       const select = $(id);
       if (document.activeElement === select) continue;
@@ -124,6 +263,16 @@
       select.value = m[key];
     }
   }
+  const sizeSelect = $("snap-picker-size");
+  function renderPickerSize(m) {
+    if (!m || document.activeElement === sizeSelect) return;
+    const values = [...new Set([30, 40, 50, 60, 70, 75, 80, 90, 100, m.pickerSizePercent])].sort((a, b) => a - b);
+    sizeSelect.replaceChildren(...values.map((v) => Object.assign(el("option", "", v === 100 ? "100% (fullscreen)" : `${v}%`), { value: String(v) })));
+    sizeSelect.value = String(m.pickerSizePercent);
+  }
+  sizeSelect.addEventListener("change", async (e) => {
+    if (!(await api.setOption("pickerSizePercent", Number(e.target.value)))) renderPickerSize(state?.monitors);
+  });
   for (const [id, key] of [["snap-picker-monitor", "pickerMonitor"], ["snap-capture-monitor", "captureMonitor"]]) {
     $(id).addEventListener("change", async (e) => {
       if (!(await api.setOption(key, e.target.value))) renderMonitors(state?.monitors);
