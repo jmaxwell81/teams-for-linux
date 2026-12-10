@@ -2029,6 +2029,7 @@
         "weekStart": 1,
         "chatSaveButton": false,
         "chatSaveMenu": true,
+        "publishToBus": true,
         "recentRecordings": 15,
         "consentReminder": false,
         "splitOnNameChange": false,
@@ -2227,6 +2228,12 @@
           "type": "boolean",
           "default": false,
           "description": "Also record the meeting audio (everyone you hear plus your own microphone) to audio.webm in the recording folder. Off by default. Tell participants before you turn this on: it records voices, not just text."
+        },
+        {
+          "path": "publishToBus",
+          "type": "boolean",
+          "default": true,
+          "description": "Announce recordings and summaries on AppBus (recorder.recording.started, recorder.recording.ended, recorder.summary.ready, recorder.summary.failed) so your other apps, such as Outlook II, can react. Sends titles, participant names and action items to your own apps on this machine, never transcript text. Does nothing while AppBus is off. Default on; the events raise no notification unless a rule asks for one."
         },
         {
           "path": "summary.enabled",

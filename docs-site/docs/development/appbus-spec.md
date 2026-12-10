@@ -38,11 +38,11 @@ UTF-8 JSON, one object per line (`\n`), max 256 KiB per line. Unknown fields are
 | `ts` | epoch ms at the origin. |
 | `origin` | the app that first produced the event. |
 | `hops` | apps that have handled it, origin first. **A node never forwards an event whose `hops` already contains itself**, and appends itself before forwarding. This is the loop guard. |
-| `type` | dotted, lowercase: `notification.<kind>`, `rules.changed`, `app.state`, `peer.hello`. |
+| `type` | dotted, lowercase: `notification.<kind>`, `recorder.<noun>.<verb>`, `calendar.event.<name>`, `rules.changed`, `app.state`, `peer.hello`. |
 | `data` | object, shape depends on `type`. |
 | `corr` | id of the event this answers, or null. |
 
-On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }`. `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
+On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }` (Teams II sends `["notification.*", "calendar.event.*"]`). `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
 
 ## 3. Event types
 
@@ -62,6 +62,25 @@ On connect each side sends `peer.hello` with `{ app, version, types: ["notificat
 | `raw` | object | origin-specific extras, never interpreted by rules |
 
 PII rule from Teams II applies: nodes must not write `title`, `body` or `sender` to logs. The event log kept for MCP (section 5) is memory-only by default.
+
+### Events other than notifications
+
+Only `notification.*` events are shown on the desktop by the default ingress action. For any other type the default is "accept silently": the event is recorded for MCP and handed to the app's own features, and it is shown only when a rule asks for `notify`. A rule's `drop` stops it reaching those features. An app lists the types it wants in its `peer.hello` `types`; Teams II sends `notification.*` and `calendar.event.*`, and an app that wants the recorder's events adds `recorder.*`.
+
+### `recorder.*` (from Teams II)
+
+Published by the meeting recorder when `recorder.publishToBus` is on (default) and AppBus runs. Egress rules apply as for any event. Payloads carry titles, participant names and action items, never transcript text. Folders are named by basename only.
+
+| Type | `data` |
+|---|---|
+| `recorder.recording.started` | `{ title, startedAt, folder? }`, `startedAt` in epoch ms; `title` is empty when the meeting is not named yet; `folder` is present only when it already exists |
+| `recorder.recording.ended` | `{ folder, title, startedAt, endedAt, participants: [name], rows }`, `rows` is the transcript row count; sent only when something was saved |
+| `recorder.summary.ready` | `{ folder, title, summaryPath, actionItems? }`, `summaryPath` is the absolute path of `summary.md` on this machine; `actionItems` is `[{ owner, task, due }]` and is omitted when none could be parsed; `owner` and `due` are `""` when the summary named none |
+| `recorder.summary.failed` | `{ folder, error }`, `error` is a short reason (max 200 chars); a summary the user cancelled does not send this |
+
+### `calendar.event.current` (to Teams II)
+
+Published by the app that owns the calendar (Outlook II) while an event is current or about to start. `data`: `{ subject, start, end, attendees }`, with `start` and `end` as epoch ms (an ISO 8601 string is also accepted) and `attendees` an array of display names. Send it again whenever the current event changes; a receiver keeps the last 20 and ignores events whose window has passed. Teams II uses it when a recording starts between 10 minutes before `start` and `end` and the Teams meeting name is empty, generic (`Meeting`, `Meet now`, ...) or starts with `Call with`: the subject becomes the recording title. A real meeting name always wins.
 
 ### `rules.changed`
 `{ app, version, hash }`: informational, sent after a rule file reload.
@@ -133,3 +152,18 @@ Safety: `rules_set` and `bus_publish` (and `rules_rollback`) can be switched off
 4. Expose the section 5 tools through the app's existing MCP or tool registry.
 
 No other app changes: peers find the new node by its socket.
+
+## 7. Seeded rule and Outlook II follow-ups
+
+A new Teams II `appbus-rules.json` starts with one disabled ingress rule, `recorder-summary-ready` (priority 50, `when.type` `recorder.summary.ready`, `when.origin` `teams-ii`, `then`: set `title` to `Meeting summary ready: {title}` and `body` to `{summaryPath}`, then `notify`). Setting `enabled` to `true` makes a finished summary raise a desktop notification in the app that holds the rule. The notification stays off by default. Existing rule files are not changed; add the rule by hand or with `rules_set`.
+
+### Outlook II follow-ups
+
+Outlook II has its own copy of this spec and vectors and is edited in its own repo. It needs:
+
+1. Copy the updated `appbus-vectors.json` (three new `subscribe` entries and two new `cases` for `recorder.summary.ready`) and make its conformance tests pass.
+2. Add `recorder.*` to the `types` in its `peer.hello` if it wants the recorder events. It has to be in the subscription, or Teams II will not send them.
+3. For non-notification types, change the ingress default so it records and hands the event to features but never shows it (section 3, "Events other than notifications"). Notify only on a rule's `notify`.
+4. Publish `calendar.event.current` `{ subject, start, end, attendees }` (epoch ms) for the event that is current or starts within 10 minutes, again when it changes, from its calendar reader.
+5. Seed the same disabled `recorder-summary-ready` rule in a new rules file, and optionally react to `recorder.recording.ended` (for example to attach the notes to the calendar event) and `recorder.summary.ready` (`actionItems` can become tasks).
+6. List the `recorder.*` and `calendar.event.*` types in its MCP `bus_recent_events` filter docs.

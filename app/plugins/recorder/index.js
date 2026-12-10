@@ -7,6 +7,9 @@ const { RecorderSession } = require("./session");
 const ScreenshotCapturer = require("./screenshots");
 const summaryHistory = require("./summaryHistory");
 const { listForUi: listTemplatesForUi } = require("./summaryTemplates");
+const hub = require("../appbus/hub");
+const busEvents = require("./busEvents");
+const { CalendarLink, isGenericName } = require("./calendarLink");
 const { summarizeFolder, summarizeMissing, catchUp } = require("./summarizer");
 const CaptionMerger = require("./captionMerger");
 const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
@@ -87,6 +90,9 @@ class RecorderManager {
   #retentionTimers = [];
   #consentReminder = false; // the recording in progress shows the "tell attendees" banner in the live panel
   #splitting = false; // a recording is being split on a meeting name change
+  #calendar = new CalendarLink(); // the current calendar event Outlook II published on AppBus
+  #onBusEvent = (event) => this.#calendar.onBusEvent(event);
+  #calendarTitle = ""; // the calendar subject chosen when this recording started
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
   #lastCaptionAt = 0; // when the last caption row arrived (caption watchdog)
@@ -465,6 +471,16 @@ class RecorderManager {
     this.#notifyLive();
   }
 
+  /** Hand an event to AppBus through the hub (a no-op when AppBus is off); recorder.publishToBus switches it off. Never throws. */
+  #publish(msg) {
+    if (this.#config.publishToBus === false) return;
+    try {
+      hub.emit("publish", msg);
+    } catch (error) {
+      console.warn("[Recorder] Bus publish failed:", error.message);
+    }
+  }
+
   /** "region" only when recorder.screenshotSource says so; anything else is the Teams window. */
   #shotSource() {
     return this.#config.screenshotSource === "region" ? "region" : "teams";
@@ -496,6 +512,7 @@ class RecorderManager {
     if (this.#archive.isRunning()) this.#archive.cancel();
     this.#archive.dispose();
     this.#ipc.dispose();
+    hub.off("event", this.#onBusEvent);
     if (this.#shortcut) globalShortcut.unregister(this.#shortcut);
     this.#shortcut = null;
     clearInterval(this.#callTimer);
@@ -520,6 +537,7 @@ class RecorderManager {
     }
     if (this.#initialized) return;
     this.#initialized = true;
+    hub.on("event", this.#onBusEvent);
     this.#registerIpc();
     this.#archive.registerIpc();
     // The grace period runs on this clock; signals alone would never tick it over.
@@ -630,7 +648,7 @@ class RecorderManager {
           this.#splitOnNameChange(name).catch((error) => console.warn("[Recorder] Could not split the recording:", error.message));
           return;
         }
-        this.#session.setTitle(name);
+        this.#session.setTitle(this.#calendarTitle && isGenericName(meta.meetingName) ? this.#calendarTitle : name);
         this.#scheduleCheckpoint();
       }
       if (typeof meta?.selfName === "string") this.#selfName = meta.selfName.slice(0, 200);
@@ -859,6 +877,8 @@ class RecorderManager {
     });
     this.#stageRect = null;
     this.#finished = null;
+    this.#calendarTitle = this.#calendar.titleFor(this.#session.startTime, "") ?? "";
+    if (this.#calendarTitle) this.#session.setTitle(this.#calendarTitle);
     this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true, source: this.#shotSource() };
     this.#merger = new CaptionMerger();
     this.#chatIndex.clear();
@@ -872,6 +892,7 @@ class RecorderManager {
     // recorder.consentReminder: once per meeting, so the new half of a split recording does not repeat it.
     this.#consentReminder = this.#config.consentReminder === true && !continued;
     if (this.#consentReminder) this.#notify("Recording started", "Remember to tell attendees this meeting is being recorded.");
+    this.#publish(busEvents.recordingStarted({ title: this.#session.title, startedAt: this.#session.startTime }));
     this.#notify(
       "Meeting recording started",
       this.#config.audio === true
@@ -916,6 +937,8 @@ class RecorderManager {
     if (folder) {
       console.info("[Recorder] Recording saved");
       this.#notify("Meeting recording saved", folder);
+      const ended = busEvents.recordingEnded(folder);
+      if (ended) this.#publish(ended);
       // The live panel, when it is showing, takes the place of the viewer window.
       (this.#hooks.onRecordingFinished ?? this.#hooks.onFinished)?.(folder);
       // After the transcript is safely on disk; a failure here changes nothing already saved.
@@ -1061,9 +1084,11 @@ class RecorderManager {
       this.#setFolderSummary(folder, { phase: "done" });
       if (!quiet) this.#notify("Meeting summary saved", "summary.md is next to the transcript.");
       this.#hooks.onSummary?.(folder);
+      this.#publish(busEvents.summaryReady(folder));
     } else {
       console.warn(`[Recorder] Summary failed: ${result.error}`);
       this.#setFolderSummary(folder, { phase: "failed", attempt, error: String(result.error ?? "").slice(0, 200), retrying: false });
+      this.#publish(busEvents.summaryFailed(folder, result.error));
       this.#hooks.setTrayStatus?.("Summary failed, trying again later (or retry from the recordings viewer)", "summary");
       if (!quiet) this.#notify("Meeting summary failed", "The transcript was saved. Is the summary server (Strata) running? Retry from the recording viewer.");
     }

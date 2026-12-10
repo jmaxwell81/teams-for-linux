@@ -3351,6 +3351,148 @@
      "corr": null
     }
    }
+  },
+  {
+   "name": "an enabled rule notifies for recorder.summary.ready from teams-ii",
+   "rules": {
+    "version": 1,
+    "rules": [
+     {
+      "id": "recorder-summary-ready",
+      "enabled": true,
+      "stage": "ingress",
+      "priority": 50,
+      "when": {
+       "type": "recorder.summary.ready",
+       "origin": "teams-ii"
+      },
+      "then": [
+       {
+        "set": {
+         "title": "Meeting summary ready: {title}",
+         "body": "{summaryPath}"
+        }
+       },
+       {
+        "notify": {}
+       }
+      ]
+     }
+    ]
+   },
+   "stage": "ingress",
+   "event": {
+    "v": 1,
+    "id": "01JF0000000000000000000000",
+    "ts": 1796854218762,
+    "origin": "teams-ii",
+    "hops": [
+     "teams-ii"
+    ],
+    "type": "recorder.summary.ready",
+    "data": {
+     "folder": "2026-12-10 Standup",
+     "title": "Standup",
+     "summaryPath": "/rec/2026-12-10 Standup/summary.md"
+    },
+    "corr": null
+   },
+   "expect": {
+    "actions": [
+     {
+      "notify": {}
+     }
+    ],
+    "event": {
+     "v": 1,
+     "id": "01JF0000000000000000000000",
+     "ts": 1796854218762,
+     "origin": "teams-ii",
+     "hops": [
+      "teams-ii"
+     ],
+     "type": "recorder.summary.ready",
+     "data": {
+      "folder": "2026-12-10 Standup",
+      "title": "Meeting summary ready: Standup",
+      "summaryPath": "/rec/2026-12-10 Standup/summary.md",
+      "body": "/rec/2026-12-10 Standup/summary.md"
+     },
+     "corr": null
+    }
+   }
+  },
+  {
+   "name": "a rule limited to origin teams-ii ignores the same type from another app",
+   "rules": {
+    "version": 1,
+    "defaults": {
+     "ingress": "drop"
+    },
+    "rules": [
+     {
+      "id": "recorder-summary-ready",
+      "enabled": true,
+      "stage": "ingress",
+      "priority": 50,
+      "when": {
+       "type": "recorder.summary.ready",
+       "origin": "teams-ii"
+      },
+      "then": [
+       {
+        "set": {
+         "title": "Meeting summary ready: {title}",
+         "body": "{summaryPath}"
+        }
+       },
+       {
+        "notify": {}
+       }
+      ]
+     }
+    ]
+   },
+   "stage": "ingress",
+   "event": {
+    "v": 1,
+    "id": "01JF0000000000000000000000",
+    "ts": 1796854218762,
+    "origin": "outlook-ii",
+    "hops": [
+     "outlook-ii"
+    ],
+    "type": "recorder.summary.ready",
+    "data": {
+     "folder": "2026-12-10 Standup",
+     "title": "Standup",
+     "summaryPath": "/rec/2026-12-10 Standup/summary.md"
+    },
+    "corr": null
+   },
+   "expect": {
+    "actions": [
+     {
+      "drop": true
+     }
+    ],
+    "event": {
+     "v": 1,
+     "id": "01JF0000000000000000000000",
+     "ts": 1796854218762,
+     "origin": "outlook-ii",
+     "hops": [
+      "outlook-ii"
+     ],
+     "type": "recorder.summary.ready",
+     "data": {
+      "folder": "2026-12-10 Standup",
+      "title": "Standup",
+      "summaryPath": "/rec/2026-12-10 Standup/summary.md"
+     },
+     "corr": null
+    }
+   }
   }
  ],
  "invalid": [
@@ -9241,6 +9383,33 @@
    ],
    "type": "anything.at.all",
    "expect": true
+  },
+  {
+   "kind": "subscribe",
+   "name": "calendar.event.* matches the current calendar event",
+   "types": [
+    "calendar.event.*"
+   ],
+   "type": "calendar.event.current",
+   "expect": true
+  },
+  {
+   "kind": "subscribe",
+   "name": "recorder.* matches recorder.summary.ready",
+   "types": [
+    "recorder.*"
+   ],
+   "type": "recorder.summary.ready",
+   "expect": true
+  },
+  {
+   "kind": "subscribe",
+   "name": "notification.* does not match recorder events",
+   "types": [
+    "notification.*"
+   ],
+   "type": "recorder.recording.ended",
+   "expect": false
   }
  ]
 }

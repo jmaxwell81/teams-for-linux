@@ -27,14 +27,17 @@ class RulesStore {
   #timer = null;
   #onChange;
   #defaults;
+  #seed;
 
   /**
    * @param {object} o
    * @param {string} o.dir - the plugin data dir
    * @param {{ingress: string, egress: string}} o.defaults - written into a new file
+   * @param {object[]} [o.seedRules] - rules written into a new file
    * @param {(info: {version: number, hash: string}) => void} [o.onChange] - rules in force changed
    */
-  constructor({ dir, defaults, onChange = () => {} }) {
+  constructor({ dir, defaults, seedRules = [], onChange = () => {} }) {
+    this.#seed = seedRules;
     this.#dir = dir;
     this.#file = path.join(dir, FILE);
     this.#hist = path.join(dir, HISTORY_DIR);
@@ -50,7 +53,7 @@ class RulesStore {
   /** Read the file (creating it when missing) and start watching it. */
   start() {
     fs.mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
-    if (!fs.existsSync(this.#file)) this.#write({ version: 1, defaults: this.#defaults, rules: [] });
+    if (!fs.existsSync(this.#file)) this.#write({ version: 1, defaults: this.#defaults, rules: this.#seed });
     this.reload();
     try {
       this.#watcher = fs.watch(this.#dir, (_event, name) => {

@@ -316,6 +316,10 @@ The list is one JSON file, `recorder-vocabulary.json`, in the Teams II data fold
 
 The recorder has no MCP tools, so the list is not exposed there; the MCP add-on (`app/plugins/mcp`) only serves the AppBus.
 
+## AppBus events and calendar titles
+
+`recorder.publishToBus` (default on) announces recordings and summaries on [AppBus](appbus.md) so Outlook II and other apps can react: `recorder.recording.started`, `recorder.recording.ended`, `recorder.summary.ready` (with action items) and `recorder.summary.failed`. They carry titles, participant names and action items, never transcript text, and raise no notification unless you enable the `recorder-summary-ready` rule. When Outlook II reports the current calendar event and the Teams meeting name is empty, generic or starts with `Call with`, the event's subject becomes the recording title.
+
 ## Speech-to-text fallback
 
 When Live Captions are off or empty you can still get a transcript from a speech-to-text server **you run yourself**. Nothing is bundled and nothing is downloaded. Point `recorder.transcribe.endpoint` at any OpenAI-compatible `/v1/audio/transcriptions` server, for example the whisper.cpp server or faster-whisper-server:

@@ -49,10 +49,13 @@ class AppBus {
    * @param {string} o.dataDir - where appbus-rules.json lives
    * @param {(n: {title: string, body: string}) => void} o.notify - desktop notification
    * @param {{ingress: string, egress: string}} o.defaults
+   * @param {object[]} [o.seedRules] - rules a new rules file starts with
    * @param {number} [o.ringSize]
    * @param {string} [o.busDir] - socket directory (tests)
    * @param {number} [o.rescanMs]
    * @param {object} [o.log]
+   * @param {string[]} [o.types] - subscriptions sent to peers (default notification.* and calendar.event.*)
+   * @param {(event: object) => void} [o.onReceive] - an accepted event that is not a notification (after ingress rules)
    * @param {() => number} [o.now]
    */
   constructor(o) {
@@ -62,12 +65,14 @@ class AppBus {
       version: o.version,
       dir: o.busDir,
       rescanMs: o.rescanMs,
+      types: o.types ?? ["notification.*", "calendar.event.*"],
       log: this.#o.log,
       onEvent: (event, from) => this.#incoming(event, from),
     });
     this.#store = new RulesStore({
       dir: o.dataDir,
       defaults: o.defaults,
+      seedRules: o.seedRules,
       onChange: ({ version, hash }) => this.#rulesChanged(version, hash),
     });
   }
@@ -118,20 +123,46 @@ class AppBus {
     this.#o.notify({ title: event.origin === this.#o.app ? title : `${event.origin}: ${title}`, body: String(d.body ?? "") });
   }
 
+  // Ingress for an event that is not a notification: the default action (notify) must not show it, only a rule that asks
+  // for notify does, and only a rule's drop stops it reaching plugins. Told apart by evaluating with each default.
+  #ingressOther(event) {
+    const doc = this.#store.doc;
+    const quiet = evaluate({ ...doc, defaults: { ...doc.defaults, ingress: "drop" } }, "ingress", event);
+    const loud = evaluate({ ...doc, defaults: { ...doc.defaults, ingress: "notify" } }, "ingress", event);
+    const defaulted = quiet.actions[0]?.drop === true && loud.actions[0]?.notify !== undefined;
+    return { res: quiet, dropped: !defaulted && quiet.actions[0]?.drop === true, shown: !defaulted && quiet.actions.some((a) => a.notify) };
+  }
+
   #incoming(event, from) {
-    const res = evaluate(this.#store.doc, "ingress", event);
-    const actions = res.actions.map((a) => Object.keys(a)[0]);
+    const isNotification = event.type.startsWith("notification.");
+    const other = isNotification ? null : this.#ingressOther(event);
+    const res = other ? other.res : evaluate(this.#store.doc, "ingress", event);
+    const actions = other ? (other.dropped ? ["drop"] : other.shown ? ["notify"] : []) : res.actions.map((a) => Object.keys(a)[0]);
     this.#record({ id: event.id, ts: event.ts, seenAt: this.#o.now(), direction: "in", from, origin: event.origin, type: event.type, data: res.event.data, actions });
-    for (const a of res.actions) {
-      if (a.drop) this.#stats.ingressDropped++;
-      else if (a.notify && event.type.startsWith("notification.")) {
-        this.#stats.ingressNotified++;
+    if (other) {
+      if (other.dropped) this.#stats.ingressDropped++;
+      else {
+        if (other.shown) this.#showIngress(res.event);
         try {
-          this.#show(res.event);
+          this.#o.onReceive?.(res.event);
         } catch (error) {
-          this.#o.log.warn?.("[appbus] notify failed", { message: error.message });
+          this.#o.log.warn?.("[appbus] receive handler failed", { message: error.message });
         }
       }
+      return;
+    }
+    for (const a of res.actions) {
+      if (a.drop) this.#stats.ingressDropped++;
+      else if (a.notify) this.#showIngress(res.event);
+    }
+  }
+
+  #showIngress(event) {
+    this.#stats.ingressNotified++;
+    try {
+      this.#show(event);
+    } catch (error) {
+      this.#o.log.warn?.("[appbus] notify failed", { message: error.message });
     }
   }
 
