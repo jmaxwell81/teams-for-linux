@@ -107,6 +107,7 @@ While you record, the transcript is visible in a panel docked on the right edge 
 - Captions show the speaker in bold and the time; meeting chat rows are shaded and tagged. It follows the newest line until you scroll up, then offers **Jump to latest**. The last 200 rows are shown, each cut to 2000 characters; the full text is in the recording.
 - **Start recording** / **Stop recording** does what the menu item does.
 - Switches for **Screenshots** (and their interval), **Audio**, **Meeting chat** and **Auto-start on call** write to `config.json` through the same path as the settings window, so both always agree. Screenshots and the interval apply to the recording that is running. Audio starts and stops in it too, but only if Teams was loaded with `recorder.audio` on; otherwise reload the Teams page (`Ctrl+R`) once.
+- **Catch me up** summarizes the last stretch of the call with the summary model. It covers the last 30 seconds by default (`recorder.catchUpSeconds`, 10 to 120); the drop-down next to the button picks 30 seconds, 1 minute, 90 seconds or 2 minutes for one request.
 - **Open folder** opens the recording's folder. **Open full viewer** opens the [viewer](#the-viewer).
 - When you stop, the panel stays open and says **Saved** with an **Open transcript** button. The viewer window is not opened over the panel; if the panel is closed or turned off, the viewer opens as before.
 

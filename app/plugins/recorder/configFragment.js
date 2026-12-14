@@ -22,6 +22,7 @@ module.exports = {
         "chatSaveMenu": true,
         "publishToBus": true,
         "recentRecordings": 15,
+        "catchUpSeconds": 30,
         "consentReminder": false,
         "splitOnNameChange": false,
         "retention": {
@@ -121,6 +122,10 @@ module.exports = {
         "chatSaveMenu": {
           "type": "boolean",
           "describe": "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on."
+        },
+        "catchUpSeconds": {
+          "type": "number",
+          "describe": "How far back \"Catch me up\" in the live panel summarizes, in seconds (10-120). Default 30. The panel's own drop-down can pick another span for one request."
         },
         "recentRecordings": {
           "type": "number",
@@ -312,6 +317,7 @@ module.exports = {
               "recorder.chatSaveButton",
               "recorder.chatSaveMenu",
               "recorder.publishToBus",
+              "recorder.catchUpSeconds",
               "recorder.recentRecordings",
               "recorder.consentReminder",
               "recorder.splitOnNameChange"
@@ -501,6 +507,12 @@ module.exports = {
       },
       "recorder.publishToBus": {
         "label": "Announce recordings and summaries on AppBus"
+      },
+      "recorder.catchUpSeconds": {
+        "label": "Catch me up covers the last (seconds)",
+        "min": 10,
+        "max": 120,
+        "integer": true
       },
       "recorder.recentRecordings": {
         "label": "Recordings shown in the list",

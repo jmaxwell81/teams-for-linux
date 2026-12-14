@@ -2031,6 +2031,7 @@
         "chatSaveMenu": true,
         "publishToBus": true,
         "recentRecordings": 15,
+        "catchUpSeconds": 30,
         "consentReminder": false,
         "splitOnNameChange": false,
         "retention": {
@@ -2152,6 +2153,12 @@
           "type": "boolean",
           "default": true,
           "description": "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on."
+        },
+        {
+          "path": "catchUpSeconds",
+          "type": "number",
+          "default": 30,
+          "description": "How far back \"Catch me up\" in the live panel summarizes, in seconds (10-120). Default 30. The panel's own drop-down can pick another span for one request."
         },
         {
           "path": "recentRecordings",

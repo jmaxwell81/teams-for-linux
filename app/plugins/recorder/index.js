@@ -223,8 +223,13 @@ class RecorderManager {
    * "Catch me up": summarize the last `seconds` of the running recording with the summary model. Resolves with
    * { ok, text | error } and never throws.
    */
+  /** recorder.catchUpSeconds: the default span of "Catch me up" (10-120, default 30). */
+  catchUpSeconds() {
+    return Math.max(10, Math.min(120, Math.round(Number(this.#config.catchUpSeconds)) || 30));
+  }
+
   async catchUp(seconds) {
-    const span = Math.max(10, Math.min(3600, Math.round(Number(seconds)) || 120));
+    const span = Math.max(10, Math.min(120, Math.round(Number(seconds)) || this.catchUpSeconds()));
     if (!this.#session) return { ok: false, error: "Not recording." };
     try {
       const from = Date.now() - this.#session.startTime - span * 1000;
@@ -309,6 +314,7 @@ class RecorderManager {
       autoStartOnMeeting: c.autoStartOnMeeting === true,
     };
     const s = this.#session;
+    options.catchUpSeconds = this.catchUpSeconds();
     options.captionWarning = this.isRecording() ? this.#watchdog.warning : "";
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     options.consentReminder = Boolean(s) && this.#consentReminder;

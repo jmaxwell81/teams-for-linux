@@ -296,6 +296,26 @@
 
   // A catch-up belongs to the meeting it was asked in: it closes out when that recording stops or another starts.
   let catchFor = null;
+  // recorder.catchUpSeconds is the drop-down's default; once you pick a span yourself it stays yours.
+  let catchPicked = false;
+  let catchDefault = 0;
+  function syncCatchSpan(seconds) {
+    const select = $("catch-secs");
+    if (!seconds || catchPicked || seconds === catchDefault) return;
+    catchDefault = seconds;
+    if (![...select.options].some((o) => Number(o.value) === seconds)) {
+      const option = document.createElement("option");
+      option.value = String(seconds);
+      option.textContent = seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} sec`;
+      const after = [...select.options].find((o) => Number(o.value) > seconds);
+      select.insertBefore(option, after || null);
+    }
+    select.value = String(seconds);
+  }
+  $("catch-secs").addEventListener("change", () => {
+    catchPicked = true;
+  });
+
   function clearCatchUp() {
     catchFor = null;
     const out = $("catch-out");
@@ -344,6 +364,7 @@
     $("state").dataset.state = live.recording ? "recording" : saved ? "saved" : "idle";
     $("btn-toggle").textContent = live.recording ? "Stop recording" : "Start recording";
     if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
+    syncCatchSpan(live.catchUpSeconds);
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;

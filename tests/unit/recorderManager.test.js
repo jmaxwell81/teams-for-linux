@@ -381,3 +381,17 @@ describe('RecorderManager: consent reminder, split on name change, retention', (
 		assert.strictEqual(manager.getRetentionPlan().count, 0, 'too young');
 	});
 });
+
+describe('RecorderManager: catch me up span', () => {
+	const spanWith = (value) => {
+		const Manager = require(managerPath);
+		return new Manager({ recorder: { enabled: true, saveDir: base, ...(value === undefined ? {} : { catchUpSeconds: value }) } }, { getMainWebContents: () => main }).catchUpSeconds();
+	};
+	it('defaults to 30 seconds and stays within 10 to 120', () => {
+		assert.strictEqual(spanWith(undefined), 30);
+		assert.strictEqual(spanWith(90), 90);
+		assert.strictEqual(spanWith(5), 10);
+		assert.strictEqual(spanWith(900), 120);
+		assert.strictEqual(spanWith('abc'), 30);
+	});
+});
