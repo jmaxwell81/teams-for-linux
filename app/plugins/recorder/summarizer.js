@@ -13,6 +13,7 @@ const DEFAULT_ENDPOINTS = { ollama: "http://localhost:11434", openai: "http://lo
 const DEFAULT_OLLAMA_MODEL = "llama3";
 const CHUNK_CHARS = 12000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_ANSWER_TOKENS = 4096;
 
 /** One prompt line; chat rows are tagged and carry their attachment names so the summary can mention them. */
 function promptLine(e) {
@@ -153,7 +154,16 @@ async function complete(prompt, resolved, fetchFn, timeoutMs, signal) {
   }
   const json = await postJson(
     `${resolved.base}/v1/chat/completions`,
-    { model: resolved.model, messages: [{ role: "user", content: prompt }], stream: false },
+    // Reasoning models (Qwen3.x on llama.cpp or Strata) otherwise think for tens of thousands of tokens before the first word of the
+    // summary, which is what made calls take minutes and time out. Thinking off and a cap on the answer keep a run to seconds.
+    {
+      model: resolved.model,
+      messages: [{ role: "user", content: prompt }],
+      stream: false,
+      max_tokens: MAX_ANSWER_TOKENS,
+      chat_template_kwargs: { enable_thinking: false },
+      reasoning_effort: "none",
+    },
     fetchFn,
     timeoutMs,
     signal,
