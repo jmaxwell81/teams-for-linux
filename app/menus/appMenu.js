@@ -34,6 +34,10 @@ exports = module.exports = (Menus) => ({
             label: "New instance",
             click: () => openNewInstance(),
           },
+          {
+            label: "New instance (same sign-in)",
+            click: () => openNewInstance({ cloneSession: true }),
+          },
         ]
       : []),
     ...(Menus.configGroup.startupConfig.quickChat?.enabled

@@ -332,6 +332,8 @@ The first start of an instance copies `config.json` from the main profile and ad
 
 Recordings from every instance go to the same recordings folder (a clash in the same minute gets a ` (2)` suffix). Set `recorder.saveDir` in an instance's config to keep them apart.
 
-The tray menu and the app menu have a **New instance** entry that does the same as `--instance new`. It appears only when Teams II was started through the `teams-ii` launcher (which sets `TEAMS_II_LAUNCHER`), so a stock install does not show it.
+`teams-ii --instance NAME --clone-session` also copies the main profile's Teams sign-in (cookies, local and session storage, IndexedDB, service workers; not the caches) the first time the instance is created, so the copy opens already signed in to the same account. Do it with the main instance closed when you can: copying a database while Teams writes to it can leave a copy that asks you to sign in. An instance that already exists is never overwritten. Microsoft may still ask you to confirm the sign-in on a "new device".
+
+The tray menu and the app menu have **New instance** (same as `--instance new`) and **New instance (same sign-in)** (adds `--clone-session`). It appears only when Teams II was started through the `teams-ii` launcher (which sets `TEAMS_II_LAUNCHER`), so a stock install does not show it.
 
 The first run also writes `~/.local/share/applications/teams-ii-name.desktop`, and the main launcher has a **New Teams II instance** right-click action. Pass `--remote-debugging-port=PORT` with a different port per instance if you debug more than one.

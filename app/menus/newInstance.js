@@ -7,10 +7,10 @@ const { spawn } = require("node:child_process");
  */
 const launcherPath = (env = process.env) => (typeof env.TEAMS_II_LAUNCHER === "string" && env.TEAMS_II_LAUNCHER.startsWith("/") ? env.TEAMS_II_LAUNCHER : null);
 
-function openNewInstance({ env = process.env, spawnFn = spawn } = {}) {
+function openNewInstance({ env = process.env, spawnFn = spawn, cloneSession = false } = {}) {
   const launcher = launcherPath(env);
   if (!launcher) return false;
-  const child = spawnFn(launcher, ["--instance", "new"], { detached: true, stdio: "ignore", env: { ...env, TEAMS_II_INSTANCE: "" } });
+  const child = spawnFn(launcher, ["--instance", "new", ...(cloneSession ? ["--clone-session"] : [])], { detached: true, stdio: "ignore", env: { ...env, TEAMS_II_INSTANCE: "" } });
   child.on?.("error", (error) => console.warn("[Menus] Could not start a new instance:", error.code ?? error.message));
   child.unref?.();
   return true;

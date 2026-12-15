@@ -23,5 +23,7 @@ describe('New instance menu entry', () => {
 		assert.strictEqual(calls[0].opts.detached, true);
 		assert.strictEqual(calls[0].opts.env.TEAMS_II_INSTANCE, '');
 		assert.strictEqual(calls[1], 'unref');
+		openNewInstance({ env: { TEAMS_II_LAUNCHER: '/x/teams-ii' }, spawnFn, cloneSession: true });
+		assert.deepStrictEqual(calls[2].args, ['--instance', 'new', '--clone-session']);
 	});
 });
