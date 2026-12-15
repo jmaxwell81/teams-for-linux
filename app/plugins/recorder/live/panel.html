@@ -35,43 +35,50 @@
     <button type="button" id="btn-cancel-summary" class="btn" hidden>Cancel summary</button>
     <button type="button" id="btn-transcript" class="btn">Open transcript</button>
   </div>
-  <section class="catchup" aria-label="Catch me up">
-    <button type="button" id="btn-catchup" class="btn primary">Catch me up</button>
-    <label>last <select id="catch-secs" aria-label="How far back to summarize">
-      <option value="30" selected>30 sec</option>
-      <option value="60">1 min</option>
-      <option value="90">90 sec</option>
-      <option value="120">2 min</option>
-    </select></label>
+  <section class="actions" aria-label="Catch up">
+    <div class="row-line">
+      <button type="button" id="btn-catchup" class="btn primary">Catch me up</button>
+      <select id="catch-secs" aria-label="How far back to summarize" title="How far back to summarize">
+        <option value="30" selected>30 sec</option>
+        <option value="60">1 min</option>
+        <option value="90">90 sec</option>
+        <option value="120">2 min</option>
+      </select>
+      <button type="button" id="btn-pull" class="btn" title="Read the open meeting chat now and add it to this recording">Pull chat</button>
+      <span id="pull-out" class="elapsed" role="status"></span>
+    </div>
     <div id="catch-out" class="catch-out" hidden role="status"></div>
   </section>
-  <section class="catchup" aria-label="Pull chat">
-    <button type="button" id="btn-pull" class="btn primary" title="Read the open meeting chat now and add it to this recording">Pull chat now</button>
-    <span id="pull-out" class="elapsed" role="status"></span>
-  </section>
-  <section class="catchup" id="snap" aria-label="Screenshot" hidden>
-    <div class="snap-buttons">
-      <button type="button" class="btn" data-snap="region" title="Drag a region (or click for a preset size) on a frozen picture of the screen">Region</button>
-      <button type="button" class="btn" data-snap="full" title="The whole screen under the cursor">Full screen</button>
-      <button type="button" class="btn" data-snap="teams" title="The Teams window (the meeting stage when it is known)">Teams window</button>
-      <button type="button" class="btn" data-snap="clipboard" title="The image on the clipboard">Clipboard</button>
-    </div>
-    <div class="snap-monitors">
-      <label>Picker on <select id="snap-picker-monitor" aria-label="Monitor the region picker opens on"></select></label>
-      <label>Capture from <select id="snap-capture-monitor" aria-label="Monitor Region and Full screen capture"></select></label>
-      <label>Picker size <select id="snap-picker-size" aria-label="Region picker size, percent of its monitor"></select></label>
-    </div>
-    <div class="snap-region" id="snap-region">
-      <span id="region-text" class="elapsed">Interval screenshots: the Teams window</span>
-      <button type="button" class="btn" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
-      <button type="button" class="btn" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
-      <button type="button" class="btn" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
-      <label><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
-      <span id="region-hint" class="elapsed" role="status" hidden></span>
-      <span id="region-out" class="elapsed" role="status"></span>
+  <section class="actions" id="snap" aria-label="Screenshot" hidden>
+    <div class="row-line snap-buttons" role="group" aria-label="Take a screenshot">
+      <span class="group-label">Screenshot</span>
+      <button type="button" class="btn sm" data-snap="region" title="Drag a region (or click for a preset size) on a frozen picture of the screen">Region</button>
+      <button type="button" class="btn sm" data-snap="full" title="The whole screen under the cursor">Screen</button>
+      <button type="button" class="btn sm" data-snap="teams" title="The Teams window (the meeting stage when it is known)">Teams</button>
+      <button type="button" class="btn sm" data-snap="clipboard" title="The image on the clipboard">Clipboard</button>
     </div>
     <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
     <span id="snap-out" class="elapsed" role="status"></span>
+    <details class="settings">
+      <summary>Screenshot settings</summary>
+      <div class="grid">
+        <label for="snap-picker-monitor">Picker on</label>
+        <select id="snap-picker-monitor" aria-label="Monitor the region picker opens on"></select>
+        <label for="snap-capture-monitor">Capture from</label>
+        <select id="snap-capture-monitor" aria-label="Monitor Region and Full screen capture"></select>
+        <label for="snap-picker-size">Picker size</label>
+        <select id="snap-picker-size" aria-label="Region picker size, percent of its monitor"></select>
+      </div>
+      <div class="snap-region" id="snap-region">
+        <span id="region-text" class="elapsed">Interval screenshots: the Teams window</span>
+        <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
+        <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
+        <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
+        <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
+        <span id="region-hint" class="elapsed" role="status" hidden></span>
+        <span id="region-out" class="elapsed" role="status"></span>
+      </div>
+    </details>
   </section>
   <main id="rows" tabindex="-1" aria-live="polite"></main>
   <button type="button" id="jump" class="btn jump" hidden>Jump to latest</button>
