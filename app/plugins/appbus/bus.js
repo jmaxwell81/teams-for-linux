@@ -62,6 +62,7 @@ class AppBus {
     this.#o = { ringSize: 500, log: console, now: Date.now, ...o };
     this.#node = new AppBusNode({
       app: o.app,
+      family: o.family,
       version: o.version,
       dir: o.busDir,
       rescanMs: o.rescanMs,

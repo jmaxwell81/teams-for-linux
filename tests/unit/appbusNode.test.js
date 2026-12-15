@@ -65,6 +65,16 @@ describe('AppBus node', () => {
     assert.ok(await until(() => b.got.length === 1));
   });
 
+  it('two Teams II instances (same family) keep separate sockets and do not dial each other, but both reach Outlook II', async () => {
+    setup();
+    const a = make('teams-ii', { family: 'teams-ii' });
+    const b = make('teams-ii-work', { family: 'teams-ii' });
+    const o = make('outlook-ii');
+    for (const n of [a, b, o]) await n.node.start();
+    assert.ok(await until(() => o.node.peers().filter((p) => p.connected).length === 2));
+    assert.deepStrictEqual(a.node.peers().map((p) => p.app), ['outlook-ii']);
+    assert.deepStrictEqual(b.node.peers().map((p) => p.app), ['outlook-ii']);
+  });
   it('drops a repeated id, an event that already carries this node in hops, and v greater than 1', async () => {
     setup();
     const a = make('outlook-ii');

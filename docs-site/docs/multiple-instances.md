@@ -309,3 +309,27 @@ $HOME/.config/
 
 - [Configuration Options](configuration.md) - All available configuration options
 - [Troubleshooting](troubleshooting.md) - General troubleshooting guide
+
+## Teams II: the `--instance` launcher
+
+
+Teams II keeps a lock per profile folder, so a second copy only needs its own profile. The `teams-ii` launcher does that for you:
+
+```bash
+teams-ii --instance work      # profile ~/.config/teams-ii-work
+teams-ii --instance new       # the next free number (teams-ii-2, teams-ii-3, ...)
+```
+
+The first start of an instance copies `config.json` from the main profile and adjusts what would otherwise collide. It does not copy the sign-in, so each instance signs in on its own (another account or tenant works). Later starts reuse the instance's own config, so you can change it afterwards.
+
+| Setting | In an instance |
+|---|---|
+| `app.title`, `window.class` | `Teams II (name)` and `teams-ii-name`, so its tray tooltip, taskbar group and notifications are separate |
+| `mcp.port` | the next free port from 47894 (the main instance keeps 47893) |
+| `appbus.appName` | `teams-ii-name`, so its AppBus socket does not replace the main one. Instances of Teams II do not talk to each other on the bus; each still reaches Outlook II. Notifications arrive tagged `teams-ii-name: ...` |
+| Global shortcuts (`recorder.livePanel.shortcut`, `recorder.snap.shortcut`, `recorder.snap.fullShortcut`) | empty, so they do not fight the main instance for the same keys |
+| `servicenow` | off |
+
+Recordings from every instance go to the same recordings folder (a clash in the same minute gets a ` (2)` suffix). Set `recorder.saveDir` in an instance's config to keep them apart.
+
+The first run also writes `~/.local/share/applications/teams-ii-name.desktop`, and the main launcher has a **New Teams II instance** right-click action. Pass `--remote-debugging-port=PORT` with a different port per instance if you debug more than one.

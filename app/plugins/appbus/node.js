@@ -94,6 +94,12 @@ class AppBusNode {
     }
   }
 
+  /** Another instance of the same app (family "teams-ii": teams-ii, teams-ii-work, ...): it shows its own notifications, so it is not a peer. */
+  #sibling(name) {
+    const family = this.#o.family;
+    return Boolean(family) && (name === family || name.startsWith(`${family}-`));
+  }
+
   /** Other nodes found in the registry. */
   #discover() {
     let names;
@@ -103,7 +109,7 @@ class AppBusNode {
       return [];
     }
     const ext = this.#loc.windows ? ".json" : ".sock";
-    return names.filter((n) => n.endsWith(ext)).map((n) => n.slice(0, -ext.length)).filter((a) => APP_RE.test(a) && a !== this.#o.app);
+    return names.filter((n) => n.endsWith(ext)).map((n) => n.slice(0, -ext.length)).filter((a) => APP_RE.test(a) && a !== this.#o.app && !this.#sibling(a));
   }
 
   #endpointOf(app) {

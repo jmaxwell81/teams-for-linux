@@ -30,8 +30,11 @@ exports.activate = async (ctx) => {
   const core = ctx.core;
   const cfg = () => core.config().appbus ?? {};
   const version = require("../../../package.json").version;
+  // Another Teams II instance (teams-ii --instance NAME) names itself appbus.appName so its socket does not take over this one's.
+  const appName = /^teams-ii(-[a-z0-9-]{1,20})?$/.test(cfg().appName ?? "") ? cfg().appName : "teams-ii";
   bus = new AppBus({
-    app: "teams-ii",
+    app: appName,
+    family: "teams-ii",
     version,
     dataDir: ctx.storage.dir,
     ringSize: cfg().recentEvents,

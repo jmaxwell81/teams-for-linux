@@ -8,6 +8,7 @@ module.exports = {
     "appbus": {
       "default": {
         "enabled": true,
+        "appName": "teams-ii",
         "publishNotifications": true,
         "recentEvents": 500,
         "defaultIngress": "notify",
@@ -19,6 +20,10 @@ module.exports = {
         "enabled": {
           "type": "boolean",
           "describe": "Run the AppBus node. Local sockets only, never TCP."
+        },
+        "appName": {
+          "type": "string",
+          "describe": "This instance's name on the bus: teams-ii, or teams-ii-NAME for a second instance started with teams-ii --instance NAME (that launcher sets it). Instances of Teams II do not talk to each other over the bus. Applies after a restart."
         },
         "publishNotifications": {
           "type": "boolean",
