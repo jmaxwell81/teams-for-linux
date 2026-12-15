@@ -2,6 +2,7 @@ const { shell } = require("electron");
 const buildProfilesMenu = require("./profilesMenu");
 const buildThemesMenu = require("./themesMenu");
 const themeIcon = require("./themeIcon");
+const { launcherPath, openNewInstance } = require("./newInstance");
 
 // Plugins > <plugin name>: each plugin's own entries (ctx.ui.menuItem), the same on the app menu and the tray.
 // Nothing here knows any plugin; see PluginManager.menuGroups.
@@ -27,6 +28,14 @@ exports = module.exports = (Menus) => ({
       label: "Return to Teams",
       click: () => Menus.returnToTeams(),
     },
+    ...(launcherPath()
+      ? [
+          {
+            label: "New instance",
+            click: () => openNewInstance(),
+          },
+        ]
+      : []),
     ...(Menus.configGroup.startupConfig.quickChat?.enabled
       ? [
           {

@@ -332,4 +332,6 @@ The first start of an instance copies `config.json` from the main profile and ad
 
 Recordings from every instance go to the same recordings folder (a clash in the same minute gets a ` (2)` suffix). Set `recorder.saveDir` in an instance's config to keep them apart.
 
+The tray menu and the app menu have a **New instance** entry that does the same as `--instance new`. It appears only when Teams II was started through the `teams-ii` launcher (which sets `TEAMS_II_LAUNCHER`), so a stock install does not show it.
+
 The first run also writes `~/.local/share/applications/teams-ii-name.desktop`, and the main launcher has a **New Teams II instance** right-click action. Pass `--remote-debugging-port=PORT` with a different port per instance if you debug more than one.
