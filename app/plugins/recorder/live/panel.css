@@ -103,3 +103,23 @@ select { font: inherit; font-size: 12px; color: var(--text); background: var(--s
 .settings .grid label { color: var(--muted); }
 .settings .check { display: inline-flex; align-items: center; gap: 5px; flex-basis: 100%; }
 .autolink { color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+/* Cleaner layout: tools only while recording, one-line rows, options folded away. */
+.row-line .btn.sm.primary { font-weight: 600; }
+.note:empty { display: none; }
+.note { display: block; margin-top: 4px; font-size: 11px; }
+.link { all: unset; cursor: pointer; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.link:hover, .link:focus-visible { color: var(--text); }
+.chat-save { margin-top: 2px; }
+#snap-caption { margin: 8px 0 0; }
+.settings summary > span { color: inherit; }
+.actions { padding-bottom: 6px; }
+.controls { padding: 6px 14px 10px; display: block; }
+.controls .opts { margin-bottom: 8px; }
+.opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 8px; }
+.opt-grid .wide { grid-column: 1 / -1; }
+.opt-grid label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.controls .buttons { display: flex; gap: 6px; padding-top: 0; }
+.controls .buttons .btn { flex: 1; padding: 3px 6px; font-size: 12px; white-space: nowrap; }
+.group-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.empty { font-size: 12px; }

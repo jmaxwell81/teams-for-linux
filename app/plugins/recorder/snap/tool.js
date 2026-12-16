@@ -10,7 +10,7 @@ const { chooseBackends, grabWithTool, grabFirst, isWayland } = require("./backen
 const { openPicker } = require("./pickerWindow");
 const { resolveDisplay, validMonitorSpec, describeDisplays, validPickerPercent, DEFAULT_PERCENT } = require("./displays");
 
-const MODES = new Set(["region", "full", "teams", "clipboard"]);
+const MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 
 /**
  * Takes a screenshot by hand and hands the PNG to `deliver` (RecorderManager.addManualShot): the Teams window, the whole
@@ -75,17 +75,17 @@ class SnapTool {
 
   /**
    * Capture and add to the recording. Never throws; one capture at a time.
-   * @param {"region"|"full"|"teams"|"clipboard"} mode
+   * @param {"region"|"full"|"teams"|"clipboard"|"saved"} mode ("saved": the region chosen for the interval screenshots, taken at once)
    * @returns {Promise<{ok: true, message: string} | {ok: false, error?: string, canceled?: boolean}>}
    */
-  async capture(mode, { caption = "" } = {}) {
+  async capture(mode, { caption = "", region = null } = {}) {
     if (!MODES.has(mode)) return { ok: false, error: "Unknown capture mode." };
     if (!this.isEnabled()) return { ok: false, error: "Screenshots are turned off (recorder.snap.enabled)." };
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
       await this.#readCursor();
-      const png = await this.#grab(mode);
+      const png = await this.#grab(mode, region);
       if (!png) return { ok: false, canceled: true };
       const added = await this.#o.deliver(png, caption);
       if (!added.ok) return this.#fail(added.error);
@@ -106,8 +106,16 @@ class SnapTool {
     return { ok: false, error: text };
   }
 
-  async #grab(mode) {
+  async #grab(mode, region = null) {
     if (mode === "teams") return this.#grabTeams();
+    if (mode === "saved") {
+      const saved = validateRegion(region);
+      if (!saved) throw new Error("No region has been chosen yet. Use Choose region first.");
+      const { image } = await this.#grabDisplay(saved.monitor);
+      const rect = regionToPixels(saved, image.getSize());
+      if (!rect) throw new Error("The saved region does not fit the monitor. Choose it again.");
+      return image.crop(rect).toPNG();
+    }
     if (mode === "clipboard") {
       const image = this.#electron.clipboard.readImage();
       if (image.isEmpty()) throw new Error("The clipboard has no image.");

@@ -25,6 +25,7 @@ function fakeImage(seed, { width = 800, height = 400, empty = false } = {}) {
 		getSize: () => ({ width, height }),
 		resize: (o) => (o.height ? { toBitmap: () => bitmap(seed) } : (img.resizes.push(o), fakeImage(seed, { width: o.width, height: Math.round((o.width * height) / width) }))),
 		crop: (r) => (img.crops.push(r), fakeImage(seed, { width: r.width, height: r.height })),
+		toPNG: () => Buffer.from('png'),
 		toJPEG: (q) => Buffer.from(`jpeg-${seed}-q${q}-${width}x${height}`),
 	};
 	return img;
@@ -555,6 +556,23 @@ describe('SnapTool.grabDisplay and chooseRegion', () => {
 		const tool = make({ WAYLAND_DISPLAY: 'w', XDG_CURRENT_DESKTOP: 'sway' }, { captureMonitor: 'primary' });
 		const res = await tool.chooseRegion();
 		assert.deepStrictEqual(res, { ok: true, region: { monitor: 'primary', x: 0.2, y: 0.2, width: 0.8, height: 0.8 } });
+	});
+
+	it('capture("saved") crops the saved region at once, with no picker, and says so when none is saved', async () => {
+		let delivered = null;
+		const tool = new SnapTool({
+			electron, platform: 'linux', env: { WAYLAND_DISPLAY: 'w', XDG_CURRENT_DESKTOP: 'sway' }, tmpDir: tmp, getConfig: () => ({}),
+			getTeams: () => null, getStageRect: () => null, getTeamsBounds: () => null, notify: () => {},
+			deliver: (png) => ((delivered = png), { ok: true, recording: true, elapsed: '00:01' }),
+			execFile: (cmd, args, opts, cb) => { fs.writeFileSync(args.at(-1), 'png'); cb(null); },
+		});
+		const none = await tool.capture('saved', { region: null });
+		assert.strictEqual(none.ok, false);
+		assert.match(none.error, /No region has been chosen/);
+		picked = null; // the picker must not open
+		const res = await tool.capture('saved', { region: { monitor: '1', x: 0.1, y: 0.1, width: 0.5, height: 0.5 } });
+		assert.strictEqual(res.ok, true);
+		assert.ok(delivered);
 	});
 
 	it('chooseRegion pins "cursor" to the monitor number, reports a cancel, and never throws', async () => {

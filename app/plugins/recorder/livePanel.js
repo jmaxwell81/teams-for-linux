@@ -11,7 +11,7 @@ const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
 const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
-const SNAP_MODES = new Set(["region", "full", "teams", "clipboard"]);
+const SNAP_MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
 const OPTIONS = {
   screenshots: { path: "recorder.screenshots", valid: (v) => typeof v === "boolean" },
@@ -253,17 +253,17 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-hide", (event) => mine(event) && (this.hide(), true));
     // The edge handle: ready for its first state, or asks to open the panel.
     ipcMain.handle("plugin:recorder:local-live-handle-ready", (event) => this.#host?.ownsHandle(event.sender) === true && (this.#host.pushHandle(), true));
-    // Take a screenshot by hand (region, full screen, Teams window or the clipboard image) and add it to the recording.
+    // Take a screenshot by hand (region, full screen, Teams window, the clipboard image or the saved interval region) and add it to the recording.
     // The panel steps aside first for the grabs that would otherwise contain it.
     ipcMain.handle("plugin:recorder:local-live-snap", async (event, req) => {
       if (!mine(event) || !this.#snap || !SNAP_MODES.has(req?.mode)) return { ok: false, error: "denied" };
-      const hide = (req.mode === "region" || req.mode === "full") && this.isVisible();
+      const hide = (req.mode === "region" || req.mode === "full" || req.mode === "saved") && this.isVisible();
       if (hide) {
         this.hide();
         await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
       }
       try {
-        return await this.#snap.capture(req.mode, { caption: String(req.caption ?? "").slice(0, 500) });
+        return await this.#snap.capture(req.mode, { caption: String(req.caption ?? "").slice(0, 500), region: this.#getConfig()?.screenshotRegion });
       } finally {
         if (hide) this.show();
       }

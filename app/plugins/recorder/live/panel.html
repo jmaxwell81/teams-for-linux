@@ -35,53 +35,52 @@
     <button type="button" id="btn-cancel-summary" class="btn" hidden>Cancel summary</button>
     <button type="button" id="btn-transcript" class="btn">Open transcript</button>
   </div>
-  <section class="actions" aria-label="Catch up">
-    <div class="row-line">
-      <button type="button" id="btn-catchup" class="btn primary">Catch me up</button>
+  <section class="actions" aria-label="Live tools">
+    <div class="row-line" id="live-tools">
+      <button type="button" id="btn-catchup" class="btn sm primary" title="Summarize the last stretch of the meeting">Catch me up</button>
       <select id="catch-secs" aria-label="How far back to summarize" title="How far back to summarize">
         <option value="30" selected>30 sec</option>
         <option value="60">1 min</option>
         <option value="90">90 sec</option>
         <option value="120">2 min</option>
       </select>
-      <button type="button" id="btn-pull" class="btn" title="Read the open meeting chat now and add it to this recording">Pull chat</button>
-      <button type="button" id="btn-notes" class="btn" title="Read the meeting's Notes tab (open it first) and save it as notes.md with this recording">Pull notes</button>
-      <span id="pull-out" class="elapsed" role="status"></span>
+      <button type="button" id="btn-pull" class="btn sm" title="Read the open meeting chat now and add it to this recording">Pull chat</button>
+      <button type="button" id="btn-notes" class="btn sm" title="Read the meeting's Notes tab (open it first) and save it with this recording">Pull notes</button>
     </div>
+    <span id="pull-out" class="elapsed note" role="status"></span>
     <div class="row-line chat-save" id="chat-save">
-      <label for="chat-range" class="group-label">Chat range</label>
       <select id="chat-range" aria-label="How far back to record the chat" title="How far back Record this chat goes">
         <option value="all" selected>Whole chat</option>
         <option value="week">This week</option>
         <option value="today">Today</option>
       </select>
-      <button type="button" id="btn-start-meeting" class="btn sm" title="Start a meeting recording (captions, audio, screenshots) instead of saving the chat">Start meeting recording</button>
-      <span id="chat-save-out" class="elapsed" role="status"></span>
+      <button type="button" id="btn-start-meeting" class="link" title="Start a meeting recording (captions, audio, screenshots) instead of saving the chat">or start a meeting recording</button>
     </div>
+    <span id="chat-save-out" class="elapsed note" role="status"></span>
     <div id="catch-out" class="catch-out" hidden role="status"></div>
   </section>
   <section class="actions" id="snap" aria-label="Screenshot" hidden>
     <div class="row-line snap-buttons" role="group" aria-label="Take a screenshot">
-      <span class="group-label">Screenshot</span>
+      <span class="group-label">Capture</span>
       <button type="button" class="btn sm" data-snap="region" title="Drag a region (or click for a preset size) on a frozen picture of the screen">Region</button>
       <button type="button" class="btn sm" data-snap="full" title="The whole screen under the cursor">Screen</button>
       <button type="button" class="btn sm" data-snap="teams" title="The Teams window (the meeting stage when it is known)">Teams</button>
+      <button type="button" class="btn sm" id="btn-snap-saved" data-snap="saved" hidden title="Take a screenshot of the region you chose for the interval screenshots, right now">Saved region</button>
       <button type="button" class="btn sm" data-snap="clipboard" title="The image on the clipboard">Clipboard</button>
     </div>
-    <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
-    <span id="snap-out" class="elapsed" role="status"></span>
-    <div class="snap-region" id="snap-region">
-      <span id="region-text" class="elapsed">Interval screenshots: the Teams window</span>
-      <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
-      <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
-      <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
-      <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
-      <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
-      <span id="region-hint" class="elapsed" role="status" hidden></span>
-      <span id="region-out" class="elapsed" role="status"></span>
-    </div>
+    <span id="snap-out" class="elapsed note" role="status"></span>
     <details class="settings">
-      <summary>Screenshot settings</summary>
+      <summary><span id="region-text">Interval screenshots: the Teams window</span></summary>
+      <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
+      <div class="snap-region" id="snap-region">
+        <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
+        <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
+        <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
+        <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
+        <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
+        <span id="region-hint" class="elapsed" role="status" hidden></span>
+        <span id="region-out" class="elapsed" role="status"></span>
+      </div>
       <div class="grid">
         <label for="snap-picker-monitor">Picker on</label>
         <select id="snap-picker-monitor" aria-label="Monitor the region picker opens on"></select>
@@ -95,16 +94,21 @@
   <main id="rows" tabindex="-1" aria-live="polite"></main>
   <button type="button" id="jump" class="btn jump" hidden>Jump to latest</button>
   <section class="controls" aria-label="Recording options">
-    <label><input type="checkbox" id="opt-screenshots"> Screenshots</label>
-    <label class="interval">every <input type="number" id="opt-interval" min="1" max="3600" step="1" aria-label="Screenshot interval in seconds"> s</label>
-    <label><input type="checkbox" id="opt-audio"> Audio</label>
-    <label><input type="checkbox" id="opt-chat"> Meeting chat</label>
-    <label><input type="checkbox" id="opt-auto"> Auto-start on call</label>
-    <p id="hint" class="hint" hidden></p>
+    <details class="settings opts">
+      <summary>Recording options</summary>
+      <div class="opt-grid">
+        <label><input type="checkbox" id="opt-screenshots"> Screenshots</label>
+        <label class="interval">every <input type="number" id="opt-interval" min="1" max="3600" step="1" aria-label="Screenshot interval in seconds"> s</label>
+        <label><input type="checkbox" id="opt-audio"> Audio</label>
+        <label><input type="checkbox" id="opt-chat"> Meeting chat</label>
+        <label class="wide"><input type="checkbox" id="opt-auto"> Auto-start on call</label>
+      </div>
+      <p id="hint" class="hint" hidden></p>
+    </details>
     <div class="buttons">
-      <button type="button" id="btn-folder" class="btn">Open folder</button>
-      <button type="button" id="btn-vocab" class="btn" title="Names and terms the captions get wrong, and spellings to keep">Names &amp; terms</button>
-      <button type="button" id="btn-viewer" class="btn">Open full viewer</button>
+      <button type="button" id="btn-folder" class="btn sm">Open folder</button>
+      <button type="button" id="btn-vocab" class="btn sm" title="Names and terms the captions get wrong, and spellings to keep">Names &amp; terms</button>
+      <button type="button" id="btn-viewer" class="btn sm">Full viewer</button>
     </div>
   </section>
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot" hidden>

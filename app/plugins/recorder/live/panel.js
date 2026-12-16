@@ -195,7 +195,7 @@
     for (const k of [...thumbs.keys()]) if (!rows.some((r) => r.src === k && (!r.auto || recentAuto.has(r.src)))) thumbs.delete(k);
     if (editing && !rows.some((r) => r.uid === editing.uid)) editing = null; // the row left the window
     if (rows.length === 0) {
-      box.replaceChildren(el("div", "empty", "Nothing yet. Turn on Live Captions in the meeting and the words appear here."));
+      box.replaceChildren(el("div", "empty", "Nothing yet. Captions and chat appear here during a recording."));
       return;
     }
     if (editing) {
@@ -404,6 +404,7 @@
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("chat-save").hidden = !chatMode;
+    $("live-tools").hidden = !live.recording; // Catch me up and the pulls only mean something during a recording
     $("title").textContent = live.title;
     $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
@@ -441,6 +442,7 @@
     $("btn-use-teams").hidden = !fromRegion;
     $("btn-use-region").hidden = fromRegion || !region;
     $("btn-edit-region").hidden = !region;
+    $("btn-snap-saved").hidden = !region; // on-demand shot of the saved region
     $("btn-choose-region").textContent = region ? "New region..." : "Choose region...";
     $("region-hint").hidden = !live.screenshotHint;
     $("region-hint").textContent = live.screenshotHint || "";
