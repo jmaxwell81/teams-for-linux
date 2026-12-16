@@ -60,7 +60,10 @@ function buildChatMarkdown({ title, entries, range, reachedTop, since }) {
     }
     if (e.replyTo) lines.push(`> ${e.replyTo.replaceAll("\n", " ")}`);
     const state = e.deleted ? " _(deleted)_" : e.edited ? " _(edited)_" : "";
-    const files = e.attachments?.length ? ` 📎 ${e.attachments.join(", ")}` : "";
+    const linked = new Set((e.files ?? []).map((f) => f.name));
+    const names = (e.attachments ?? []).filter((n) => !linked.has(n));
+    const fileLinks = (e.files ?? []).map((f) => `[${f.name.replaceAll(/[[\]]/g, "")}](${f.file ? encodeURI(f.file) : f.href})`);
+    const files = names.length + fileLinks.length ? ` 📎 ${[...names, ...fileLinks].join(", ")}` : "";
     const reactions = e.reactions?.length ? ` _(${e.reactions.join("; ")})_` : "";
     lines.push(`**[${localTime(e.timestamp)}]** **${e.author}:** ${e.text}${files}${reactions}${state}`);
     for (const im of e.images ?? []) if (im.file) lines.push("", `![${String(im.alt || "Image").replaceAll(/[[\]]/g, "")}](${encodeURI(im.file)})`, "");
@@ -86,6 +89,7 @@ function toEntry(m, threadId) {
     ...(m.deleted ? { deleted: true } : {}),
     ...(m.replyTo ? { replyTo: String(m.replyTo).slice(0, 300) } : {}),
     ...(Array.isArray(m.reactions) && m.reactions.length ? { reactions: m.reactions.slice(0, 10).map((r) => String(r).slice(0, 100)) } : {}),
+    ...(Array.isArray(m.files) && m.files.length ? { files: m.files.filter((f) => /^https:\/\//i.test(f?.href)).slice(0, 20).map((f) => ({ name: String(f.name || "file").slice(0, 200), href: String(f.href).slice(0, 2000) })) } : {}),
     ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.slice(0, 20).map((a) => String(a).slice(0, 300)) } : {}),
   };
 }
@@ -215,6 +219,30 @@ class ChatArchiveSession {
       fresh++;
     }
     return fresh;
+  }
+
+  /** Files linked from messages that are not downloaded yet: [{ id, href, name }]. */
+  pendingFiles() {
+    const out = [];
+    for (const e of this.#entries.values()) for (const f of e.files ?? []) if (!f.file && !f.failed) out.push({ id: e.id, href: f.href, name: f.name });
+    return out;
+  }
+
+  /** Save a downloaded file under <dir>/files and point the message at it; `failed` marks one that could not be fetched. */
+  setFile(id, href, bytes) {
+    const f = this.#entries.get(id)?.files?.find((x) => x.href === href);
+    if (!f) return;
+    if (!bytes) {
+      f.failed = true;
+      return;
+    }
+    const dir = this.#open();
+    fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+    const base = sanitizeFileName(f.name) || "file";
+    let name = base;
+    for (let n = 2; fs.existsSync(path.join(dir, "files", name)); n++) name = base.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+    fs.writeFileSync(path.join(dir, "files", name), bytes);
+    f.file = `files/${name}`;
   }
 
   #sorted() {

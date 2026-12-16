@@ -261,3 +261,16 @@ test("pictures sent with a chat message are saved under images/ and linked in th
   assert.match(fs.readFileSync(path.join(dir, "transcript.md"), "utf8"), /!\[diagram\]\(images\/[0-9a-f]{10}-1\.png\)/);
   fs.rmSync(base, { recursive: true, force: true });
 });
+
+test("a message's linked file is saved under files/ and the transcript links to it", () => {
+  const base = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "chatfile-"));
+  const session = new ChatArchiveSession({ baseDir: base, range: "all", since: null, threadId: "19:a@thread.v2" });
+  session.add([{ id: "m1", author: "Ann", ts: Date.now(), text: "see attached", attachments: ["Plan.docx"], files: [{ name: "Plan.docx", href: "https://x.sharepoint.com/Plan.docx" }, { name: "bad", href: "file:///etc/passwd" }] }]);
+  assert.deepEqual(session.pendingFiles().map((f) => f.name), ["Plan.docx"]);
+  session.setFile("m1", "https://x.sharepoint.com/Plan.docx", Buffer.from("hello"));
+  assert.equal(session.pendingFiles().length, 0);
+  const dir = session.finish({ reason: "done", reachedTop: true });
+  assert.equal(fs.readFileSync(path.join(dir, "files", "Plan.docx"), "utf8"), "hello");
+  assert.match(fs.readFileSync(path.join(dir, "transcript.md"), "utf8"), /\[Plan\.docx\]\(files\/Plan\.docx\)/);
+  fs.rmSync(base, { recursive: true, force: true });
+});

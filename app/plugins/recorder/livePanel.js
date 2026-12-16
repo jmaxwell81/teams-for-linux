@@ -1,5 +1,6 @@
 "use strict";
 
+const { guardNavigation } = require("./guardNavigation");
 const { ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { PanelHost } = require("../panelHost");
@@ -103,7 +104,7 @@ class RecorderLivePanel {
       },
       openSettings: () => this.#openSettings(),
       webPreferences: { preload: path.join(PAGE_DIR, "preload.js") },
-      loadPage: (wc) => wc.loadFile(path.join(PAGE_DIR, "panel.html")),
+      loadPage: (wc) => (guardNavigation(wc), wc.loadFile(path.join(PAGE_DIR, "panel.html"))),
       handle: { webPreferences: { preload: path.join(PAGE_DIR, "handlePreload.js") }, load: (wc) => wc.loadFile(path.join(PAGE_DIR, "handle.html")) },
       handleEvent: "plugin:recorder:local-live-handle-state",
       getHandleState: () => this.#handleState(),

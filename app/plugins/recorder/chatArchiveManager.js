@@ -2,6 +2,7 @@ const { createIpcScope } = require("./ipcScope");
 const { computeSince, findPreviousArchive, ChatArchiveSession } = require("./chatArchive");
 
 const CHECKPOINT_MS = 2000;
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
 /**
  * "Archive this chat": asks the renderer to scroll the open chat back over a
@@ -21,6 +22,8 @@ class ChatArchiveManager {
   #params = null;
   #interactive = false;
   #lastDir = null;
+  #fetching = new Set();
+  #downloads = Promise.resolve();
 
   /**
    * @param {object} o
@@ -55,6 +58,7 @@ class ChatArchiveManager {
       if (!mine(event) || !this.#session || !Array.isArray(payload?.messages)) return;
       this.#session.add(payload.messages.slice(0, 500));
       this.#schedule();
+      this.#fetchFiles();
     });
     // Progress: how many messages so far.
     this.#ipc.on("plugin:recorder:archive-progress", (event, p) => {
@@ -141,7 +145,32 @@ class ChatArchiveManager {
     }, CHECKPOINT_MS);
   }
 
-  #finish(result) {
+  // Files linked from messages are downloaded with the Teams session's own sign-in; one at a time, each capped in size.
+  #fetchFiles() {
+    const session = this.#session;
+    const target = this.#sender;
+    if (!session || !target || target.isDestroyed() || !target.session?.fetch) return;
+    for (const f of session.pendingFiles()) {
+      const key = `${f.id}\n${f.href}`;
+      if (this.#fetching.has(key)) continue;
+      this.#fetching.add(key);
+      this.#downloads = this.#downloads.then(async () => {
+        try {
+          const res = await target.session.fetch(f.href, { credentials: "include" });
+          const len = Number(res.headers.get("content-length")) || 0;
+          if (!res.ok || len > MAX_FILE_BYTES) return session.setFile(f.id, f.href, null);
+          const bytes = Buffer.from(await res.arrayBuffer());
+          session.setFile(f.id, f.href, bytes.length > 0 && bytes.length <= MAX_FILE_BYTES ? bytes : null);
+        } catch {
+          session.setFile(f.id, f.href, null);
+        }
+      });
+    }
+  }
+
+  async #finish(result) {
+    await this.#downloads.catch(() => {});
+    this.#fetching.clear();
     clearTimeout(this.#timer);
     this.#timer = null;
     const session = this.#session;

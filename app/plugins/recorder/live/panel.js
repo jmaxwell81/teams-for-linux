@@ -136,7 +136,7 @@
       head.append(pencil);
     }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
-    e.append(head, el("div", "text", r.text));
+    e.append(head, window.Linkify.fill(el("div", "text"), r.text));
     if (r.src) e.append(r.auto && !recentAuto.has(r.src) ? oldShotButton(r) : shotThumb(r));
     if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;

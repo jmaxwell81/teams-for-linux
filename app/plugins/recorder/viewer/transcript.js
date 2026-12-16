@@ -27,7 +27,7 @@
         head.append(el("span", "e-tag", "screenshot"));
       }
       if (canEdit()) head.append(editButton(entry));
-      row.append(head, el("div", "e-text", entry.text));
+      row.append(head, window.Linkify.fill(el("div", "e-text"), entry.text));
       for (const im of entry.images ?? []) if (im.url) row.append(shotImage(im, entry));
       if (entry.attachments?.length) row.append(el("div", "e-files", `📎 ${entry.attachments.join(", ")}`));
       if (entry.reactions?.length) row.append(el("div", "e-files", entry.reactions.join("; ")));

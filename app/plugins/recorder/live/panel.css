@@ -99,3 +99,4 @@ select { font: inherit; font-size: 12px; color: var(--text); background: var(--s
 .settings .grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 6px; }
 .settings .grid label { color: var(--muted); }
 .settings .check { display: inline-flex; align-items: center; gap: 5px; flex-basis: 100%; }
+.autolink { color: var(--accent); text-decoration: underline; cursor: pointer; }

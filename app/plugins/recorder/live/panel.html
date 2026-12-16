@@ -50,9 +50,9 @@
     <div class="row-line chat-save" id="chat-save">
       <button type="button" id="btn-chat-save" class="btn" title="Save the chat that is open (not a call), with its pictures, as a transcript">Record this chat</button>
       <select id="chat-range" aria-label="How far back to save the chat">
-        <option value="today" selected>Today</option>
+        <option value="all" selected>Whole chat</option>
         <option value="week">This week</option>
-        <option value="all">All</option>
+        <option value="today">Today</option>
       </select>
       <span id="chat-save-out" class="elapsed" role="status"></span>
     </div>
@@ -111,6 +111,7 @@
     </div>
     <div class="lb-stage" id="lightbox-stage"><img id="lightbox-img" alt=""></div>
   </div>
+  <script src="../linkify.js"></script>
   <script src="../summaryProgress.js"></script>
   <script src="../vocabDialog.js"></script>
   <script src="panel.js"></script>

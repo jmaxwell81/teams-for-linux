@@ -1,3 +1,4 @@
+const { guardNavigation } = require("./guardNavigation");
 const { BrowserWindow, dialog, shell } = require("electron");
 const { createIpcScope } = require("./ipcScope");
 const fs = require("node:fs");
@@ -300,8 +301,7 @@ class ViewerWindow {
       },
     });
     // The viewer is a single local page: no navigation, no new windows.
-    this.#window.webContents.on("will-navigate", (e) => e.preventDefault());
-    this.#window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    guardNavigation(this.#window.webContents);
     this.#window.on("closed", () => {
       this.#window = null;
     });

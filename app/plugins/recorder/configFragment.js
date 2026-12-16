@@ -121,7 +121,7 @@ module.exports = {
         },
         "chatSaveMenu": {
           "type": "boolean",
-          "describe": "Add a Save chat transcript item (Today, This week, All) to the right-click menu of the Teams window. Not offered during a call. Default on."
+          "describe": "Add a Save chat transcript item (Whole chat, This week, Today) to the right-click menu of the Teams window. Not offered during a call. Default on."
         },
         "catchUpSeconds": {
           "type": "number",

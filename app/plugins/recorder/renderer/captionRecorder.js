@@ -348,6 +348,14 @@ function parseChatMessage(bodyEl, doc) {
 		.filter(Boolean)
 		.slice(0, 20);
 	const images = chatImages(contentEl || bodyEl);
+	// The address behind each attached file, so the archive can download it (the name alone is all `attachments` keeps).
+	const files = [];
+	for (const a of queryAll(bodyEl, ATTACHMENT_SEL)) {
+		const link = a.matches?.("a[href]") ? a : queryOne(a, "a[href]") || a.closest?.("a[href]");
+		const href = link?.getAttribute("href") || "";
+		const name = (a.textContent || "").trim().replaceAll(/\s+/g, " ").slice(0, 200);
+		if (/^https:/i.test(href) && name && !files.some((f) => f.href === href)) files.push({ name, href });
+	}
 	// A reply shows the message it answers as a quoted card; keep it as context, not as text of its own.
 	const replyEl = queryOne(bodyEl, REPLY_SEL);
 	const replyTo = replyEl && !replyEl.closest?.(CONTENT_ID_SEL) ? (replyEl.textContent || "").trim().slice(0, 300) : "";
@@ -373,7 +381,7 @@ function parseChatMessage(bodyEl, doc) {
 	if (ts == null && /^\d{13}$/.test(id)) ts = Number.parseInt(id, 10);
 	if (!id || (!text && images.length === 0 && attachments.length === 0 && !deleted)) return null;
 	return {
-		id, author, text, ts, images, attachments, deleted, replyTo, reactions,
+		id, author, text, ts, images, attachments, files, deleted, replyTo, reactions,
 		edited: Boolean(queryOne(bodyEl, EDITED_SEL)),
 		threadId: findThreadId(bodyEl, doc),
 	};

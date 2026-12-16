@@ -150,9 +150,9 @@ exports.activate = (ctx) => {
     label: "Archive this chat",
     visible: () => !manager.isArchiving(),
     submenu: [
-      { label: "Today", click: () => archiveChat("today") },
+      { label: "Whole chat (back to the start)", click: () => archiveChat("all") },
       { label: "This week", click: () => archiveChat("week") },
-      { label: "All", click: () => archiveChat("all") },
+      { label: "Today", click: () => archiveChat("today") },
     ],
   });
 
@@ -162,9 +162,9 @@ exports.activate = (ctx) => {
     label: "Save chat transcript",
     visible: () => manager.isEnabled() && config.recorder?.chatSaveMenu !== false && !manager.isInCall(),
     submenu: [
-      { label: "Today", click: () => archiveChat("today") },
+      { label: "Whole chat (back to the start)", click: () => archiveChat("all") },
       { label: "This week", click: () => archiveChat("week") },
-      { label: "All", click: () => archiveChat("all") },
+      { label: "Today", click: () => archiveChat("today") },
     ],
   });
 
