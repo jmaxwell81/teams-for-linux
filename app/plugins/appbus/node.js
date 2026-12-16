@@ -80,7 +80,13 @@ class AppBusNode {
     if (!windows) {
       // A socket that still answers belongs to a running instance with this name: never take it over (a second Teams II whose
       // name fell back to the main one would otherwise steal the main instance's bus). A dead one, left by a crash, is removed.
-      if (await answers(endpoint)) throw Object.assign(new Error(`AppBus name "${this.#o.app}" is in use by another running instance`), { code: "EADDRINUSE" });
+      // A quick quit and relaunch can meet the old process still closing: ask again a few times before giving up.
+      let live = await answers(endpoint);
+      for (let i = 0; live && i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 300));
+        live = await answers(endpoint);
+      }
+      if (live) throw Object.assign(new Error(`AppBus name "${this.#o.app}" is in use by another running instance`), { code: "EADDRINUSE" });
       fs.rmSync(endpoint, { force: true });
     }
     this.#server = net.createServer((socket) => this.#attach(socket, false));

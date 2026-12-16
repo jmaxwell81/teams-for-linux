@@ -84,7 +84,7 @@ class SnapTool {
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
-      if (mode === "region" || mode === "full" || mode === "saved") await this.#readCursor(); // only these can follow the pointer
+      if (mode === "region" || mode === "full") await this.#readCursor(); // only these can follow the pointer
       const png = await this.#grab(mode, region);
       if (!png) return { ok: false, canceled: true };
       const added = await this.#o.deliver(png, caption);
@@ -95,6 +95,7 @@ class SnapTool {
     } catch (error) {
       return this.#fail(error.message);
     } finally {
+      this.#cursor = null; // a later capture (the interval screenshots) must not reuse this pointer position
       this.#busy = false;
     }
   }
@@ -176,6 +177,7 @@ class SnapTool {
       console.warn(`[Recorder] Choosing the screenshot region failed: ${error.message}`);
       return { ok: false, error: String(error.message || "Could not choose a region.") };
     } finally {
+      this.#cursor = null;
       this.#busy = false;
     }
   }

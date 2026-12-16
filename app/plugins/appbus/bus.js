@@ -80,7 +80,12 @@ class AppBus {
 
   async start() {
     this.#store.start();
-    await this.#node.start();
+    try {
+      await this.#node.start();
+    } catch (error) {
+      this.#store.stop(); // do not leave the rules watcher running behind a node that did not start
+      throw error;
+    }
   }
 
   async stop() {

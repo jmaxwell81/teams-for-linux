@@ -84,6 +84,7 @@ class RecorderSession {
   #state = "recording";
   #dir = null;
   #hasAudio = false;
+  #digestOf = new Map(); // interval screenshot file name -> its digest, so deleting it frees the picture to be taken again
   #notes = ""; // the meeting notes text last pulled from the Notes tab, written to notes.md
   #audioOffsetMs = 0;
   #call = null;
@@ -246,6 +247,8 @@ class RecorderSession {
     const file = entry.images?.[0]?.file;
     if (typeof file === "string" && this.#dir) {
       this.#shots = this.#shots.filter((x) => x.file !== file);
+      this.#shotDigests.delete(this.#digestOf.get(file)); // the same picture may be taken again
+      this.#digestOf.delete(file);
       fs.rmSync(path.join(this.#dir, path.basename(file)), { force: true });
     }
     return { ok: true };
@@ -268,6 +271,7 @@ class RecorderSession {
     this.open();
     const taken = Math.max(0, ...this.#shots.map((x) => Number(/(\d+)/.exec(String(x.file))?.[1]) || 0)); // not length + 1: a deleted one leaves a gap
     const file = `screenshot-${String(taken + 1).padStart(4, "0")}.jpg`;
+    this.#digestOf.set(file, digest);
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
     this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
     if (inline) this.#manual.push(autoShotEntry({ file, timestamp }));

@@ -27,6 +27,8 @@ class ChatArchiveManager {
   #lastDir = null;
   #fetching = new Set();
   #fileBytes = 0;
+  #epoch = 0; // bumped when an archive ends, so a download still running for it is ignored
+  #unwatch = null;
   #finishing = false;
   #downloads = Promise.resolve();
 
@@ -74,7 +76,7 @@ class ChatArchiveManager {
     // The run ended (finished, cancelled, failed, nothing open). Always saves what was captured.
     this.#ipc.on("plugin:recorder:archive-done", (event, result) => {
       if (!mine(event) || !this.#session) return;
-      this.#finish(result);
+      this.#finish(result).catch(() => {});
     });
   }
 
@@ -105,8 +107,25 @@ class ChatArchiveManager {
     this.#hooks.setStatus?.("Archiving chat: scrolling...");
     this.#hooks.onState?.({ phase: "running", captured: 0 });
     this.#hooks.onChange?.();
+    this.#watch(target);
     target.send("plugin:recorder:archive-command", { action: "start", sinceMs: since });
     return true;
+  }
+
+  // The Teams page going away (closed, crashed, reloaded) ends the run: its scroller will never report done.
+  #watch(target) {
+    const lost = () => this.#finish({ reason: "error" }).catch(() => {});
+    const onNavigate = (event) => {
+      if (event?.isMainFrame && !event.isSameDocument) lost(); // a reload or a new page; Teams moving between chats stays in the document
+    };
+    target.once("render-process-gone", lost);
+    target.once("destroyed", lost);
+    target.on("did-start-navigation", onNavigate);
+    this.#unwatch = () => {
+      target.removeListener?.("render-process-gone", lost);
+      target.removeListener?.("destroyed", lost);
+      target.removeListener?.("did-start-navigation", onNavigate);
+    };
   }
 
   /** Remove the IPC listeners; a running archive is asked to stop first. */
@@ -159,10 +178,13 @@ class ChatArchiveManager {
       const key = `${f.id}\n${f.href}`;
       if (this.#fetching.has(key)) continue;
       this.#fetching.add(key);
+      const epoch = this.#epoch;
       this.#downloads = this.#downloads.then(async () => {
         try {
+          if (epoch !== this.#epoch) return;
           const room = MAX_TOTAL_FILE_BYTES - this.#fileBytes;
-          const bytes = room > 0 ? await downloadFile((url, init) => target.session.fetch(url, init), f.href, { maxBytes: Math.min(MAX_FILE_BYTES, room) }) : null;
+          const bytes = room > 0 ? await downloadFile((url) => require("electron").net.request({ url, session: target.session, redirect: "manual", useSessionCookies: true }), f.href, { maxBytes: Math.min(MAX_FILE_BYTES, room) }) : null;
+          if (epoch !== this.#epoch) return; // the archive finished while this ran: its files are not part of it
           if (bytes) this.#fileBytes += bytes.length;
           session.setFile(f.id, f.href, bytes);
         } catch {
@@ -185,6 +207,9 @@ class ChatArchiveManager {
   }
 
   #complete(session, result) {
+    this.#epoch++;
+    this.#unwatch?.();
+    this.#unwatch = null;
     this.#fetching.clear();
     this.#fileBytes = 0;
     this.#downloads = Promise.resolve();

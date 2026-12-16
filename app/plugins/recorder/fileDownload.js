@@ -18,7 +18,8 @@ const FILE_HOST_SUFFIXES = [
   "cloud.microsoft",
 ];
 const MAX_HOPS = 5;
-const TIMEOUT_MS = 30000;
+const IDLE_MS = 30000; // no bytes for this long ends the download
+const TOTAL_MS = 300000; // and no download runs longer than this
 
 /** True for an https address on one of the Microsoft hosts that serve Teams and SharePoint files. */
 function isFileUrl(url) {
@@ -33,42 +34,66 @@ function isFileUrl(url) {
 }
 
 /**
- * @param {(url: string, init: object) => Promise<Response>} fetchFn - session.fetch
+ * Download with Electron's net module in manual-redirect mode (session.fetch cannot report a redirect), so each hop is checked
+ * against the allowed hosts before it is followed.
+ * @param {(url: string) => object} makeRequest - returns a net ClientRequest for the URL, in the Teams session, redirect "manual"
  * @returns {Promise<Buffer|null>} the bytes, or null when refused, too large, empty or failed
  */
-async function downloadFile(fetchFn, href, { maxBytes, timeoutMs = TIMEOUT_MS } = {}) {
-  const signal = AbortSignal.timeout(timeoutMs);
-  let url = href;
-  for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    if (!isFileUrl(url)) return null;
-    const res = await fetchFn(url, { credentials: "include", redirect: "manual", signal });
-    if (res.status >= 300 && res.status < 400) {
-      const next = res.headers.get("location");
-      if (!next) return null;
-      url = new URL(next, url).href;
-      continue;
-    }
-    if (!res.ok || !res.body) return null;
-    if ((Number(res.headers.get("content-length")) || 0) > maxBytes) {
-      await res.body.cancel?.().catch?.(() => {});
-      return null;
-    }
-    const chunks = [];
-    let total = 0;
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return null;
+function downloadFile(makeRequest, href, { maxBytes, idleMs = IDLE_MS, totalMs = TOTAL_MS } = {}) {
+  return new Promise((resolve) => {
+    if (!isFileUrl(href)) return resolve(null);
+    let request = null;
+    let idle = null;
+    let hops = 0;
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(idle);
+      clearTimeout(total);
+      if (value === null) {
+        try {
+          request?.abort();
+        } catch {
+          // already over
+        }
       }
-      chunks.push(Buffer.from(value));
-    }
-    return total > 0 ? Buffer.concat(chunks, total) : null;
-  }
-  return null;
+      resolve(value);
+    };
+    const total = setTimeout(() => finish(null), totalMs);
+    const bump = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => finish(null), idleMs);
+    };
+    const go = (url) => {
+      request = makeRequest(url);
+      bump();
+      request.on("redirect", (_status, _method, to) => {
+        if (++hops > MAX_HOPS || !isFileUrl(to)) return finish(null);
+        bump();
+        request.followRedirect();
+      });
+      request.on("response", (res) => {
+        if (res.statusCode < 200 || res.statusCode >= 300) return finish(null);
+        const declared = Number(res.headers?.["content-length"]) || 0;
+        if (declared > maxBytes) return finish(null);
+        const chunks = [];
+        let received = 0;
+        res.on("data", (chunk) => {
+          received += chunk.length;
+          if (received > maxBytes) return finish(null);
+          chunks.push(chunk);
+          bump();
+        });
+        res.on("end", () => finish(received > 0 ? Buffer.concat(chunks, received) : null));
+        res.on("error", () => finish(null));
+        res.on("aborted", () => finish(null));
+      });
+      request.on("error", () => finish(null));
+      request.end();
+    };
+    go(href);
+  });
 }
 
 module.exports = { isFileUrl, downloadFile, MAX_HOPS };
