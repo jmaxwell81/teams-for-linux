@@ -537,6 +537,7 @@ class RecorderManager {
       setRendererCaptions: (status) => this.#watchdog.setRendererStatus(status),
       ingestChat: (m, threadId, pulled) => this.#ingestChat(m, threadId, pulled),
       pullReply: (result) => this.#chatPull.reply(result),
+      notesReply: (result) => this.#notesReplies?.(result),
       setTargetStatus: (text) => (this.#targetStatus = text),
       refreshCallStatus: () => this.#refreshCallStatus(),
       splitOnNameChange: (name) => this.#splitOnNameChange(name),
@@ -665,6 +666,39 @@ class RecorderManager {
       targets: targets.length,
       scheduleCheckpoint: () => this.#scheduleCheckpoint(),
       ask: () => this.#broadcast({ action: "pull-chat", sinceMs: this.#session.startTime }),
+    });
+  }
+
+  #notesReplies = null;
+
+  /**
+   * On demand: every Teams window looks for an open Notes tab (the Loop notes of a meeting or chat) and sends its text; the
+   * longest reply is kept as notes.md in the recording's folder.
+   * @returns {Promise<{ok: boolean, error?: string, chars?: number}>}
+   */
+  pullNotes() {
+    const targets = [...this.#senders].filter((s) => !s.isDestroyed());
+    if (!this.isRecording() || !this.#session) return Promise.resolve({ ok: false, error: "Start a recording first." });
+    if (targets.length === 0) return Promise.resolve({ ok: false, error: "No Teams window to read." });
+    return new Promise((resolve) => {
+      let waiting = targets.length;
+      let best = "";
+      const finish = (result) => {
+        clearTimeout(timer);
+        this.#notesReplies = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: "Timed out reading the notes." }), 15000);
+      this.#notesReplies = (r) => {
+        const text = typeof r?.text === "string" ? r.text.trim() : "";
+        if (text.length > best.length) best = text;
+        if (--waiting > 0) return;
+        if (!best) return finish({ ok: false, error: "Open the Notes tab of the meeting first." });
+        this.#session?.setNotes(best);
+        this.#scheduleCheckpoint();
+        finish({ ok: true, chars: best.length });
+      };
+      this.#broadcast({ action: "pull-notes" });
     });
   }
 

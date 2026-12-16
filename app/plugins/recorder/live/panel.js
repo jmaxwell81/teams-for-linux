@@ -366,6 +366,7 @@
     if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
     syncCatchSpan(live.catchUpSeconds);
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
+    if ($("pull-out").textContent !== "Reading the notes...") $("btn-notes").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("chat-save").hidden = live.recording;
@@ -468,6 +469,15 @@
   $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
   $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
   $("btn-toggle").addEventListener("click", () => api.toggle());
+  $("btn-notes").addEventListener("click", async () => {
+    const button = $("btn-notes");
+    const out = $("pull-out");
+    button.disabled = true;
+    out.textContent = "Reading the notes...";
+    const res = await api.pullNotes();
+    out.textContent = res?.ok ? `Saved the notes (${res.chars} characters).` : String(res?.error || "Could not read the notes.");
+    button.disabled = !state?.live.recording;
+  });
   $("btn-chat-save").addEventListener("click", async () => {
     const out = $("chat-save-out");
     out.textContent = "Starting...";

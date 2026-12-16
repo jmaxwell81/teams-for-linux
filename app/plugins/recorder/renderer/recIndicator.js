@@ -28,7 +28,16 @@ class RecIndicator {
 		pill.setAttribute("aria-label", "Transcript is being saved");
 		pill.title = "Transcript is being saved";
 		pill.style.cssText = "position:fixed;top:8px;right:140px;z-index:2147483647;width:16px;height:16px;opacity:.45;pointer-events:none";
-		pill.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5M5.5 13h3"/></svg>';
+		// Built from nodes: Teams' TrustedHTML policy refuses innerHTML on its page.
+		const ns = "http://www.w3.org/2000/svg";
+		const svg = doc.createElementNS(ns, "svg");
+		for (const [k, v] of Object.entries({ viewBox: "0 0 16 16", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.2", "stroke-linecap": "round", "stroke-linejoin": "round" })) svg.setAttribute(k, v);
+		for (const d of ["M3.5 1.5h6l3 3v10h-9z", "M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5M5.5 13h3"]) {
+			const path = doc.createElementNS(ns, "path");
+			path.setAttribute("d", d);
+			svg.append(path);
+		}
+		pill.append(svg);
 		pill.style.color = "currentColor";
 		doc.body.append(pill);
 	}

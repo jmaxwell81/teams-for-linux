@@ -84,6 +84,7 @@ class RecorderSession {
   #state = "recording";
   #dir = null;
   #hasAudio = false;
+  #notes = ""; // the meeting notes text last pulled from the Notes tab, written to notes.md
   #audioOffsetMs = 0;
   #call = null;
   #summaryFile = null;
@@ -302,6 +303,7 @@ class RecorderSession {
       participants,
       shots: this.#shots,
       hasAudio: this.#hasAudio,
+      hasNotes: this.#notes !== "",
       audioOffsetMs: this.#audioOffsetMs,
       summary: this.#summaryFile,
       hasAsr,
@@ -311,10 +313,16 @@ class RecorderSession {
     };
   }
 
+  /** The meeting notes as pulled (replaces the last pull); saved as notes.md with the next checkpoint. */
+  setNotes(text) {
+    this.#notes = String(text ?? "").slice(0, 500000);
+  }
+
   checkpoint() {
     if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
+    if (this.#notes) writeFileAtomic(path.join(this.#dir, "notes.md"), `# Meeting notes\n\n${this.#notes}\n`);
     writeFileAtomic(path.join(this.#dir, "meta.json"), JSON.stringify(this.#meta(), null, 2));
   }
 

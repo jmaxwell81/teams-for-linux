@@ -158,3 +158,19 @@ describe('imageHash', () => {
 		assert.strictEqual(averageHash(flat(10)), averageHash(flat(10)));
 	});
 });
+
+describe('RecorderSession notes', () => {
+  it('saves pulled meeting notes as notes.md and flags them in meta.json', () => {
+    const { RecorderSession } = require('../../app/plugins/recorder/session');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-'));
+    const session = new RecorderSession({ baseDir: base, settings: {} });
+    session.addCaption?.({ author: 'Ann', text: 'hello', timestamp: Date.now() });
+    session.open();
+    session.setNotes('Agenda\n- ship it');
+    session.checkpoint();
+    const dir = fs.readdirSync(base)[0];
+    assert.match(fs.readFileSync(path.join(base, dir, 'notes.md'), 'utf8'), /# Meeting notes\n\nAgenda\n- ship it/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(base, dir, 'meta.json'), 'utf8')).hasNotes, true);
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+});

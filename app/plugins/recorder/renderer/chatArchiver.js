@@ -192,6 +192,28 @@ async function attachImageData(messages, fetchFn = globalThis.fetch?.bind(global
 	return messages;
 }
 
+const NOTES_SEL = sel.one("notesCanvas");
+
+/** The text of the open meeting notes: the longest Loop canvas in the page or in its same-origin frames. */
+function notesText(doc) {
+	const docs = [doc];
+	for (const f of queryAll(doc, "iframe")) {
+		try {
+			if (f.contentDocument) docs.push(f.contentDocument);
+		} catch {
+			// a frame of another origin cannot be read
+		}
+	}
+	let best = "";
+	for (const d of docs) {
+		for (const el of queryAll(d, NOTES_SEL)) {
+			const t = (el.innerText || el.textContent || "").replaceAll(/\n{3,}/g, "\n\n").trim();
+			if (t.length > best.length) best = t;
+		}
+	}
+	return best.slice(0, 500000);
+}
+
 class ChatArchiver {
 	#pulling = false;
 	#ipc = null;
@@ -207,12 +229,20 @@ class ChatArchiver {
 		// "Pull chat" from the live panel: read the open chat now, back to the recording's start.
 		ipcRenderer.on("plugin:recorder:command", (_event, command) => {
 			if (command?.action === "pull-chat") this.#pull(command);
+			else if (command?.action === "pull-notes") this.#pullNotes();
 		});
 		ipcRenderer.on("plugin:recorder:archive-command", (_event, command) => {
 			if (command?.action === "start") this.#run(command);
 			else if (command?.action === "cancel") this.#cancelled = true;
 			else if (command?.action === "since") this.#sinceMs = Number.isFinite(command.sinceMs) ? command.sinceMs : null;
 		});
+	}
+
+	// The Notes tab of a meeting or chat is a Loop editor (a role=textbox "Canvas") in an iframe of the same origin; the longest
+	// one on the page is the open notes. Sent as plain text, empty when no Notes tab is open.
+	#pullNotes() {
+		const text = notesText(this.#doc);
+		this.#ipc.send("plugin:recorder:notes-pull-done", { text });
 	}
 
 	async #pull({ sinceMs }) {
@@ -287,4 +317,4 @@ class ChatArchiver {
 }
 
 module.exports = new ChatArchiver();
-module.exports.helpers = { attachImageData, scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };
+module.exports.helpers = { notesText, attachImageData, scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };

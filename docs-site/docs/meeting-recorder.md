@@ -408,3 +408,7 @@ Because the version is read from the bundled Chromium, the string does not go st
 ## Privacy
 
 Recordings can contain what everyone in the meeting said, written down. Follow your organisation's rules and tell participants. Transcripts, screenshots and audio are stored unencrypted in `recorder.saveDir`.
+
+## Pull notes
+
+The live panel's **Pull notes** button reads the meeting's Notes tab (open it first) and saves its text as `notes.md` in the recording's folder. Pulling again replaces the file with the current notes. The recording's `meta.json` has `hasNotes: true` once there are notes.

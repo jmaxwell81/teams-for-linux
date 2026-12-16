@@ -101,6 +101,10 @@ const GROUPS = {
 		when: "chat",
 		selectors: ['[data-tid*="attachment" i], [data-tid*="file-card" i], [data-tid*="file-name" i]'],
 	},
+	notesCanvas: {
+		when: "chat",
+		selectors: ['[role="textbox"][aria-label="Canvas"]', '[role="textbox"].scriptor-pageContainer'],
+	},
 	chatPane: {
 		when: "chat",
 		selectors: [
