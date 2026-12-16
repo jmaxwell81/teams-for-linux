@@ -165,6 +165,33 @@ function paneMessages(doc, pane, threadId) {
 	return mine;
 }
 
+const MAX_IMAGE_FETCH_BYTES = 12 * 1024 * 1024;
+
+/**
+ * Add `data` (base64) to each picture of the messages by fetching it with the page's own sign-in, which the main process
+ * does not have. A picture that cannot be fetched keeps only its link and is skipped by the archive.
+ */
+async function attachImageData(messages, fetchFn = globalThis.fetch?.bind(globalThis)) {
+	if (!fetchFn) return messages;
+	for (const m of messages) {
+		for (const im of (m.images ?? []).slice(0, 10)) {
+			if (!im.src || !/^(https:|blob:)/.test(im.src)) continue;
+			try {
+				const res = await fetchFn(im.src, { credentials: "include" });
+				if (!res.ok) continue;
+				const buf = new Uint8Array(await res.arrayBuffer());
+				if (buf.length === 0 || buf.length > MAX_IMAGE_FETCH_BYTES) continue;
+				let bin = "";
+				for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+				im.data = globalThis.btoa(bin);
+			} catch {
+				// the picture stays a link
+			}
+		}
+	}
+	return messages;
+}
+
 class ChatArchiver {
 	#pulling = false;
 	#ipc = null;
@@ -226,6 +253,7 @@ class ChatArchiver {
 		let result = { reason: "error", reachedTop: false, captured: 0 };
 		let threadId = "";
 		let title = "";
+		const pending = []; // pictures are fetched while the scroll goes on; all are sent before the run is reported done
 		try {
 			const pane = findPane(this.#doc);
 			if (!pane) {
@@ -242,7 +270,7 @@ class ChatArchiver {
 				scroller,
 				sinceMs: () => this.#sinceMs,
 				wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-				onBatch: (messages) => this.#ipc.send("plugin:recorder:archive-batch", { messages, threadId }),
+				onBatch: (messages) => pending.push(attachImageData(messages).then((m) => this.#ipc.send("plugin:recorder:archive-batch", { messages: m, threadId }))),
 				onProgress: (p) => this.#ipc.send("plugin:recorder:archive-progress", p),
 				isCancelled: () => this.#cancelled,
 			});
@@ -250,6 +278,7 @@ class ChatArchiver {
 			console.warn("[ChatArchiver] Stopped by an error:", error.message);
 			result = { ...result, reason: "error" };
 		} finally {
+			await Promise.allSettled(pending);
 			this.#running = false;
 			// Always report: main saves what was captured, however it ended.
 			this.#ipc.send("plugin:recorder:archive-done", { ...result, threadId, title });
@@ -258,4 +287,4 @@ class ChatArchiver {
 }
 
 module.exports = new ChatArchiver();
-module.exports.helpers = { scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };
+module.exports.helpers = { attachImageData, scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };

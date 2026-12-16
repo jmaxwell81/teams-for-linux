@@ -1,6 +1,6 @@
 'use strict';
 
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -244,4 +244,20 @@ describe('command line', () => {
 		assert.strictEqual(parseDuration('48h'), null);
 		assert.strictEqual(parseDuration('x'), null);
 	});
+});
+
+test("pictures sent with a chat message are saved under images/ and linked in the transcript", () => {
+  const os = require("node:os");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "chatpic-"));
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+  const session = new ChatArchiveSession({ baseDir: base, range: "all", since: null, threadId: "19:a@thread.v2" });
+  session.setTitle("Pics");
+  session.add([
+    { id: "m1", author: "Ann", ts: Date.now(), text: "look", images: [{ src: "https://x/y", alt: "diagram", data: png.toString("base64") }, { src: "", alt: "bad", data: Buffer.from("not an image at all").toString("base64") }] },
+  ]);
+  const dir = session.finish({ reason: "done", reachedTop: true });
+  const files = fs.readdirSync(path.join(dir, "images"));
+  assert.equal(files.length, 1);
+  assert.match(fs.readFileSync(path.join(dir, "transcript.md"), "utf8"), /!\[diagram\]\(images\/[0-9a-f]{10}-1\.png\)/);
+  fs.rmSync(base, { recursive: true, force: true });
 });

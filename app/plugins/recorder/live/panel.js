@@ -368,6 +368,7 @@
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
+    $("chat-save").hidden = live.recording;
     $("title").textContent = live.title;
     $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
@@ -467,6 +468,12 @@
   $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
   $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
   $("btn-toggle").addEventListener("click", () => api.toggle());
+  $("btn-chat-save").addEventListener("click", async () => {
+    const out = $("chat-save-out");
+    out.textContent = "Starting...";
+    const res = await api.archiveChat($("chat-range").value);
+    out.textContent = res?.ok ? "Saving; you will be told when it is done." : String(res?.error || "Could not start.");
+  });
   $("btn-new").addEventListener("click", () => api.startNew());
   const vocab = window.VocabDialog.init({ call: (op, req) => api.vocabulary(op, req) });
   $("btn-vocab").addEventListener("click", () => vocab.open());
