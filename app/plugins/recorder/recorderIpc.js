@@ -30,7 +30,7 @@ const validRect = (r) => {
  * @param {(status: object) => void} h.setRendererCaptions
  * @param {(m: object, threadId: string, pulled: boolean) => void} h.ingestChat
  * @param {(result: object) => void} h.pullReply
- * @param {(result: object) => void} h.notesReply
+ * @param {(result: object, sender: object) => void} h.notesReply
  * @param {(text: string) => void} h.setTargetStatus
  * @param {() => void} h.refreshCallStatus
  * @param {(name: string) => Promise<void>} h.splitOnNameChange
@@ -88,7 +88,7 @@ function registerRecorderIpc(ipc, h) {
   ipc.on("plugin:recorder:chat-pull-done", (_event, result) => h.pullReply(result));
 
   // One window read the Notes tab (text is empty when it found none).
-  ipc.on("plugin:recorder:notes-pull-done", (_event, result) => h.notesReply(result));
+  ipc.on("plugin:recorder:notes-pull-done", (event, result) => h.notesReply(result, event.sender));
 
   // Whether the chat reader is bound to the call's chat pane or waiting for it.
   ipc.on("plugin:recorder:target-status", (_event, status) => {

@@ -1,8 +1,11 @@
 const { createIpcScope } = require("./ipcScope");
+const { downloadFile } = require("./fileDownload");
 const { computeSince, findPreviousArchive, ChatArchiveSession } = require("./chatArchive");
 
 const CHECKPOINT_MS = 2000;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_TOTAL_FILE_BYTES = 500 * 1024 * 1024; // all the files of one archive
+const FINISH_WAIT_MS = 120000; // the longest the end of an archive waits for downloads still running
 
 /**
  * "Archive this chat": asks the renderer to scroll the open chat back over a
@@ -23,6 +26,8 @@ class ChatArchiveManager {
   #interactive = false;
   #lastDir = null;
   #fetching = new Set();
+  #fileBytes = 0;
+  #finishing = false;
   #downloads = Promise.resolve();
 
   /**
@@ -140,7 +145,7 @@ class ChatArchiveManager {
       try {
         this.#session?.checkpoint();
       } catch (error) {
-        console.warn("[ChatArchive] Checkpoint failed:", error.message);
+        console.warn("[ChatArchive] Checkpoint failed", { code: error.code });
       }
     }, CHECKPOINT_MS);
   }
@@ -156,11 +161,10 @@ class ChatArchiveManager {
       this.#fetching.add(key);
       this.#downloads = this.#downloads.then(async () => {
         try {
-          const res = await target.session.fetch(f.href, { credentials: "include" });
-          const len = Number(res.headers.get("content-length")) || 0;
-          if (!res.ok || len > MAX_FILE_BYTES) return session.setFile(f.id, f.href, null);
-          const bytes = Buffer.from(await res.arrayBuffer());
-          session.setFile(f.id, f.href, bytes.length > 0 && bytes.length <= MAX_FILE_BYTES ? bytes : null);
+          const room = MAX_TOTAL_FILE_BYTES - this.#fileBytes;
+          const bytes = room > 0 ? await downloadFile((url, init) => target.session.fetch(url, init), f.href, { maxBytes: Math.min(MAX_FILE_BYTES, room) }) : null;
+          if (bytes) this.#fileBytes += bytes.length;
+          session.setFile(f.id, f.href, bytes);
         } catch {
           session.setFile(f.id, f.href, null);
         }
@@ -169,17 +173,29 @@ class ChatArchiveManager {
   }
 
   async #finish(result) {
-    await this.#downloads.catch(() => {});
+    if (this.#finishing || !this.#session) return; // a second done (cancel racing the natural end) must not finish twice
+    this.#finishing = true;
+    const session = this.#session;
+    try {
+      await Promise.race([this.#downloads.catch(() => {}), new Promise((resolve) => setTimeout(resolve, FINISH_WAIT_MS).unref?.())]);
+      this.#complete(session, result);
+    } finally {
+      this.#finishing = false;
+    }
+  }
+
+  #complete(session, result) {
     this.#fetching.clear();
+    this.#fileBytes = 0;
+    this.#downloads = Promise.resolve();
     clearTimeout(this.#timer);
     this.#timer = null;
-    const session = this.#session;
     if (typeof result?.notes === "string" && result.notes.trim()) session.setNotes(result.notes.trim());
     let dir = null;
     try {
       dir = session.finish({ reason: String(result?.reason ?? "error"), reachedTop: result?.reachedTop === true });
     } catch (error) {
-      console.error("[ChatArchive] Could not write the archive:", error.message);
+      console.error("[ChatArchive] Could not write the archive", { code: error.code });
     }
     this.#session = null;
     this.#sender = null;

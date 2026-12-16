@@ -166,21 +166,24 @@ function paneMessages(doc, pane, threadId) {
 }
 
 const MAX_IMAGE_FETCH_BYTES = 12 * 1024 * 1024;
+const MAX_RUN_IMAGE_BYTES = 200 * 1024 * 1024; // all the pictures of one archive run
 
 /**
  * Add `data` (base64) to each picture of the messages by fetching it with the page's own sign-in, which the main process
  * does not have. A picture that cannot be fetched keeps only its link and is skipped by the archive.
  */
-async function attachImageData(messages, fetchFn = globalThis.fetch?.bind(globalThis)) {
+async function attachImageData(messages, fetchFn = globalThis.fetch?.bind(globalThis), { budget = { left: MAX_RUN_IMAGE_BYTES }, isCancelled = () => false } = {}) {
 	if (!fetchFn) return messages;
 	for (const m of messages) {
 		for (const im of (m.images ?? []).slice(0, 10)) {
+			if (isCancelled() || budget.left <= 0) return messages; // the rest stay links
 			if (!im.src || !/^(https:|blob:)/.test(im.src)) continue;
 			try {
 				const res = await fetchFn(im.src, { credentials: "include" });
-				if (!res.ok) continue;
+				if (!res.ok || (Number(res.headers?.get?.("content-length")) || 0) > MAX_IMAGE_FETCH_BYTES) continue;
 				const buf = new Uint8Array(await res.arrayBuffer());
-				if (buf.length === 0 || buf.length > MAX_IMAGE_FETCH_BYTES) continue;
+				if (buf.length === 0 || buf.length > MAX_IMAGE_FETCH_BYTES || buf.length > budget.left) continue;
+				budget.left -= buf.length;
 				let bin = "";
 				for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
 				im.data = globalThis.btoa(bin);
@@ -221,7 +224,7 @@ function notesText(doc) {
  * The notes of the open chat for the archive: read the Notes tab if it is already showing; otherwise open it, wait for its
  * editor, read it and put the tab the user was on back. Empty when the chat has no Notes tab or it does not load.
  */
-async function notesWithTab(doc, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+async function notesWithTab(doc, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), threadId = "", isCancelled = () => false } = {}) {
 	const open = notesText(doc);
 	if (open) return open;
 	const tab = queryOne(doc, NOTES_TAB_SEL);
@@ -231,12 +234,15 @@ async function notesWithTab(doc, wait = (ms) => new Promise((r) => setTimeout(r,
 		tab.click();
 		for (let waited = 0; waited < NOTES_WAIT_MS; waited += 250) {
 			await wait(250);
+			if (isCancelled()) return "";
+			// The user moved to another chat meanwhile: those notes are not this chat's.
+			if (threadId && currentThreadId(doc, null) && currentThreadId(doc, null) !== threadId) return "";
 			const text = notesText(doc);
 			if (text) return text;
 		}
 		return "";
 	} finally {
-		if (before && before !== tab) before.click();
+		if (before && before !== tab && before.isConnected) before.click();
 	}
 }
 
@@ -309,6 +315,7 @@ class ChatArchiver {
 		let result = { reason: "error", reachedTop: false, captured: 0 };
 		let threadId = "";
 		let title = "";
+		const budget = { left: MAX_RUN_IMAGE_BYTES };
 		const pending = []; // pictures are fetched while the scroll goes on; all are sent before the run is reported done
 		try {
 			const pane = findPane(this.#doc);
@@ -326,7 +333,7 @@ class ChatArchiver {
 				scroller,
 				sinceMs: () => this.#sinceMs,
 				wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-				onBatch: (messages) => pending.push(attachImageData(messages).then((m) => this.#ipc.send("plugin:recorder:archive-batch", { messages: m, threadId }))),
+				onBatch: (messages) => pending.push(attachImageData(messages, undefined, { budget, isCancelled: () => this.#cancelled }).then((m) => this.#ipc.send("plugin:recorder:archive-batch", { messages: m, threadId }))),
 				onProgress: (p) => this.#ipc.send("plugin:recorder:archive-progress", p),
 				isCancelled: () => this.#cancelled,
 			});
@@ -338,7 +345,7 @@ class ChatArchiver {
 			let notes = "";
 			if (result.reason !== "no-chat-open" && result.reason !== "cancelled") {
 				try {
-					notes = await notesWithTab(this.#doc);
+					notes = await notesWithTab(this.#doc, { threadId, isCancelled: () => this.#cancelled });
 				} catch {
 					// the notes are a bonus; the chat is saved without them
 				}

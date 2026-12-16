@@ -68,10 +68,10 @@
       <button type="button" class="btn sm" id="btn-snap-saved" data-snap="saved" hidden title="Take a screenshot of the region you chose for the interval screenshots, right now">Saved region</button>
       <button type="button" class="btn sm" data-snap="clipboard" title="The image on the clipboard">Clipboard</button>
     </div>
+    <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
     <span id="snap-out" class="elapsed note" role="status"></span>
     <details class="settings">
       <summary><span id="region-text">Interval screenshots: the Teams window</span></summary>
-      <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
       <div class="snap-region" id="snap-region">
         <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
         <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>

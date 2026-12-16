@@ -65,6 +65,18 @@ describe('AppBus node', () => {
     assert.ok(await until(() => b.got.length === 1));
   });
 
+  it('refuses to take over the socket of a running instance with the same name, and leaves it working', async () => {
+    setup();
+    const { node: first } = make('teams-ii');
+    await first.start();
+    const { node: second } = make('teams-ii');
+    await assert.rejects(second.start(), (e) => e.code === 'EADDRINUSE');
+    await second.stop();
+    const probe = net.connect(path.join(dir, 'teams-ii.sock'));
+    await new Promise((resolve, reject) => { probe.once('connect', resolve); probe.once('error', reject); });
+    probe.destroy();
+  });
+
   it('two Teams II instances (same family) keep separate sockets and do not dial each other, but both reach Outlook II', async () => {
     setup();
     const a = make('teams-ii', { family: 'teams-ii' });

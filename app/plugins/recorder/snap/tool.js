@@ -84,7 +84,7 @@ class SnapTool {
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
-      await this.#readCursor();
+      if (mode === "region" || mode === "full" || mode === "saved") await this.#readCursor(); // only these can follow the pointer
       const png = await this.#grab(mode, region);
       if (!png) return { ok: false, canceled: true };
       const added = await this.#o.deliver(png, caption);

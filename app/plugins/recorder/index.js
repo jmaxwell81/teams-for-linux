@@ -567,7 +567,7 @@ class RecorderManager {
       setRendererCaptions: (status) => this.#watchdog.setRendererStatus(status),
       ingestChat: (m, threadId, pulled) => this.#ingestChat(m, threadId, pulled),
       pullReply: (result) => this.#chatPull.reply(result),
-      notesReply: (result) => this.#notesReplies?.(result),
+      notesReply: (result, sender) => this.#notesReplies?.(result, sender),
       setTargetStatus: (text) => (this.#targetStatus = text),
       refreshCallStatus: () => this.#refreshCallStatus(),
       splitOnNameChange: (name) => this.#splitOnNameChange(name),
@@ -700,6 +700,7 @@ class RecorderManager {
   }
 
   #notesReplies = null;
+  #notesPull = null; // the pull in flight: a second click gets the same answer instead of replacing its reply slot
 
   /**
    * On demand: every Teams window looks for an open Notes tab (the Loop notes of a meeting or chat) and sends its text; the
@@ -710,19 +711,23 @@ class RecorderManager {
     const targets = [...this.#senders].filter((s) => !s.isDestroyed());
     if (!this.isRecording() || !this.#session) return Promise.resolve({ ok: false, error: "Start a recording first." });
     if (targets.length === 0) return Promise.resolve({ ok: false, error: "No Teams window to read." });
-    return new Promise((resolve) => {
-      let waiting = targets.length;
+    if (this.#notesPull) return this.#notesPull;
+    this.#notesPull = new Promise((resolve) => {
+      const waiting = new Set(targets);
       let best = "";
+      let timer = null;
       const finish = (result) => {
         clearTimeout(timer);
         this.#notesReplies = null;
+        this.#notesPull = null;
         resolve(result);
       };
-      const timer = setTimeout(() => finish({ ok: false, error: "Timed out reading the notes." }), 15000);
-      this.#notesReplies = (r) => {
+      timer = setTimeout(() => finish({ ok: false, error: "Timed out reading the notes." }), 15000);
+      this.#notesReplies = (r, sender) => {
+        if (!waiting.delete(sender)) return; // only a window that was asked, and once
         const text = typeof r?.text === "string" ? r.text.trim() : "";
         if (text.length > best.length) best = text;
-        if (--waiting > 0) return;
+        if (waiting.size > 0) return;
         if (!best) return finish({ ok: false, error: "Open the Notes tab of the meeting first." });
         this.#session?.setNotes(best);
         this.#scheduleCheckpoint();
@@ -730,6 +735,7 @@ class RecorderManager {
       };
       this.#broadcast({ action: "pull-notes" });
     });
+    return this.#notesPull;
   }
 
   start({ auto = false, continued = false } = {}) {

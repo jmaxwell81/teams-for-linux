@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { sanitizeFileName, dateStamp, writeFileAtomic } = require("./session");
 const { checkImage } = require("./snap/image");
+const { isFileUrl } = require("./fileDownload");
 
 const MAX_IMAGES_PER_MESSAGE = 10;
 
@@ -63,7 +64,8 @@ function buildChatMarkdown({ title, entries, range, reachedTop, since, notes }) 
     const state = e.deleted ? " _(deleted)_" : e.edited ? " _(edited)_" : "";
     const linked = new Set((e.files ?? []).map((f) => f.name));
     const names = (e.attachments ?? []).filter((n) => !linked.has(n));
-    const fileLinks = (e.files ?? []).map((f) => `[${f.name.replaceAll(/[[\]]/g, "")}](${f.file ? encodeURI(f.file) : f.href})`);
+    const safeHref = (h) => encodeURI(h).replaceAll("(", "%28").replaceAll(")", "%29");
+    const fileLinks = (e.files ?? []).map((f) => `[${f.name.replaceAll(/[[\]]/g, "")}](${safeHref(f.file || f.href)})`);
     const files = names.length + fileLinks.length ? ` 📎 ${[...names, ...fileLinks].join(", ")}` : "";
     const reactions = e.reactions?.length ? ` _(${e.reactions.join("; ")})_` : "";
     lines.push(`**[${localTime(e.timestamp)}]** **${e.author}:** ${e.text}${files}${reactions}${state}`);
@@ -90,7 +92,7 @@ function toEntry(m, threadId) {
     ...(m.deleted ? { deleted: true } : {}),
     ...(m.replyTo ? { replyTo: String(m.replyTo).slice(0, 300) } : {}),
     ...(Array.isArray(m.reactions) && m.reactions.length ? { reactions: m.reactions.slice(0, 10).map((r) => String(r).slice(0, 100)) } : {}),
-    ...(Array.isArray(m.files) && m.files.length ? { files: m.files.filter((f) => /^https:\/\//i.test(f?.href)).slice(0, 20).map((f) => ({ name: String(f.name || "file").slice(0, 200), href: String(f.href).slice(0, 2000) })) } : {}),
+    ...(Array.isArray(m.files) && m.files.length ? { files: m.files.filter((f) => isFileUrl(f?.href)).slice(0, 20).map((f) => ({ name: String(f.name || "file").slice(0, 200), href: String(f.href).slice(0, 2000) })) } : {}),
     ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.slice(0, 20).map((a) => String(a).slice(0, 300)) } : {}),
   };
 }
@@ -206,7 +208,11 @@ class ChatArchiveSession {
       if (this.#entries.has(e.id)) {
         // an edit/delete seen on a re-read replaces the stored line instead of duplicating it
         const old = this.#entries.get(e.id);
-        if (old.text !== e.text || old.edited !== e.edited || old.deleted !== e.deleted) this.#entries.set(e.id, { ...old, ...e });
+        if (old.text !== e.text || old.edited !== e.edited || old.deleted !== e.deleted) {
+          const rest = { ...e };
+          delete rest.files; // what was already downloaded stays with the message
+          this.#entries.set(e.id, { ...old, ...rest });
+        }
         continue;
       }
       if (Array.isArray(m.images) && m.images.some((im) => im?.data)) {
@@ -214,7 +220,7 @@ class ChatArchiveSession {
           const images = saveImages(this.#open(), e.id, m.images);
           if (images.length) e.images = images;
         } catch (error) {
-          console.warn("[ChatArchive] Could not save a picture:", error.message);
+          console.warn("[ChatArchive] Could not save a picture", { code: error.code });
         }
       }
       this.#entries.set(e.id, e);
@@ -245,7 +251,8 @@ class ChatArchiveSession {
     }
     const dir = this.#open();
     fs.mkdirSync(path.join(dir, "files"), { recursive: true });
-    const base = sanitizeFileName(f.name) || "file";
+    const ext = /(\.[A-Za-z0-9]{1,8})$/.exec(f.name)?.[1] ?? "";
+    const base = `${(sanitizeFileName(ext ? f.name.slice(0, -ext.length) : f.name) || "file").slice(0, 80)}${ext}`;
     let name = base;
     for (let n = 2; fs.existsSync(path.join(dir, "files", name)); n++) name = base.replace(/(\.[^.]*)?$/, ` (${n})$1`);
     fs.writeFileSync(path.join(dir, "files", name), bytes);

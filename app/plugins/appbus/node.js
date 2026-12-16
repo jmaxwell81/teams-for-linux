@@ -23,6 +23,21 @@ function locations({ platform = process.platform, env = process.env, dir } = {})
   return { windows: false, dir: base, endpoint: (app) => path.join(base, `${app}.sock`) };
 }
 
+/** True when something accepts a connection at the unix socket path within half a second. */
+function answers(endpoint) {
+  return new Promise((resolve) => {
+    const probe = net.connect(endpoint);
+    const done = (value) => {
+      clearTimeout(timer);
+      probe.destroy();
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(false), 500);
+    probe.once("connect", () => done(true));
+    probe.once("error", () => done(false));
+  });
+}
+
 class AppBusNode {
   #o;
   #loc;
@@ -62,7 +77,12 @@ class AppBusNode {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!windows) fs.chmodSync(dir, 0o700);
     const endpoint = this.#loc.endpoint(this.#o.app);
-    if (!windows) fs.rmSync(endpoint, { force: true });
+    if (!windows) {
+      // A socket that still answers belongs to a running instance with this name: never take it over (a second Teams II whose
+      // name fell back to the main one would otherwise steal the main instance's bus). A dead one, left by a crash, is removed.
+      if (await answers(endpoint)) throw Object.assign(new Error(`AppBus name "${this.#o.app}" is in use by another running instance`), { code: "EADDRINUSE" });
+      fs.rmSync(endpoint, { force: true });
+    }
     this.#server = net.createServer((socket) => this.#attach(socket, false));
     this.#server.on("error", (error) => this.#o.log.warn?.("[appbus] server error", { code: error.code }));
     await new Promise((resolve, reject) => {
@@ -84,9 +104,11 @@ class AppBusNode {
     clearInterval(this.#timer);
     for (const c of this.#conns) c.socket.destroy();
     this.#conns.clear();
+    const owned = this.#server !== null; // a node that never started (its name was in use) must not remove the socket of the one that did
     await new Promise((resolve) => (this.#server ? this.#server.close(resolve) : resolve()));
     this.#server = null;
     const endpoint = this.#loc.endpoint(this.#o.app);
+    if (!owned) return;
     try {
       fs.rmSync(this.#loc.windows ? this.#loc.registryFile(this.#o.app) : endpoint, { force: true });
     } catch {

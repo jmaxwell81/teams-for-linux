@@ -125,15 +125,22 @@
       event.stopPropagation();
       if (!timer) {
         b.textContent = "Delete?";
+        b.setAttribute("aria-label", `Press again to delete the screenshot at ${r.elapsed}`);
         timer = setTimeout(() => {
           timer = null;
           b.textContent = "Delete";
+          b.setAttribute("aria-label", `Delete the screenshot at ${r.elapsed}`);
         }, 3000);
         return;
       }
       clearTimeout(timer);
       b.disabled = true;
-      const res = await api.deleteShot(r.uid);
+      let res;
+      try {
+        res = await api.deleteShot(r.uid);
+      } catch {
+        res = { ok: false, error: "Could not delete." };
+      }
       if (res?.ok === false) {
         timer = null;
         b.disabled = false;
@@ -276,7 +283,7 @@
     lastKey = "";
     const uid = ed.uid;
     render();
-    if (refocus) $("rows").querySelector(`.row[data-uid="${CSS.escape(uid)}"] .edit-btn`)?.focus();
+    if (refocus) $("rows").querySelector(`.row[data-uid="${CSS.escape(uid)}"] .edit-btn:not(.del-btn)`)?.focus();
   }
 
   async function commit(ed, viaKey) {
@@ -311,7 +318,7 @@
     if (e.target.closest(".text")) startEdit(e.target.closest(".row"));
   });
   $("rows").addEventListener("click", (e) => {
-    if (e.target.closest(".edit-btn")) startEdit(e.target.closest(".row"));
+    if (e.target.closest(".edit-btn:not(.del-btn)")) startEdit(e.target.closest(".row"));
   });
 
   function setChecked(id, value) {
@@ -514,15 +521,29 @@
     const out = $("pull-out");
     button.disabled = true;
     out.textContent = "Reading the notes...";
-    const res = await api.pullNotes();
-    out.textContent = res?.ok ? `Saved the notes (${res.chars} characters).` : String(res?.error || "Could not read the notes.");
-    button.disabled = !state?.live.recording;
+    try {
+      const res = await api.pullNotes();
+      out.textContent = res?.ok ? `Saved the notes (${res.chars} characters).` : String(res?.error || "Could not read the notes.");
+    } catch {
+      out.textContent = "Could not read the notes.";
+    } finally {
+      button.disabled = !state?.live.recording;
+    }
   });
+  let savingChat = false;
   const saveChat = async () => {
+    if (savingChat) return; // a double click must not start two
+    savingChat = true;
     const out = $("chat-save-out");
     out.textContent = "Starting...";
-    const res = await api.archiveChat($("chat-range").value);
-    out.textContent = res?.ok ? "Saving; you will be told when it is done." : String(res?.error || "Could not start.");
+    try {
+      const res = await api.archiveChat($("chat-range").value);
+      out.textContent = res?.ok ? "Saving; you will be told when it is done." : String(res?.error || "Could not start.");
+    } catch {
+      out.textContent = "Could not start.";
+    } finally {
+      savingChat = false;
+    }
   };
   $("btn-toggle").addEventListener("click", () => {
     if (state && !state.live.recording && !state.live.inCall) saveChat();

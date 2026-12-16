@@ -4,7 +4,7 @@
 // can say where it is: a one-line KWin script reads workspace.cursorPos and calls back a D-Bus name the helper below owns.
 // Python with PyGObject does the D-Bus part (as in kwinShot.js). Any failure gives null and the caller falls back.
 
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 3000; // above the helper's own worst case (500 + 500 + 800 ms), so its cleanup always runs
 
 const HELPER = `
 import os, tempfile
@@ -21,10 +21,10 @@ Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.NONE, None, None
 js = 'callDBus("%s","/cursor","org.teamsii.Cursor","report",Math.round(workspace.cursorPos.x),Math.round(workspace.cursorPos.y));' % name
 fd, path = tempfile.mkstemp(suffix=".js"); os.write(fd, js.encode()); os.close(fd)
 sid = "teamsii-cursor-%d" % os.getpid()
-call = lambda m, args=None: bus.call_sync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", m, args, None, Gio.DBusCallFlags.NONE, 2000, None)
+call = lambda m, args=None: bus.call_sync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", m, args, None, Gio.DBusCallFlags.NONE, 500, None)
 try:
     call("loadScript", GLib.Variant("(ss)", (path, sid)))
-    GLib.timeout_add(2000, loop.quit)
+    GLib.timeout_add(800, loop.quit)
     call("start")
     loop.run()
 finally:

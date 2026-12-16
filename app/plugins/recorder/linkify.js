@@ -10,9 +10,10 @@
     const parts = [];
     let last = 0;
     for (const m of String(text).matchAll(URL_RE)) {
-      let url = m[0];
-      const trail = /[.,;:!?]+$/.exec(url);
-      if (trail) url = url.slice(0, -trail[0].length);
+      let url = m[0].slice(0, 2048); // a bounded address; the rest is plain text
+      let end = url.length;
+      while (end > 0 && ".,;:!?".includes(url[end - 1])) end--; // linear, unlike a trailing-run regex
+      url = url.slice(0, end);
       if (m.index > last) parts.push({ text: text.slice(last, m.index) });
       parts.push({ text: url, href: url });
       last = m.index + url.length;

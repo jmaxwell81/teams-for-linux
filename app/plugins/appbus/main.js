@@ -32,6 +32,7 @@ exports.activate = async (ctx) => {
   const version = require("../../../package.json").version;
   // Another Teams II instance (teams-ii --instance NAME) names itself appbus.appName so its socket does not take over this one's.
   const appName = /^teams-ii(-[a-z0-9-]{1,20})?$/.test(cfg().appName ?? "") ? cfg().appName : "teams-ii";
+  if (cfg().appName && cfg().appName !== appName) ctx.log.warn("[appbus] appbus.appName is not a valid Teams II instance name; using teams-ii");
   bus = new AppBus({
     app: appName,
     family: "teams-ii",
