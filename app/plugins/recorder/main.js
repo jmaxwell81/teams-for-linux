@@ -140,14 +140,19 @@ exports.activate = (ctx) => {
     ],
   });
   ctx.ui.menuItem({ label: "Meeting recordings...", click: () => viewer.open(null) });
+  // A menu click gives no other sign that it did anything, so say that it started or why it could not.
+  const archiveChat = (range) => {
+    if (manager.archiveChat(range)) manager.notify("Archiving this chat", "Scrolling back through the open chat; you will be told when it is saved.");
+    else manager.notify("Chat archive not started", manager.isEnabled() ? "Open a chat first, or wait for the running archive to finish." : "Turn on the recorder (recorder.enabled) first.");
+  };
   ctx.ui.menuItem({ label: "Cancel chat archive", visible: () => manager.isArchiving(), click: () => manager.cancelChatArchive() });
   ctx.ui.menuItem({
     label: "Archive this chat",
     visible: () => !manager.isArchiving(),
     submenu: [
-      { label: "Today", click: () => manager.archiveChat("today") },
-      { label: "This week", click: () => manager.archiveChat("week") },
-      { label: "All", click: () => manager.archiveChat("all") },
+      { label: "Today", click: () => archiveChat("today") },
+      { label: "This week", click: () => archiveChat("week") },
+      { label: "All", click: () => archiveChat("all") },
     ],
   });
 
@@ -157,9 +162,9 @@ exports.activate = (ctx) => {
     label: "Save chat transcript",
     visible: () => manager.isEnabled() && config.recorder?.chatSaveMenu !== false && !manager.isInCall(),
     submenu: [
-      { label: "Today", click: () => manager.archiveChat("today") },
-      { label: "This week", click: () => manager.archiveChat("week") },
-      { label: "All", click: () => manager.archiveChat("all") },
+      { label: "Today", click: () => archiveChat("today") },
+      { label: "This week", click: () => archiveChat("week") },
+      { label: "All", click: () => archiveChat("all") },
     ],
   });
 
