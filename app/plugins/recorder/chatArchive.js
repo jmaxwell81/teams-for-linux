@@ -258,7 +258,9 @@ class ChatArchiveSession {
 
   #open() {
     if (this.#dir) return this.#dir;
-    const base = `${dateStamp(this.#startTime)} chat ${sanitizeFileName(this.#title) || "chat"}`;
+    // "Chat - <name>" right after the date, so chats sort together and apart from meetings; a name that already starts "Chat -" is not doubled.
+    const name = sanitizeFileName(String(this.#title).replace(/^\s*(full )?chat\s*[-:]\s*/i, ""));
+    const base = `${dateStamp(this.#startTime)} Chat${name ? ` - ${name}` : ""}`;
     let dir = path.join(this.#baseDir, base);
     for (let n = 2; fs.existsSync(dir); n++) dir = path.join(this.#baseDir, `${base} (${n})`);
     fs.mkdirSync(dir, { recursive: true });

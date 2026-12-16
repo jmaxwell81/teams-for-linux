@@ -160,7 +160,7 @@ describe('ChatArchiveSession', () => {
 		assert.deepStrictEqual([meta.kind, meta.range, meta.messageCount, meta.reachedTopOfHistory, meta.state], ['chat', 'all', 2, true, 'complete']);
 		assert.deepStrictEqual(meta.transcript.map((e) => e.id), ['1', '2'], 'oldest first');
 		assert.strictEqual(meta.threadId, THREAD);
-		assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4} chat Project chat$/);
+		assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4} Chat - Project chat$/);
 		const md = fs.readFileSync(path.join(dir, 'transcript.md'), 'utf8');
 		assert.match(md, /\| \*\*Reached the start of the history\*\* \| yes \|/);
 		assert.match(md, /> earlier\n\*\*\[\d\d:\d\d\]\*\* \*\*Kim:\*\* text 1/);
@@ -273,4 +273,18 @@ test("a message's linked file is saved under files/ and the transcript links to 
   assert.equal(fs.readFileSync(path.join(dir, "files", "Plan.docx"), "utf8"), "hello");
   assert.match(fs.readFileSync(path.join(dir, "transcript.md"), "utf8"), /\[Plan\.docx\]\(files\/Plan\.docx\)/);
   fs.rmSync(base, { recursive: true, force: true });
+});
+
+test('chat folders start with "Chat - " after the date, without doubling a title that already has it', () => {
+	const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatname-'));
+	const name = (title) => {
+		const session = new ChatArchiveSession({ baseDir: base, range: 'all', since: null, threadId: `19:${title.length}@thread.v2` });
+		session.setTitle(title);
+		session.add([{ id: `m${title.length}`, author: 'Ann', ts: Date.now(), text: 'hi' }]);
+		return path.basename(session.finish({ reason: 'done', reachedTop: true })).replace(/^\d{4}-\d{2}-\d{2}_\d{4} /, '');
+	};
+	assert.strictEqual(name('McMullen, Don'), 'Chat - McMullen, Don');
+	assert.strictEqual(name('CHAT - LA SAPC SLA'), 'Chat - LA SAPC SLA');
+	assert.strictEqual(name('Full Chat - McMullen, Don!'), 'Chat - McMullen, Don!');
+	fs.rmSync(base, { recursive: true, force: true });
 });
