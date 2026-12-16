@@ -59,8 +59,8 @@ describe('picker monitor options', () => {
 			assert.ok(JSON.stringify(fragment.settings.sections).includes(`recorder.snap.${key}`), 'in the settings group');
 			assert.ok(fragment.settings.livePaths.includes(`recorder.snap.${key}`), 'applies live');
 		}
-		assert.strictEqual(defaults.snap.pickerMonitor, 'primary');
-		assert.strictEqual(defaults.snap.captureMonitor, 'teams');
+		assert.strictEqual(defaults.snap.pickerMonitor, 'cursor');
+		assert.strictEqual(defaults.snap.captureMonitor, 'cursor');
 	});
 	it('are validated on the main side before the live panel saves them', () => {
 		assert.strictEqual(OPTIONS.pickerMonitor.path, 'recorder.snap.pickerMonitor');

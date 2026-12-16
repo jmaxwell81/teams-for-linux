@@ -66,8 +66,8 @@ module.exports = {
           ],
           "shortcut": "Ctrl+Alt+S",
           "fullShortcut": "",
-          "pickerMonitor": "primary",
-          "captureMonitor": "teams",
+          "pickerMonitor": "cursor",
+          "captureMonitor": "cursor",
           "pickerSizePercent": 75
         },
         "statusText": {
@@ -272,11 +272,11 @@ module.exports = {
         },
         "snap.pickerMonitor": {
           "type": "string",
-          "describe": "The monitor the region picker opens on, so it stays off the monitor showing the meeting or a screen share. primary (default), cursor, teams (the monitor with the Teams window), a number (position in the display list, 1 is the first), or part of a monitor's name such as \"LG Ultra HD\". An unknown value uses the primary monitor. Also set from the live panel's Screenshot section."
+          "describe": "The monitor the region picker opens on, so it stays off the monitor showing the meeting or a screen share. cursor (default: the monitor the pointer is on), primary, teams (the monitor with the Teams window), a number (position in the display list, 1 is the first), or part of a monitor's name such as \"LG Ultra HD\". An unknown value uses the primary monitor. Also set from the live panel's Screenshot section."
         },
         "snap.captureMonitor": {
           "type": "string",
-          "describe": "The monitor Region and Full screen capture. teams (default: the monitor with the Teams window, else the one under the cursor), primary, cursor, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit."
+          "describe": "The monitor Region and Full screen capture. cursor (default: the monitor the pointer is on), teams (the monitor with the Teams window), primary, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit."
         },
         "snap.pickerSizePercent": {
           "type": "number",

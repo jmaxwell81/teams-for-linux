@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const { execFile: nodeExecFile } = require("node:child_process");
+const { kwinCursorPoint } = require("./kwinCursor");
 const { registerPanelShortcut } = require("../../handle");
 const { parsePresets, selectionToPixels, desktopCropPlan, rectToRegion } = require("./geometry");
 const { grabKwinScreen } = require("./kwinShot");
@@ -83,6 +84,7 @@ class SnapTool {
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
+      await this.#readCursor();
       const png = await this.#grab(mode);
       if (!png) return { ok: false, canceled: true };
       const added = await this.#o.deliver(png, caption);
@@ -147,7 +149,8 @@ class SnapTool {
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
-      const keyword = validMonitorSpec(this.#config.captureMonitor) ? String(this.#config.captureMonitor).trim() : "teams";
+      await this.#readCursor();
+      const keyword = validMonitorSpec(this.#config.captureMonitor) ? String(this.#config.captureMonitor).trim() : "cursor";
       const { image, display } = await this.#grabDisplay(keyword);
       const rect = await this.#pick(image, display);
       if (!rect) return { ok: false, canceled: true };
@@ -165,23 +168,34 @@ class SnapTool {
     }
   }
 
+  // Where the pointer is, read once at the start of a capture (KDE Wayland only; Electron's own answer is 0,0 there).
+  #cursor = null;
+
+  async #readCursor() {
+    this.#cursor = await kwinCursorPoint({ execFile: this.#o.execFile, platform: this.#o.platform, env: this.#o.env });
+  }
+
+  #cursorPoint() {
+    return this.#cursor ?? this.#electron.screen.getCursorScreenPoint();
+  }
+
   #resolve(spec, fallback, strict = false) {
     const { screen } = this.#electron;
     const displays = screen.getAllDisplays();
-    const ctx = { displays, primary: screen.getPrimaryDisplay(), cursorPoint: screen.getCursorScreenPoint(), teamsBounds: this.#o.getTeamsBounds() };
+    const ctx = { displays, primary: screen.getPrimaryDisplay(), cursorPoint: this.#cursorPoint(), teamsBounds: this.#o.getTeamsBounds() };
     return resolveDisplay(validMonitorSpec(spec) ? spec : fallback, ctx, { strict }) ?? (strict ? null : screen.getPrimaryDisplay());
   }
 
-  /** The monitor the picker fills (recorder.snap.pickerMonitor, default the primary one). */
+  /** The monitor the picker fills (recorder.snap.pickerMonitor, default the one the pointer is on). */
   #pickerDisplay() {
-    return this.#resolve(this.#config.pickerMonitor, "primary");
+    return this.#resolve(this.#config.pickerMonitor, "cursor");
   }
 
   /** What the live panel's two dropdowns show: the monitors, and the values now in force. */
   monitorChoices() {
     const { screen } = this.#electron;
     const c = this.#config;
-    return { displays: describeDisplays({ displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }), pickerMonitor: validMonitorSpec(c.pickerMonitor) ? String(c.pickerMonitor) : "primary", captureMonitor: validMonitorSpec(c.captureMonitor) ? String(c.captureMonitor) : "teams", pickerSizePercent: validPickerPercent(c.pickerSizePercent) ? c.pickerSizePercent : DEFAULT_PERCENT };
+    return { displays: describeDisplays({ displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay() }), pickerMonitor: validMonitorSpec(c.pickerMonitor) ? String(c.pickerMonitor) : "cursor", captureMonitor: validMonitorSpec(c.captureMonitor) ? String(c.captureMonitor) : "cursor", pickerSizePercent: validPickerPercent(c.pickerSizePercent) ? c.pickerSizePercent : DEFAULT_PERCENT };
   }
 
   async #grabTeams() {
@@ -220,9 +234,9 @@ class SnapTool {
 
   async #grabDisplay(spec, { silent = false, strict = false } = {}) {
     const { screen, nativeImage } = this.#electron;
-    const display = this.#resolve(spec, "teams", strict);
+    const display = this.#resolve(spec, "cursor", strict);
     if (!display) throw Object.assign(new Error("The monitor was not found."), { code: "NO_MONITOR" });
-    const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const cursorDisplay = screen.getDisplayNearestPoint(this.#cursorPoint());
     fs.mkdirSync(this.#o.tmpDir, { recursive: true, mode: 0o700 });
     let names = chooseBackends({ platform: this.#o.platform, env: this.#o.env, setting: this.#config.backend || "auto" });
     if (silent && this.#o.platform === "linux" && isWayland(this.#o.env)) names = names.filter((n) => n !== "electron");
