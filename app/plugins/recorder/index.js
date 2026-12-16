@@ -722,21 +722,26 @@ class RecorderManager {
         this.#notesPull = null;
         resolve(result);
       };
-      timer = setTimeout(() => {
+      const settle = () => {
         if (!best) return finish({ ok: false, error: "Timed out reading the notes." });
         this.#session?.setNotes(best); // a window that answered counts even when another one did not
         this.#scheduleCheckpoint();
         finish({ ok: true, chars: best.length });
-      }, 15000);
+      };
+      timer = setTimeout(settle, 15000);
+      for (const t of targets) {
+        t.once("destroyed", () => {
+          // a window that closed will not answer: do not wait the full time for it
+          if (waiting.delete(t) && waiting.size === 0) settle();
+        });
+      }
       this.#notesReplies = (r, sender) => {
         if (!waiting.delete(sender)) return; // only a window that was asked, and once
         const text = typeof r?.text === "string" ? r.text.trim() : "";
         if (text.length > best.length) best = text;
         if (waiting.size > 0) return;
         if (!best) return finish({ ok: false, error: "Open the Notes tab of the meeting first." });
-        this.#session?.setNotes(best);
-        this.#scheduleCheckpoint();
-        finish({ ok: true, chars: best.length });
+        settle();
       };
       this.#broadcast({ action: "pull-notes" });
     });

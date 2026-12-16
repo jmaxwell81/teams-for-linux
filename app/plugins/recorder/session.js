@@ -267,12 +267,12 @@ class RecorderSession {
   addShot(jpegBuffer, timestamp, { inline = false } = {}) {
     const digest = crypto.createHash("sha1").update(jpegBuffer).digest("hex");
     if (this.#shotDigests.has(digest)) return null;
-    this.#shotDigests.add(digest);
     this.open();
     const taken = Math.max(0, ...this.#shots.map((x) => Number(/(\d+)/.exec(String(x.file))?.[1]) || 0)); // not length + 1: a deleted one leaves a gap
     const file = `screenshot-${String(taken + 1).padStart(4, "0")}.jpg`;
     this.#digestOf.set(file, digest);
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
+    this.#shotDigests.add(digest); // only once the file is on disk, so a failed write can be retried
     this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
     if (inline) this.#manual.push(autoShotEntry({ file, timestamp }));
     return file;

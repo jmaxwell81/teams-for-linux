@@ -224,11 +224,12 @@ function notesText(doc) {
  * The notes of the open chat for the archive: read the Notes tab if it is already showing; otherwise open it, wait for its
  * editor, read it and put the tab the user was on back. Empty when the chat has no Notes tab or it does not load.
  */
-async function notesWithTab(doc, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), threadId = "", isCancelled = () => false } = {}) {
+async function notesWithTab(doc, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), isCancelled = () => false } = {}) {
 	const open = notesText(doc);
 	if (open) return open;
 	const tab = queryOne(doc, NOTES_TAB_SEL);
 	if (!tab) return "";
+	const base = currentThreadId(doc, null); // the chat as this lookup sees it now: later reads are compared with the same lookup
 	const before = queryAll(doc, TAB_ITEM_SEL).find((t) => t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-current") === "true");
 	try {
 		tab.click();
@@ -236,7 +237,8 @@ async function notesWithTab(doc, { wait = (ms) => new Promise((r) => setTimeout(
 			await wait(250);
 			if (isCancelled()) return "";
 			// The user moved to another chat meanwhile: those notes are not this chat's.
-			if (threadId && currentThreadId(doc, null) && currentThreadId(doc, null) !== threadId) return "";
+			const now = currentThreadId(doc, null);
+			if (base && now && now !== base) return "";
 			const text = notesText(doc);
 			if (text) return text;
 		}
@@ -345,7 +347,7 @@ class ChatArchiver {
 			let notes = "";
 			if (result.reason !== "no-chat-open" && result.reason !== "cancelled") {
 				try {
-					notes = await notesWithTab(this.#doc, { threadId, isCancelled: () => this.#cancelled });
+					notes = await notesWithTab(this.#doc, { isCancelled: () => this.#cancelled });
 				} catch {
 					// the notes are a bonus; the chat is saved without them
 				}

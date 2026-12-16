@@ -23,7 +23,7 @@ function locations({ platform = process.platform, env = process.env, dir } = {})
   return { windows: false, dir: base, endpoint: (app) => path.join(base, `${app}.sock`) };
 }
 
-/** True when something accepts a connection at the unix socket path within half a second. */
+/** True when the unix socket path belongs to a live process: it accepts, or is too busy to answer in half a second. */
 function answers(endpoint) {
   return new Promise((resolve) => {
     const probe = net.connect(endpoint);
@@ -32,9 +32,10 @@ function answers(endpoint) {
       probe.destroy();
       resolve(value);
     };
-    const timer = setTimeout(() => done(false), 500);
+    // Only a refusal or a missing or non-socket file proves nobody is there: a slow answer is a busy instance, still alive.
+    const timer = setTimeout(() => done(true), 500);
     probe.once("connect", () => done(true));
-    probe.once("error", () => done(false));
+    probe.once("error", (error) => done(!["ECONNREFUSED", "ENOENT", "ENOTSOCK"].includes(error.code)));
   });
 }
 

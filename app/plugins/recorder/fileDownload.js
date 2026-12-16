@@ -92,7 +92,11 @@ function downloadFile(makeRequest, href, { maxBytes, idleMs = IDLE_MS, totalMs =
       request.on("error", () => finish(null));
       request.end();
     };
-    go(href);
+    try {
+      go(href);
+    } catch {
+      finish(null);
+    }
   });
 }
 

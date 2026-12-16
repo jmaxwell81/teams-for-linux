@@ -115,16 +115,16 @@ class ChatArchiveManager {
   // The Teams page going away (closed, crashed, reloaded) ends the run: its scroller will never report done.
   #watch(target) {
     const lost = () => this.#finish({ reason: "error" }).catch(() => {});
-    const onNavigate = (event) => {
-      if (event?.isMainFrame && !event.isSameDocument) lost(); // a reload or a new page; Teams moving between chats stays in the document
+    const onNavigate = (_event, _url, isInPlace) => {
+      if (!isInPlace) lost(); // a committed reload or new page in the main frame; Teams moving between chats stays in the document
     };
     target.once("render-process-gone", lost);
     target.once("destroyed", lost);
-    target.on("did-start-navigation", onNavigate);
+    target.on("did-navigate", onNavigate);
     this.#unwatch = () => {
       target.removeListener?.("render-process-gone", lost);
       target.removeListener?.("destroyed", lost);
-      target.removeListener?.("did-start-navigation", onNavigate);
+      target.removeListener?.("did-navigate", onNavigate);
     };
   }
 
