@@ -19,6 +19,12 @@ function insideReal(saveDir, folder) {
 
 /** Rewrite meta.json and transcript.md of a finished recording with `transcript`, each atomically. */
 function writeTranscript(folder, meta, transcript, start) {
+  let notes = "";
+  try {
+    notes = fs.readFileSync(path.join(folder, "notes.md"), "utf8").replace(/^# [^\n]*\n+/, ""); // pulled notes stay in the transcript after an edit
+  } catch {
+    // none pulled
+  }
   writeFileAtomic(path.join(folder, "meta.json"), JSON.stringify({ ...meta, transcript }, null, 2));
   writeFileAtomic(
     path.join(folder, "transcript.md"),
@@ -29,6 +35,7 @@ function writeTranscript(folder, meta, transcript, start) {
       recordedAt: Number.isFinite(start) ? start : meta.recordedAt,
       shotCount: Array.isArray(meta.shots) ? meta.shots.length : 0,
       screenshotIntervalSec: meta.settings?.screenshotIntervalSec,
+      notes,
     }),
   );
 }

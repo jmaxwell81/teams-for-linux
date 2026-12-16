@@ -67,6 +67,8 @@
     }
 
     renderSummary(S.data.summary);
+    $("notes-block").hidden = !S.data.notes;
+    window.Linkify.fill($("notes-body"), S.data.notes || "");
     if (S.data.summary) $("summary-block").open = true; // the summary and action items are what you came for: always shown open
     setSummaryStatus(S.data.summaryStatus);
     if (Number.isInteger(S.data.focusIndex) && S.entryEls[S.data.focusIndex]) {

@@ -33,8 +33,9 @@ function formatEntryLine(e) {
  * @param {number} [p.shotCount]
  * @param {number} [p.screenshotIntervalSec]
  * @param {string} [p.summary] - markdown placed after the header table
+ * @param {string} [p.notes] - the meeting notes (Notes tab) as text, placed in the transcript file after the header
  */
-function buildMarkdown({ transcript, title, duration, recordedAt, shotCount = 0, screenshotIntervalSec, summary }) {
+function buildMarkdown({ transcript, title, duration, recordedAt, shotCount = 0, screenshotIntervalSec, summary, notes }) {
   const date = new Date(recordedAt).toLocaleString();
   const participants =
     [...new Set(transcript.filter((e) => e.source !== "asr" && e.source !== "shot").map((e) => e.author))].filter(Boolean).join(", ") ||
@@ -58,6 +59,7 @@ function buildMarkdown({ transcript, title, duration, recordedAt, shotCount = 0,
     "---",
     "",
     summary ? `## Summary\n\n${summary.trim()}\n\n---\n` : false,
+    String(notes ?? "").trim() ? `## Notes\n\n${String(notes).trim()}\n\n---\n` : false,
     "## Transcript",
     "",
     ...transcript.map(formatEntryLine),

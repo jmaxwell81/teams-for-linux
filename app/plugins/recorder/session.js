@@ -351,6 +351,7 @@ class RecorderSession {
       recordedAt: this.#startTime,
       shotCount: this.#shots.length,
       screenshotIntervalSec: this.#settings.screenshotIntervalSec,
+      notes: this.#notes,
     });
   }
 

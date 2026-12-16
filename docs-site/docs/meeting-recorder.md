@@ -409,6 +409,8 @@ Because the version is read from the bundled Chromium, the string does not go st
 
 Recordings can contain what everyone in the meeting said, written down. Follow your organisation's rules and tell participants. Transcripts, screenshots and audio are stored unencrypted in `recorder.saveDir`.
 
-## Pull notes
+## Notes
 
-The live panel's **Pull notes** button reads the meeting's Notes tab (open it first) and saves its text as `notes.md` in the recording's folder. Pulling again replaces the file with the current notes. The recording's `meta.json` has `hasNotes: true` once there are notes.
+The live panel's **Pull notes** button reads the meeting's Notes tab (open it first) and saves its text as `notes.md` in the recording's folder, and also inside `transcript.md` as a **Notes** section between the header and the transcript. Pulling again replaces both. `meta.json` has `hasNotes: true` once there are notes, and the viewer shows them in a **Notes** block above the summary.
+
+**Record this chat** and the chat archive do the same for a chat: when the chat has a Notes tab, the archive opens it, reads it, and puts the tab you were on back. A chat without a Notes tab, or one whose notes do not load within five seconds, is saved without notes.

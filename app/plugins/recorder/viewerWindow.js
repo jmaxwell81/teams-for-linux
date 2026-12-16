@@ -32,9 +32,16 @@ function loadFolderData(folder) {
   } catch {
     // no summary yet
   }
+  let notes = "";
+  try {
+    notes = fs.readFileSync(path.join(folder, "notes.md"), "utf8").replace(/^# [^\n]*\n+/, "");
+  } catch {
+    // no notes pulled
+  }
   return {
     folder,
     meta,
+    notes,
     shotUrls: meta.shots.map((s) => url(s.file)),
     audioUrl: meta.hasAudio && fs.existsSync(path.join(folder, "audio.webm")) ? url("audio.webm") : null,
     summary,

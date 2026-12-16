@@ -41,7 +41,7 @@ function localTime(ms) {
 }
 
 /** Markdown for an archived chat: one heading per day, one line per message. */
-function buildChatMarkdown({ title, entries, range, reachedTop, since }) {
+function buildChatMarkdown({ title, entries, range, reachedTop, since, notes }) {
   const lines = ["# Teams Chat Archive", "", "| | |", "|---|---|"];
   if (title) lines.push(`| **Chat** | ${String(title).replaceAll("|", "\\|")} |`);
   lines.push(
@@ -52,6 +52,7 @@ function buildChatMarkdown({ title, entries, range, reachedTop, since }) {
     "---",
     "",
   );
+  if (String(notes ?? "").trim()) lines.push("## Notes", "", String(notes).trim(), "", "---", "");
   let day = "";
   for (const e of entries) {
     if (localDay(e.timestamp) !== day) {
@@ -157,6 +158,7 @@ class ChatArchiveSession {
   #reachedTop = false;
   #state = "running";
   #endReason = null;
+  #notes = "";
 
   /**
    * @param {object} o
@@ -219,6 +221,11 @@ class ChatArchiveSession {
       fresh++;
     }
     return fresh;
+  }
+
+  /** The chat's notes (its Notes tab) as text, saved as notes.md with the next checkpoint. */
+  setNotes(text) {
+    this.#notes = String(text ?? "").slice(0, 500000);
   }
 
   /** Files linked from messages that are not downloaded yet: [{ id, href, name }]. */
@@ -284,10 +291,12 @@ class ChatArchiveSession {
       duration: entries.length ? entries.at(-1).timestamp - entries[0].timestamp : 0,
       participants: [...new Set(entries.map((e) => e.author))],
       shots: [],
+      hasNotes: this.#notes !== "",
       hasAudio: false,
       transcript: entries,
     };
-    writeFileAtomic(path.join(dir, "transcript.md"), buildChatMarkdown({ title: this.#title, entries, range: this.#range, reachedTop: reached, since: this.#since }));
+    writeFileAtomic(path.join(dir, "transcript.md"), buildChatMarkdown({ title: this.#title, entries, range: this.#range, reachedTop: reached, since: this.#since, notes: this.#notes }));
+    if (this.#notes) writeFileAtomic(path.join(dir, "notes.md"), `# Chat notes\n\n${this.#notes}\n`);
     writeFileAtomic(path.join(dir, "meta.json"), JSON.stringify(meta, null, 2));
     return dir;
   }

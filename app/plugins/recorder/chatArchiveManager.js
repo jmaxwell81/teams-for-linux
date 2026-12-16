@@ -174,6 +174,7 @@ class ChatArchiveManager {
     clearTimeout(this.#timer);
     this.#timer = null;
     const session = this.#session;
+    if (typeof result?.notes === "string" && result.notes.trim()) session.setNotes(result.notes.trim());
     let dir = null;
     try {
       dir = session.finish({ reason: String(result?.reason ?? "error"), reachedTop: result?.reachedTop === true });

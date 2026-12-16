@@ -101,6 +101,8 @@ const GROUPS = {
 		when: "chat",
 		selectors: ['[data-tid*="attachment" i], [data-tid*="file-card" i], [data-tid*="file-name" i]'],
 	},
+	chatNotesTab: { when: "chat", selectors: ['[data-tid="tab-item-com.microsoft.chattabs.chatnotes"]'] },
+	chatTabItem: { when: "chat", selectors: ['[data-tid^="tab-item-com.microsoft.chattabs."]'] },
 	notesCanvas: {
 		when: "chat",
 		selectors: ['[role="textbox"][aria-label="Canvas"]', '[role="textbox"].scriptor-pageContainer'],

@@ -194,3 +194,15 @@ describe('RecorderSession.removeShot', () => {
     fs.rmSync(base, { recursive: true, force: true });
   });
 });
+
+describe('notes in the transcript file', () => {
+  it('puts the notes in transcript.md between the header and the transcript, for meetings and chats', () => {
+    const { buildMarkdown } = require('../../app/plugins/recorder/markdown');
+    const { buildChatMarkdown } = require('../../app/plugins/recorder/chatArchive');
+    const meeting = buildMarkdown({ transcript: [], title: 'T', duration: 0, recordedAt: 0, notes: 'Agenda\n- ship it' });
+    assert.match(meeting, /## Notes\n\nAgenda\n- ship it\n\n---\n\n## Transcript/);
+    const chat = buildChatMarkdown({ title: 'C', entries: [], range: 'all', reachedTop: true, since: null, notes: 'Plan' });
+    assert.match(chat, /## Notes\n\nPlan\n\n---/);
+    assert.doesNotMatch(buildMarkdown({ transcript: [], title: 'T', duration: 0, recordedAt: 0 }), /## Notes/);
+  });
+});

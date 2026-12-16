@@ -134,3 +134,5 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .lib-star:hover, .lib-star[aria-pressed="true"] { opacity: 1; color: #e0a800; }
 
 .autolink { color: var(--accent, #7b83eb); text-decoration: underline; cursor: pointer; }
+
+.notes-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; padding-top: 6px; user-select: text; }

@@ -193,6 +193,9 @@ async function attachImageData(messages, fetchFn = globalThis.fetch?.bind(global
 }
 
 const NOTES_SEL = sel.one("notesCanvas");
+const NOTES_TAB_SEL = sel.one("chatNotesTab");
+const TAB_ITEM_SEL = sel.one("chatTabItem");
+const NOTES_WAIT_MS = 5000;
 
 /** The text of the open meeting notes: the longest Loop canvas in the page or in its same-origin frames. */
 function notesText(doc) {
@@ -212,6 +215,29 @@ function notesText(doc) {
 		}
 	}
 	return best.slice(0, 500000);
+}
+
+/**
+ * The notes of the open chat for the archive: read the Notes tab if it is already showing; otherwise open it, wait for its
+ * editor, read it and put the tab the user was on back. Empty when the chat has no Notes tab or it does not load.
+ */
+async function notesWithTab(doc, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+	const open = notesText(doc);
+	if (open) return open;
+	const tab = queryOne(doc, NOTES_TAB_SEL);
+	if (!tab) return "";
+	const before = queryAll(doc, TAB_ITEM_SEL).find((t) => t.getAttribute("aria-selected") === "true" || t.getAttribute("aria-current") === "true");
+	try {
+		tab.click();
+		for (let waited = 0; waited < NOTES_WAIT_MS; waited += 250) {
+			await wait(250);
+			const text = notesText(doc);
+			if (text) return text;
+		}
+		return "";
+	} finally {
+		if (before && before !== tab) before.click();
+	}
 }
 
 class ChatArchiver {
@@ -309,12 +335,20 @@ class ChatArchiver {
 			result = { ...result, reason: "error" };
 		} finally {
 			await Promise.allSettled(pending);
+			let notes = "";
+			if (result.reason !== "no-chat-open" && result.reason !== "cancelled") {
+				try {
+					notes = await notesWithTab(this.#doc);
+				} catch {
+					// the notes are a bonus; the chat is saved without them
+				}
+			}
 			this.#running = false;
 			// Always report: main saves what was captured, however it ended.
-			this.#ipc.send("plugin:recorder:archive-done", { ...result, threadId, title });
+			this.#ipc.send("plugin:recorder:archive-done", { ...result, threadId, title, notes });
 		}
 	}
 }
 
 module.exports = new ChatArchiver();
-module.exports.helpers = { notesText, attachImageData, scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };
+module.exports.helpers = { notesWithTab, notesText, attachImageData, scrollAndCollect, findPane, findScroller, currentThreadId, chatTitle };
