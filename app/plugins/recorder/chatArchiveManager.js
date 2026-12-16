@@ -147,11 +147,15 @@ class ChatArchiveManager {
   #bindThread(threadId, title) {
     const { range, since } = this.#params;
     const prev = findPreviousArchive(this.#getSaveDir(), threadId);
-    const appendable =
-      prev && (prev.meta.reachedTopOfHistory === true || (prev.meta.since != null && since != null && prev.meta.since <= since));
+    // The earlier archive already covers the range (it reached the start of the history, or began no later than this range does):
+    // only what is newer than its newest message is scrolled for.
+    const contiguous = prev && (prev.meta.reachedTopOfHistory === true || (prev.meta.since != null && since != null && prev.meta.since <= since));
+    // One that stopped early (cancelled) is still added to when the whole chat is asked for: the full history is read again and
+    // messages already saved are skipped by id, so the gap is filled and nothing is saved twice.
+    const appendable = Boolean(prev) && (contiguous || since == null);
     this.#session = new ChatArchiveSession({ baseDir: this.#getSaveDir(), range, since, threadId, previous: appendable ? prev : null });
     this.#session.setTitle(title);
-    if (appendable) {
+    if (contiguous) {
       const newest = prev.meta.transcript.reduce((a, e) => Math.max(a, e.timestamp), 0);
       this.#sender?.send("plugin:recorder:archive-command", { action: "since", sinceMs: Math.max(since ?? 0, newest) });
     }
@@ -231,7 +235,7 @@ class ChatArchiveManager {
     if (dir) {
       const partial = result?.reason === "cancelled" || result?.reason === "error";
       this.#hooks.notify?.(
-        partial ? "Chat archive saved (partial)" : "Chat archive saved",
+        `${session.appended ? "Chat archive updated" : "Chat archive saved"}${partial ? " (partial)" : ""}`,
         `${session.count} messages${session.added !== session.count ? `, ${session.added} new` : ""}`,
       );
       if (!this.#interactive) this.#hooks.onFinished?.(dir);

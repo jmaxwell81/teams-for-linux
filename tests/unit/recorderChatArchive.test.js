@@ -288,3 +288,38 @@ test('chat folders start with "Chat - " after the date, without doubling a title
 	assert.strictEqual(name('Full Chat - McMullen, Don!'), 'Chat - McMullen, Don!');
 	fs.rmSync(base, { recursive: true, force: true });
 });
+
+test('a second run on the same chat adds only what is new to the same folder and keeps its notes, pictures and range', () => {
+	const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chatdelta-'));
+	const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+	const thread = '19:delta@thread.v2';
+	const first = new ChatArchiveSession({ baseDir: base, range: 'all', since: null, threadId: thread });
+	first.setTitle('Delta');
+	first.add([
+		{ id: '1000', author: 'Ann', ts: 1000, text: 'one', images: [{ src: 'https://x/y', alt: 'pic', data: png.toString('base64') }] },
+		{ id: '2000', author: 'Bob', ts: 2000, text: 'two' },
+	]);
+	first.setNotes('Agenda');
+	const dir = first.finish({ reason: 'top-reached', reachedTop: true });
+
+	const prev = findPreviousArchive(base, thread);
+	assert.strictEqual(prev.dir, dir);
+	const second = new ChatArchiveSession({ baseDir: base, range: 'today', since: 5000, threadId: thread, previous: prev });
+	assert.strictEqual(second.appended, true);
+	second.add([
+		{ id: '2000', author: 'Bob', ts: 2000, text: 'two' }, // already there
+		{ id: '9000', author: 'Ann', ts: 9000, text: 'three' },
+	]);
+	assert.strictEqual(second.added, 1);
+	assert.strictEqual(second.finish({ reason: 'range-start-passed', reachedTop: false }), dir);
+	assert.strictEqual(fs.readdirSync(base).length, 1); // no second folder
+	const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+	assert.strictEqual(meta.messageCount, 3);
+	assert.strictEqual(meta.range, 'all');
+	assert.strictEqual(meta.reachedTopOfHistory, true);
+	assert.strictEqual(meta.transcript[0].images[0].file.startsWith('images/'), true);
+	const md = fs.readFileSync(path.join(dir, 'transcript.md'), 'utf8');
+	assert.match(md, /## Notes\n\nAgenda/);
+	assert.match(md, /three/);
+	fs.rmSync(base, { recursive: true, force: true });
+});

@@ -181,11 +181,28 @@ class ChatArchiveSession {
       this.#dir = previous.dir;
       this.#title = previous.meta.title || "";
       for (const e of previous.meta.transcript) this.#entries.set(e.id, e);
+      // The folder keeps growing: what it already covers stays true (a chat taken back to its start is still "all"), and the notes
+      // already saved stay until a newer reading replaces them.
+      if (previous.meta.range === "all" || previous.meta.since == null) {
+        this.#range = "all";
+        this.#since = null;
+      } else if (since != null) {
+        this.#since = Math.min(previous.meta.since, since);
+      }
+      try {
+        this.#notes = fs.readFileSync(path.join(previous.dir, "notes.md"), "utf8").replace(/^# [^\n]*\n+/, "").trim();
+      } catch {
+        // none saved before
+      }
     }
   }
 
   get count() {
     return this.#entries.size;
+  }
+  /** True when this run added to an earlier archive of the same chat instead of starting a new folder. */
+  get appended() {
+    return this.#previous !== null;
   }
   get added() {
     return this.#previous ? this.#entries.size - this.#previous.meta.transcript.length : this.#entries.size;

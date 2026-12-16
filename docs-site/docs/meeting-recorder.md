@@ -414,3 +414,7 @@ Recordings can contain what everyone in the meeting said, written down. Follow y
 The live panel's **Pull notes** button reads the meeting's Notes tab (open it first) and saves its text as `notes.md` in the recording's folder, and also inside `transcript.md` as a **Notes** section between the header and the transcript. Pulling again replaces both. `meta.json` has `hasNotes: true` once there are notes, and the viewer shows them in a **Notes** block above the summary.
 
 **Record this chat** and the chat archive do the same for a chat: when the chat has a Notes tab, the archive opens it, reads it, and puts the tab you were on back. A chat without a Notes tab, or one whose notes do not load within five seconds, is saved without notes.
+
+## Archiving the same chat again
+
+A chat is archived into one folder. Archiving it again does not make a new folder: the recorder finds the earlier archive of that chat, reads only the messages newer than its last one, and adds them to the same folder. Its pictures, files and notes stay, and a chat that was taken back to its start stays marked as the whole chat. The notification then says "Chat archive updated". A run that was cancelled before reaching the start is completed the next time you ask for the whole chat: the history is read again and messages already saved are skipped.
