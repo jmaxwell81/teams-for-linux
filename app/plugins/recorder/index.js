@@ -315,6 +315,7 @@ class RecorderManager {
     };
     const s = this.#session;
     options.catchUpSeconds = this.catchUpSeconds();
+    options.inCall = this.isInCall();
     options.captionWarning = this.isRecording() ? this.#watchdog.warning : "";
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     options.consentReminder = Boolean(s) && this.#consentReminder;

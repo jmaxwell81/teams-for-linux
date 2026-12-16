@@ -49,12 +49,13 @@
       <span id="pull-out" class="elapsed" role="status"></span>
     </div>
     <div class="row-line chat-save" id="chat-save">
-      <button type="button" id="btn-chat-save" class="btn" title="Save the chat that is open (not a call), with its pictures, as a transcript">Record this chat</button>
-      <select id="chat-range" aria-label="How far back to save the chat">
+      <label for="chat-range" class="group-label">Chat range</label>
+      <select id="chat-range" aria-label="How far back to record the chat" title="How far back Record this chat goes">
         <option value="all" selected>Whole chat</option>
         <option value="week">This week</option>
         <option value="today">Today</option>
       </select>
+      <button type="button" id="btn-start-meeting" class="btn sm" title="Start a meeting recording (captions, audio, screenshots) instead of saving the chat">Start meeting recording</button>
       <span id="chat-save-out" class="elapsed" role="status"></span>
     </div>
     <div id="catch-out" class="catch-out" hidden role="status"></div>

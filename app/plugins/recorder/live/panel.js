@@ -362,14 +362,17 @@
     const saved = !live.recording && live.rows.length > 0 && Boolean(live.folder);
     $("state").textContent = live.recording ? "Recording" : saved ? "Saved" : "Idle";
     $("state").dataset.state = live.recording ? "recording" : saved ? "saved" : "idle";
-    $("btn-toggle").textContent = live.recording ? "Stop recording" : "Start recording";
+    // Outside a call the main button saves the open chat (with its pictures and files); in a call it records the meeting.
+    const chatMode = !live.recording && !live.inCall;
+    $("btn-toggle").textContent = live.recording ? "Stop recording" : chatMode ? "Record this chat" : "Start recording";
+    $("btn-toggle").title = chatMode ? "Save the open chat as a transcript, back as far as the range below says" : "";
     if (!$("catch-out").classList.contains("busy")) $("btn-catchup").disabled = !live.recording;
     syncCatchSpan(live.catchUpSeconds);
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     if ($("pull-out").textContent !== "Reading the notes...") $("btn-notes").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
-    $("chat-save").hidden = live.recording;
+    $("chat-save").hidden = !chatMode;
     $("title").textContent = live.title;
     $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
@@ -468,7 +471,6 @@
   });
   $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
   $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
-  $("btn-toggle").addEventListener("click", () => api.toggle());
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");
     const out = $("pull-out");
@@ -478,12 +480,17 @@
     out.textContent = res?.ok ? `Saved the notes (${res.chars} characters).` : String(res?.error || "Could not read the notes.");
     button.disabled = !state?.live.recording;
   });
-  $("btn-chat-save").addEventListener("click", async () => {
+  const saveChat = async () => {
     const out = $("chat-save-out");
     out.textContent = "Starting...";
     const res = await api.archiveChat($("chat-range").value);
     out.textContent = res?.ok ? "Saving; you will be told when it is done." : String(res?.error || "Could not start.");
+  };
+  $("btn-toggle").addEventListener("click", () => {
+    if (state && !state.live.recording && !state.live.inCall) saveChat();
+    else api.toggle();
   });
+  $("btn-start-meeting").addEventListener("click", () => api.toggle());
   $("btn-new").addEventListener("click", () => api.startNew());
   const vocab = window.VocabDialog.init({ call: (op, req) => api.vocabulary(op, req) });
   $("btn-vocab").addEventListener("click", () => vocab.open());
