@@ -103,7 +103,7 @@ class ViewerWindow {
       try {
         return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
-        console.warn("[Recorder] Viewer could not read the recording:", error.message);
+        console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
       }
     });

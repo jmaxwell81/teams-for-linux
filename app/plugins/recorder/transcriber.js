@@ -119,7 +119,7 @@ class TranscriptionQueue {
         } catch (error) {
           if (!this.#failing) {
             this.#failing = true;
-            console.warn(`[Recorder] Speech-to-text endpoint unavailable (${error.message}); continuing without it`);
+            console.warn("[Recorder] Speech-to-text endpoint unavailable; continuing without it", { code: error.code });
           }
         }
       }

@@ -109,7 +109,7 @@ async function movePicker({ platform = process.platform, env = process.env, exec
     else await moveWithHyprland({ execFile, display, pid, caption, centre });
     return true;
   } catch (error) {
-    console.warn(`[Recorder] Could not move the screenshot picker (${mover}): ${error.message}`);
+    console.warn(`[Recorder] Could not move the screenshot picker (${mover})`, { code: error.code });
     return false;
   }
 }

@@ -12,7 +12,7 @@ function createBusPublisher(config) {
     try {
       hub.emit("publish", msg);
     } catch (error) {
-      console.warn("[Recorder] Bus publish failed:", error.message);
+      console.warn("[Recorder] Bus publish failed", { code: error.code });
     }
   };
 }

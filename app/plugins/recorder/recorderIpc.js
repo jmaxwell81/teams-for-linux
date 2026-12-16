@@ -116,7 +116,7 @@ function registerRecorderIpc(ipc, h) {
     if (typeof meta?.meetingName === "string") {
       const name = meta.meetingName.slice(0, 200);
       if (shouldSplitOnNameChange({ enabled: h.config.splitOnNameChange, current: session.title, next: name })) {
-        h.splitOnNameChange(name).catch((error) => console.warn("[Recorder] Could not split the recording:", error.message));
+        h.splitOnNameChange(name).catch((error) => console.warn("[Recorder] Could not split the recording", { code: error.code }));
         return;
       }
       const calendarTitle = h.getCalendarTitle();
@@ -137,7 +137,7 @@ function registerRecorderIpc(ipc, h) {
       session.appendAudio(data, { segment: Math.max(0, Number(payload.segment) || 0), startedAt: Number(payload.startedAt) });
       h.scheduleCheckpoint();
     } catch (error) {
-      console.warn("[Recorder] Could not save audio:", error.message);
+      console.warn("[Recorder] Could not save audio", { code: error.code });
     }
   });
 

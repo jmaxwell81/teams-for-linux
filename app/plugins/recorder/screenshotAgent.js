@@ -76,7 +76,7 @@ class ScreenshotAgent {
           d.getSession()?.addShot(jpeg, elapsed, { inline: d.config.screenshotsInline !== false });
           d.scheduleCheckpoint();
         } catch (error) {
-          console.warn("[Recorder] Could not save a screenshot:", error.message);
+          console.warn("[Recorder] Could not save a screenshot", { code: error.code });
         }
       },
     });

@@ -370,7 +370,7 @@ class RecorderSession {
       this.#dir = target;
       this.#openedWithTitle = true;
     } catch (error) {
-      console.warn("[Recorder] Could not rename the recording folder:", error.message);
+      console.warn("[Recorder] Could not rename the recording folder", { code: error.code });
     }
   }
 

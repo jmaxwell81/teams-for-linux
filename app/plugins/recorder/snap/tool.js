@@ -174,7 +174,7 @@ class SnapTool {
       if (!region) throw new Error("The selection was too small.");
       return { ok: true, region };
     } catch (error) {
-      console.warn(`[Recorder] Choosing the screenshot region failed: ${error.message}`);
+      console.warn("[Recorder] Choosing the screenshot region failed", { code: error.code });
       return { ok: false, error: String(error.message || "Could not choose a region.") };
     } finally {
       this.#cursor = null;

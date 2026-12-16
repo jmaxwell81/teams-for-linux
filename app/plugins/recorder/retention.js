@@ -124,7 +124,7 @@ function applyPrune(saveDir, items, { keepAudio = false } = {}) {
       pruned++;
       bytes += item.bytes || 0;
     } catch (error) {
-      console.warn("[Recorder] Retention could not prune a recording:", error.message);
+      console.warn("[Recorder] Retention could not prune a recording", { code: error.code });
     }
   }
   return { pruned, bytes };

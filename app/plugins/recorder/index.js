@@ -716,13 +716,18 @@ class RecorderManager {
       const waiting = new Set(targets);
       let best = "";
       let timer = null;
+      const gone = []; // [window, its destroyed handler], removed when the pull ends so nothing piles up on the window
       const finish = (result) => {
         clearTimeout(timer);
+        for (const [t, fn] of gone) t.removeListener?.("destroyed", fn);
         this.#notesReplies = null;
         this.#notesPull = null;
         resolve(result);
       };
+      let over = false;
       const settle = () => {
+        if (over) return;
+        over = true;
         if (!best) return finish({ ok: false, error: "Timed out reading the notes." });
         this.#session?.setNotes(best); // a window that answered counts even when another one did not
         this.#scheduleCheckpoint();
@@ -730,10 +735,12 @@ class RecorderManager {
       };
       timer = setTimeout(settle, 15000);
       for (const t of targets) {
-        t.once("destroyed", () => {
+        const fn = () => {
           // a window that closed will not answer: do not wait the full time for it
           if (waiting.delete(t) && waiting.size === 0) settle();
-        });
+        };
+        gone.push([t, fn]);
+        t.once("destroyed", fn);
       }
       this.#notesReplies = (r, sender) => {
         if (!waiting.delete(sender)) return; // only a window that was asked, and once
@@ -808,7 +815,7 @@ class RecorderManager {
     try {
       folder = this.#session.finalize({ selfName: this.#selfName });
     } catch (error) {
-      console.error("[Recorder] Could not write the recording:", error.message);
+      console.error("[Recorder] Could not write the recording", { code: error.code });
     }
     const ended = this.#session;
     this.#finished = { title: ended.title, startTime: ended.startTime, elapsed: Date.now() - ended.startTime, rows: windowRows(ended.merged()) };
@@ -882,7 +889,7 @@ class RecorderManager {
       try {
         this.#session?.checkpoint();
       } catch (error) {
-        console.warn("[Recorder] Checkpoint failed:", error.message);
+        console.warn("[Recorder] Checkpoint failed", { code: error.code });
       }
     }, CHECKPOINT_DELAY_MS);
   }
@@ -891,7 +898,7 @@ class RecorderManager {
     try {
       if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
     } catch (error) {
-      console.debug("[Recorder] Notification failed:", error.message);
+      console.debug("[Recorder] Notification failed", { code: error.code });
     }
   }
 
@@ -904,7 +911,7 @@ class RecorderManager {
       this.#hooks.setTrayStatus?.(state === "recording" ? this.#recordingLine() : "", "recorder");
       this.#hooks.onStateChange?.(state);
     } catch (error) {
-      console.error("[Recorder] State change handler failed:", error.message);
+      console.error("[Recorder] State change handler failed", { code: error.code });
     }
   }
 }
