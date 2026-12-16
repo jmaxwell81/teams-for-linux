@@ -253,12 +253,40 @@ class PanelHost {
   syncHandle() {
     const win = this.#o.getWindow();
     if (this.#disposed || !win || win.isDestroyed() || this.#o.handle === false) return;
-    const visible = handleVisible({ enabled: this.isEnabled(), handle: this.#o.getPanelConfig().handle, panelVisible: this.#visible, windowKind: "main", windowVisible: win.isVisible() });
+    const visible = !this.#handleDismissed && handleVisible({ enabled: this.isEnabled(), handle: this.#o.getPanelConfig().handle, panelVisible: this.#visible, windowKind: "main", windowVisible: win.isVisible() });
     if (!visible && !this.#handleView) return;
     if (!this.#handleView) this.#createHandle(win);
-    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds(), Math.max(0, hosts.indexOf(this)), hosts.length));
+    // Handles dismissed with their x are not counted, so the ones left close up.
+    const shown = hosts.filter((h) => !h.#handleDismissed);
+    if (visible) this.#handleView.setBounds(handleBounds(win.getContentBounds(), Math.max(0, shown.indexOf(this)), shown.length));
     this.#handleView.setVisible(visible);
     if (visible) this.pushHandle();
+  }
+
+  // The x on the handle hides it until the app restarts (nothing is saved); the tray menu and the shortcut still open the panel.
+  #handleDismissed = false;
+
+  #addDismissButton(wc) {
+    const TAG = "t2:dismiss-handle";
+    wc.on("console-message", (event) => {
+      if (event.message !== TAG) return;
+      this.#handleDismissed = true;
+      this.syncHandle();
+      for (const other of hosts) if (other !== this) other.syncHandle();
+    });
+    wc.on("dom-ready", () => {
+      const script = `(() => {
+        if (document.getElementById("t2-dismiss")) return;
+        const b = document.createElement("button");
+        b.id = "t2-dismiss"; b.type = "button"; b.textContent = "\u00d7"; b.title = "Hide this tab until the app restarts"; b.setAttribute("aria-label", b.title);
+        Object.assign(b.style, { position: "fixed", top: "2px", left: "3px", zIndex: "2147483647", width: "16px", height: "16px", border: "0", borderRadius: "8px", background: "#0006", color: "#fff", cursor: "pointer", padding: "0", font: "13px/16px system-ui", opacity: "0.55" });
+        b.addEventListener("mouseenter", () => { b.style.opacity = "1"; });
+        b.addEventListener("mouseleave", () => { b.style.opacity = "0.55"; });
+        b.addEventListener("click", (e) => { e.stopPropagation(); console.debug(${JSON.stringify(TAG)}); });
+        document.body.append(b);
+      })()`;
+      wc.executeJavaScript(script).catch(() => {});
+    });
   }
 
   #createHandle(win) {
@@ -267,6 +295,7 @@ class PanelHost {
     win.contentView.addChildView(this.#handleView);
     const wc = this.#handleView.webContents;
     handle.load(wc);
+    this.#addDismissButton(wc);
     wc.on("will-navigate", (e) => e.preventDefault());
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
     for (const event of ["resize", "show", "hide"]) this.#on(win, event, () => this.syncHandle());
