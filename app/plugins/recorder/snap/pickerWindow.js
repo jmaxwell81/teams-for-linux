@@ -40,7 +40,7 @@ function isTooSmall(content, display, ratio = FILL_RATIO) {
  * @param {number} [o.sizePercent] - window size as a share of the monitor (30 to 100; 100 is fullscreen)
  * @param {{execFile: Function, tmpDir: string, env?: object, platform?: string}} [o.placement] - compositor tools for Wayland
  */
-function openPicker({ electron, display, captureDisplay = display, image, presets, teams, placement, sizePercent = 100 }) {
+function openPicker({ electron, display, captureDisplay = display, image, presets, teams, placement, sizePercent = 100, initial = null }) {
   const { BrowserWindow, ipcMain } = electron;
   return new Promise((resolve) => {
     // Wayland ignores window positions: the window is moved after it is shown (placement.js) and bounds are not passed.
@@ -77,7 +77,7 @@ function openPicker({ electron, display, captureDisplay = display, image, preset
       resolve(selection);
     };
     // The picker page asks for the frozen picture and its settings.
-    ipcMain.handle("plugin:recorder:local-snap-init", (event) => (mine(event) ? { image: `data:image/png;base64,${image.toPNG().toString("base64")}`, imageSize: image.getSize(), displaySize: { width: captureDisplay.bounds.width, height: captureDisplay.bounds.height }, presets, teams } : null));
+    ipcMain.handle("plugin:recorder:local-snap-init", (event) => (mine(event) ? { image: `data:image/png;base64,${image.toPNG().toString("base64")}`, imageSize: image.getSize(), displaySize: { width: captureDisplay.bounds.width, height: captureDisplay.bounds.height }, presets, teams, initial } : null));
     // The picker page confirms a selection, or cancels with null.
     ipcMain.handle("plugin:recorder:local-snap-done", (event, sel) => {
       if (!mine(event)) return false;

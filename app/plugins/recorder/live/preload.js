@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   setPinned: (pinned) => ipcRenderer.invoke("plugin:recorder:local-live-set-pinned", pinned === true),
   setWidth: (width) => ipcRenderer.invoke("plugin:recorder:local-live-set-width", Number(width)),
   snap: (mode, caption) => ipcRenderer.invoke("plugin:recorder:local-live-snap", { mode: String(mode), caption: String(caption ?? "") }),
-  chooseRegion: () => ipcRenderer.invoke("plugin:recorder:local-live-choose-region"),
+  chooseRegion: (edit) => ipcRenderer.invoke("plugin:recorder:local-live-choose-region", { edit: edit === true }),
   deleteShot: (uid) => ipcRenderer.invoke("plugin:recorder:local-live-delete-shot", String(uid ?? "")),
   edit: (uid, text) => ipcRenderer.invoke("plugin:recorder:local-live-edit", { uid: String(uid ?? ""), text }),
   vocabulary: (op, req) => ipcRenderer.invoke("plugin:recorder:local-live-vocabulary", String(op), req),

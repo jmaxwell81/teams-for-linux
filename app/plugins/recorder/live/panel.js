@@ -440,6 +440,8 @@
     $("region-text").textContent = fromRegion ? `Interval screenshots: ${region ? `${region}` : "a region (none chosen yet)"}` : `Interval screenshots: the Teams window${region ? ` (saved region: ${region})` : ""}`;
     $("btn-use-teams").hidden = !fromRegion;
     $("btn-use-region").hidden = fromRegion || !region;
+    $("btn-edit-region").hidden = !region;
+    $("btn-choose-region").textContent = region ? "New region..." : "Choose region...";
     $("region-hint").hidden = !live.screenshotHint;
     $("region-hint").textContent = live.screenshotHint || "";
     setChecked("opt-inline", live.screenshotsInline);
@@ -486,20 +488,23 @@
     if (!Number.isInteger(value) || value < 1 || value > 3600 || !(await api.setOption("screenshotIntervalSec", value))) e.target.value = state?.live.screenshotIntervalSec ?? 5;
   });
   // Interval screenshots of a part of a monitor: the same picker as Region, but the choice is saved, not captured.
-  $("btn-choose-region").addEventListener("click", async () => {
-    const out = $("region-out");
-    const button = $("btn-choose-region");
-    button.disabled = true;
-    out.textContent = "Choosing...";
-    try {
-      const res = await api.chooseRegion();
-      out.textContent = res.ok ? res.message : res.canceled ? "" : res.error || "Failed";
-    } catch {
-      out.textContent = "Failed";
-    } finally {
-      button.disabled = false;
-    }
-  });
+  // "Choose region" starts from nothing; "Edit region" opens the picker with the saved region already selected.
+  for (const [id, edit] of [["btn-choose-region", false], ["btn-edit-region", true]]) {
+    $(id).addEventListener("click", async () => {
+      const out = $("region-out");
+      const button = $(id);
+      button.disabled = true;
+      out.textContent = "Choosing...";
+      try {
+        const res = await api.chooseRegion(edit);
+        out.textContent = res.ok ? res.message : res.canceled ? "" : res.error || "Failed";
+      } catch {
+        out.textContent = "Failed";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
   $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
   $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
   $("btn-notes").addEventListener("click", async () => {

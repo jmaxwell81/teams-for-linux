@@ -70,6 +70,16 @@
     </div>
     <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
     <span id="snap-out" class="elapsed" role="status"></span>
+    <div class="snap-region" id="snap-region">
+      <span id="region-text" class="elapsed">Interval screenshots: the Teams window</span>
+      <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
+      <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
+      <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
+      <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
+      <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
+      <span id="region-hint" class="elapsed" role="status" hidden></span>
+      <span id="region-out" class="elapsed" role="status"></span>
+    </div>
     <details class="settings">
       <summary>Screenshot settings</summary>
       <div class="grid">
@@ -79,15 +89,6 @@
         <select id="snap-capture-monitor" aria-label="Monitor Region and Full screen capture"></select>
         <label for="snap-picker-size">Picker size</label>
         <select id="snap-picker-size" aria-label="Region picker size, percent of its monitor"></select>
-      </div>
-      <div class="snap-region" id="snap-region">
-        <span id="region-text" class="elapsed">Interval screenshots: the Teams window</span>
-        <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
-        <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
-        <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
-        <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
-        <span id="region-hint" class="elapsed" role="status" hidden></span>
-        <span id="region-out" class="elapsed" role="status"></span>
       </div>
     </details>
   </section>

@@ -279,6 +279,8 @@
     img.addEventListener("load", () => { drawPreview(); renderLoupe(); }, { once: true });
     img.src = data.image;
     $("btn-teams").hidden = !data.teams;
+    // Editing a saved region: it starts selected (confirm keeps it, the arrow keys slide it, a new drag replaces it).
+    if (data.initial) sel = data.initial;
     renderPresets();
     renderZoom();
     render();

@@ -140,7 +140,7 @@ class RecorderLivePanel {
    * the Settings store so it applies to a running recording. The panel steps aside while the monitor is grabbed.
    * @returns {Promise<{ok: true, message: string} | {ok: false, canceled?: boolean, error?: string}>}
    */
-  async chooseRegion() {
+  async chooseRegion({ edit = false } = {}) {
     if (!this.#snap?.chooseRegion) return { ok: false, error: "Screenshots are not available." };
     const hide = this.isVisible();
     if (hide) {
@@ -148,7 +148,7 @@ class RecorderLivePanel {
       await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
     }
     try {
-      const picked = await this.#snap.chooseRegion();
+      const picked = await this.#snap.chooseRegion({ edit: edit ? this.#getConfig()?.screenshotRegion : null });
       if (!picked.ok) return picked;
       const region = validateRegion(picked.region);
       if (!region) return { ok: false, error: "The chosen region was not valid." };
@@ -269,7 +269,7 @@ class RecorderLivePanel {
       }
     });
     // Choose the part of a monitor the interval screenshots capture (opens the region picker) and save it in the settings.
-    ipcMain.handle("plugin:recorder:local-live-choose-region", (event) => (mine(event) ? this.chooseRegion() : { ok: false, error: "denied" }));
+    ipcMain.handle("plugin:recorder:local-live-choose-region", (event, req) => (mine(event) ? this.chooseRegion({ edit: req?.edit === true }) : { ok: false, error: "denied" }));
     // Replace the text of one transcript row (named by its uid) with what the user typed; the old text is not kept.
     ipcMain.handle("plugin:recorder:local-live-edit", (event, req) => {
       if (!mine(event) || typeof req?.uid !== "string" || req.uid.length === 0 || req.uid.length > 64 || typeof req.text !== "string") return { ok: false, error: "denied" };

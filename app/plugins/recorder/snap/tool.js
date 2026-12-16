@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { execFile: nodeExecFile } = require("node:child_process");
 const { kwinCursorPoint } = require("./kwinCursor");
 const { registerPanelShortcut } = require("../../handle");
-const { parsePresets, selectionToPixels, desktopCropPlan, rectToRegion } = require("./geometry");
+const { parsePresets, selectionToPixels, desktopCropPlan, rectToRegion, regionToPixels, validateRegion } = require("./geometry");
 const { grabKwinScreen } = require("./kwinShot");
 const { chooseBackends, grabWithTool, grabFirst, isWayland } = require("./backends");
 const { openPicker } = require("./pickerWindow");
@@ -120,7 +120,7 @@ class SnapTool {
   }
 
   /** Show the grab in the picker; the confirmed selection as a pixel rect of `image`, or null when it was cancelled. */
-  async #pick(image, display) {
+  async #pick(image, display, initial = null) {
     const presets = parsePresets(this.#config.presets);
     const picker = this.#pickerDisplay();
     const selection = await openPicker({
@@ -131,6 +131,7 @@ class SnapTool {
       presets,
       teams: this.#teamsOnDisplay(display),
       sizePercent: this.#config.pickerSizePercent,
+      initial,
       placement: { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, env: this.#o.env, platform: this.#o.platform },
     });
     if (!selection) return null;
@@ -145,14 +146,17 @@ class SnapTool {
    * capture at a time.
    * @returns {Promise<{ok: true, region: {monitor: string, x: number, y: number, width: number, height: number}} | {ok: false, error?: string, canceled?: boolean}>}
    */
-  async chooseRegion() {
+  async chooseRegion({ edit = null } = {}) {
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
     try {
       await this.#readCursor();
-      const keyword = validMonitorSpec(this.#config.captureMonitor) ? String(this.#config.captureMonitor).trim() : "cursor";
+      // Editing: the picker shows the monitor the saved region is on, with the region already selected.
+      const saved = edit ? validateRegion(edit) : null;
+      const spec = saved?.monitor ?? this.#config.captureMonitor;
+      const keyword = validMonitorSpec(spec) ? String(spec).trim() : "cursor";
       const { image, display } = await this.#grabDisplay(keyword);
-      const rect = await this.#pick(image, display);
+      const rect = await this.#pick(image, display, saved ? regionToPixels(saved, image.getSize()) : null);
       if (!rect) return { ok: false, canceled: true };
       // A keyword that follows the user ("cursor") would move the region around: keep teams/primary, pin the rest to the monitor's number.
       const index = this.#electron.screen.getAllDisplays().findIndex((d) => d.id === display.id);
