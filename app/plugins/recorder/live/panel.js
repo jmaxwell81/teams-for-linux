@@ -114,6 +114,36 @@
     return b;
   }
 
+  // Two clicks: the first asks "Delete?", the second (within 3 seconds) removes the screenshot and its file.
+  function deleteButton(r) {
+    const b = el("button", "edit-btn del-btn", "Delete");
+    b.type = "button";
+    b.title = "Delete this screenshot";
+    b.setAttribute("aria-label", `Delete the screenshot at ${r.elapsed}`);
+    let timer = null;
+    b.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (!timer) {
+        b.textContent = "Delete?";
+        timer = setTimeout(() => {
+          timer = null;
+          b.textContent = "Delete";
+        }, 3000);
+        return;
+      }
+      clearTimeout(timer);
+      b.disabled = true;
+      const res = await api.deleteShot(r.uid);
+      if (res?.ok === false) {
+        timer = null;
+        b.disabled = false;
+        b.textContent = "Delete";
+        b.title = String(res.error || "Could not delete.");
+      }
+    });
+    return b;
+  }
+
   function row(r) {
     const e = el("div", `row ${r.source}${r.auto ? " auto" : ""}`);
     if (r.uid) e.dataset.uid = r.uid;
@@ -128,6 +158,7 @@
     }
     if (r.source === "chat") head.append(el("span", "tag", r.sentAt ? `chat ${new Date(r.sentAt).toTimeString().slice(0, 5)}` : "chat"));
     else if (r.source === "asr") head.append(el("span", "tag", "speech-to-text"));
+    if (r.uid && r.source === "shot") head.append(deleteButton(r));
     if (r.uid && !r.cut) {
       const pencil = el("button", "edit-btn", "Edit");
       pencil.type = "button";

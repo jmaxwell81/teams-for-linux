@@ -105,4 +105,34 @@ function addToFinishedRecording({ folder, saveDir, buffer, caption = "", now = D
   }
 }
 
-module.exports = { addToFinishedRecording, editInFinishedRecording };
+/**
+ * Remove one screenshot row (by uid) of a FINISHED recording: the row, its entry in meta.shots and the image file
+ * (only a name this recorder writes, never through a link). Same folder rules as editInFinishedRecording.
+ * @returns {{ok: true, transcript: object[]} | {ok: false, error: string}}
+ */
+function removeShotFromFinishedRecording({ folder, saveDir, uid }) {
+  if (!isInsideSaveDir(saveDir, folder) || !insideReal(saveDir, folder)) return { ok: false, error: "That recording is not in the recordings folder." };
+  try {
+    if (["meta.json", "meta.json.tmp", "transcript.md", "transcript.md.tmp"].some((f) => isLink(path.join(folder, f)))) return { ok: false, error: "That recording cannot be edited." };
+    const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
+    if (!Array.isArray(meta.transcript)) return { ok: false, error: "meta.json has no transcript." };
+    if (meta.state === "recording") return { ok: false, error: "This recording is still in progress." };
+    if (meta.kind === "chat") return { ok: false, error: "Chat archives cannot be edited." };
+    const at = typeof uid === "string" && uid ? meta.transcript.findIndex((e) => e?.uid === uid && e.source === "shot") : -1;
+    if (at < 0) return { ok: false, error: "That screenshot is no longer in the recording." };
+    const file = meta.transcript[at].images?.[0]?.file;
+    const transcript = meta.transcript.filter((_, i) => i !== at);
+    if (typeof file === "string" && SHOT_FILE.test(file)) {
+      if (Array.isArray(meta.shots)) meta.shots = meta.shots.filter((x) => x?.file !== file);
+      const target = path.join(folder, file);
+      if (!isLink(target)) fs.rmSync(target, { force: true });
+    }
+    const start = Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt);
+    writeTranscript(folder, meta, transcript, start);
+    return { ok: true, transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+module.exports = { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording };

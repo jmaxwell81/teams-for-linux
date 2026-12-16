@@ -235,6 +235,22 @@ class RecorderSession {
     return entry;
   }
 
+  /**
+   * Delete one screenshot row of the running recording (by uid) with its image file and its meta.shots entry.
+   * @returns {{ok: true} | {ok: false, error: string}}
+   */
+  removeShot(uid) {
+    const at = typeof uid === "string" && uid ? this.#manual.findIndex((e) => e.uid === uid && e.source === "shot") : -1;
+    if (at < 0) return { ok: false, error: "That screenshot is no longer in the recording." };
+    const [entry] = this.#manual.splice(at, 1);
+    const file = entry.images?.[0]?.file;
+    if (typeof file === "string" && this.#dir) {
+      this.#shots = this.#shots.filter((x) => x.file !== file);
+      fs.rmSync(path.join(this.#dir, path.basename(file)), { force: true });
+    }
+    return { ok: true };
+  }
+
   /** Captions, chat, speech-to-text and manual image rows in time order, as written to disk. */
   merged() {
     return [...this.#transcript, ...this.#asr, ...this.#manual].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
@@ -250,7 +266,8 @@ class RecorderSession {
     if (this.#shotDigests.has(digest)) return null;
     this.#shotDigests.add(digest);
     this.open();
-    const file = `screenshot-${String(this.#shots.length + 1).padStart(4, "0")}.jpg`;
+    const taken = Math.max(0, ...this.#shots.map((x) => Number(/(\d+)/.exec(String(x.file))?.[1]) || 0)); // not length + 1: a deleted one leaves a gap
+    const file = `screenshot-${String(taken + 1).padStart(4, "0")}.jpg`;
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
     this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
     if (inline) this.#manual.push(autoShotEntry({ file, timestamp }));

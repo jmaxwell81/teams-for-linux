@@ -14,7 +14,7 @@ const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
-const { addToFinishedRecording, editInFinishedRecording } = require("./snap/store");
+const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording } = require("./snap/store");
 const { describeRegion } = require("./snap/geometry");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 const SummaryQueue = require("./summaryQueue");
@@ -400,6 +400,35 @@ class RecorderManager {
         this.#notifyLive.flush();
       }
       return { ok: true, recording: false, entry: done.entry, suggestions: this.#suggestionsFor(done.before, done.entry.text) };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /**
+   * Delete one screenshot row (and its image file) from the running recording, or from a finished one (`folder`, else the one
+   * just saved). The panel offers it only on screenshot rows; nothing else can be deleted this way.
+   * @returns {{ok: true, recording: boolean} | {ok: false, error: string}}
+   */
+  deleteShot(uid, { folder = null } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const done = s.removeShot(uid);
+        if (!done.ok) return done;
+        s.checkpoint();
+        this.#notifyLive.flush();
+        return { ok: true, recording: true };
+      }
+      const target = folder ?? this.#lastFolder;
+      if (!target) return { ok: false, error: "No recording to change." };
+      const done = removeShotFromFinishedRecording({ folder: target, saveDir: this.getSaveDir(), uid });
+      if (!done.ok) return done;
+      if (target === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false };
     } catch (error) {
       return { ok: false, error: error.message };
     }

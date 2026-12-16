@@ -174,3 +174,23 @@ describe('RecorderSession notes', () => {
     fs.rmSync(base, { recursive: true, force: true });
   });
 });
+
+describe('RecorderSession.removeShot', () => {
+  it('removes a screenshot row, its file and its meta.shots entry, and keeps later file names unique', () => {
+    const { RecorderSession } = require('../../app/plugins/recorder/session');
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rmshot-'));
+    const session = new RecorderSession({ baseDir: base, settings: {} });
+    const jpeg = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(String(n))]);
+    session.addShot(jpeg(1), 1000, { inline: true });
+    session.addShot(jpeg(2), 2000, { inline: true });
+    const rows = session.merged().filter((e) => e.source === 'shot');
+    assert.equal(rows.length, 2);
+    assert.deepEqual(session.removeShot(rows[0].uid), { ok: true });
+    assert.equal(fs.existsSync(path.join(session.dir, 'screenshot-0001.jpg')), false);
+    assert.equal(session.merged().filter((e) => e.source === 'shot').length, 1);
+    session.addShot(jpeg(3), 3000, { inline: true });
+    assert.equal(fs.existsSync(path.join(session.dir, 'screenshot-0003.jpg')), true); // not a clash with 0002
+    assert.equal(session.removeShot('nope').ok, false);
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+});
