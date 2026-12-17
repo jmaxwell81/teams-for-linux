@@ -61,6 +61,8 @@ class ViewerWindow {
   #getSummaryStatus;
   #cancelSummary;
   #addImage;
+  #readText;
+  #cancelReadText;
   #editEntry;
   #vocabulary;
   #getRecentCount;
@@ -77,15 +79,19 @@ class ViewerWindow {
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
+   * @param {(folder: string, onProgress: (p: object) => void) => Promise<object>} [o.readText] - read the text on the recording's screenshots (RecorderManager.readTextFromScreenshots); null when unavailable
+   * @param {(folder: string) => boolean} [o.cancelReadText] - stop that run (RecorderManager.cancelReadText)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
     this.#vocabulary = vocabulary;
     this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
     this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
     this.#editEntry = editEntry;
+    this.#readText = readText;
+    this.#cancelReadText = cancelReadText;
     this.#getSaveDir = getSaveDir;
     this.#getRecentCount = getRecentCount;
     this.#summarize = summarize;
@@ -101,7 +107,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -205,6 +211,22 @@ class ViewerWindow {
       const done = this.#editEntry(this.#folder, { uid, index, expected, text: req.text });
       return done.ok ? { ok: true, entry: { uid: done.entry.uid, text: done.entry.text, corrected: true }, suggestions: done.suggestions ?? [] } : { ok: false, error: String(done.error ?? "failed") };
     });
+
+    // Read the text on the open recording's screenshots that have none yet (tesseract; see ocrBatch.js). The folder is the one this
+    // window was opened on, never a path from the page. Progress is pushed on local-viewer-ocr; the answer is the final result.
+    this.#ipc.handle("plugin:recorder:local-viewer-read-text", async (event) => {
+      if (!fromViewer(event) || !this.#folder || !this.#readText || !isInsideSaveDir(this.#getSaveDir(), this.#folder)) return { ok: false, error: "unavailable" };
+      const folder = this.#folder;
+      const push = (state) => {
+        if (this.#window && !this.#window.isDestroyed() && this.#folder === folder) this.#window.webContents.send("plugin:recorder:local-viewer-ocr", state);
+      };
+      const result = await this.#readText(folder, push);
+      push({ phase: result.ok ? (result.cancelled ? "cancelled" : "done") : "error", ...result });
+      return result;
+    });
+
+    // Stop that run; what was read so far is kept.
+    this.#ipc.handle("plugin:recorder:local-viewer-cancel-read-text", (event) => (fromViewer(event) && this.#folder ? this.#cancelReadText(this.#folder) : false));
 
     // The names-and-terms list: op is list, add, update, remove or bulk (see RecorderManager.vocabulary). It belongs to the app, not to the open recording.
     this.#ipc.handle("plugin:recorder:local-viewer-vocabulary", (event, op, req) => {

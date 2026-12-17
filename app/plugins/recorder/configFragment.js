@@ -50,6 +50,11 @@ module.exports = {
         "vocabulary": {
           "enabled": true
         },
+        "ocr": {
+          "enabled": false,
+          "language": "eng",
+          "maxCharsPerShot": 4000
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -182,6 +187,18 @@ module.exports = {
         "publishToBus": {
           "type": "boolean",
           "describe": "Announce recordings and summaries on AppBus (recorder.recording.started, recorder.recording.ended, recorder.summary.ready, recorder.summary.failed) so your other apps, such as Outlook II, can react. Sends titles, participant names and action items to your own apps on this machine, never transcript text. Does nothing while AppBus is off. Default on; the events raise no notification unless a rule asks for one."
+        },
+        "ocr.enabled": {
+          "type": "boolean",
+          "describe": "Read the text on screenshots (shared slides, whiteboards, tables) with the tesseract command and add it to the recording: it appears under the screenshot in transcript.md and the viewer, is searchable, and is given to the summary as data. Needs tesseract installed (for example sudo pacman -S tesseract tesseract-data-eng). Runs one image at a time at the lowest CPU priority, but still uses CPU, so it is off by default. Needs screenshots shown in the transcript (recorder.screenshotsInline). The viewer's Read text from screenshots button works on finished recordings whether or not this is on."
+        },
+        "ocr.language": {
+          "type": "string",
+          "describe": "Tesseract language code, or several joined with +, for example eng or eng+deu (three lowercase letters each). The matching tesseract language data must be installed. Anything else uses eng."
+        },
+        "ocr.maxCharsPerShot": {
+          "type": "number",
+          "describe": "The most text kept from one screenshot (100 to 20000). Default 4000."
         },
         "summary.enabled": {
           "type": "boolean",
@@ -345,6 +362,14 @@ module.exports = {
             ]
           },
           {
+            "title": "Text on screenshots",
+            "fields": [
+              "recorder.ocr.enabled",
+              "recorder.ocr.language",
+              "recorder.ocr.maxCharsPerShot"
+            ]
+          },
+          {
             "title": "Live transcript panel",
             "fields": [
               "recorder.livePanel.enabled",
@@ -425,6 +450,19 @@ module.exports = {
       },
       "recorder.screenshotsInline": {
         "label": "Show screenshots in the transcript"
+      },
+      "recorder.ocr.enabled": {
+        "label": "Read text on screenshots",
+        "note": "Needs the tesseract command installed (for example: sudo pacman -S tesseract tesseract-data-eng). Without it this does nothing."
+      },
+      "recorder.ocr.language": {
+        "label": "Text language (tesseract code)"
+      },
+      "recorder.ocr.maxCharsPerShot": {
+        "label": "Most text kept per screenshot",
+        "min": 100,
+        "max": 20000,
+        "integer": true
       },
       "recorder.weekStart": {
         "widget": "select",
@@ -595,6 +633,9 @@ module.exports = {
       "recorder.summary.model",
       "recorder.summary.autoTemplate",
       "recorder.vocabulary.enabled",
+      "recorder.ocr.enabled",
+      "recorder.ocr.language",
+      "recorder.ocr.maxCharsPerShot",
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",

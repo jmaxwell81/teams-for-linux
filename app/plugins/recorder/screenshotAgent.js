@@ -19,6 +19,7 @@ class ScreenshotAgent {
    * @param {() => object | null} deps.getSession - the running RecorderSession
    * @param {() => void} deps.scheduleCheckpoint
    * @param {() => void} deps.notifyLive
+   * @param {(session: object, file: string) => void} [deps.onShotSaved] - a new screenshot (and its transcript row) was saved; the text on it can be read
    */
   constructor(deps) {
     this.#d = deps;
@@ -73,8 +74,11 @@ class ScreenshotAgent {
       getElapsed: () => Date.now() - d.getSession().startTime,
       onShot: (jpeg, elapsed) => {
         try {
-          d.getSession()?.addShot(jpeg, elapsed, { inline: d.config.screenshotsInline !== false });
+          const session = d.getSession();
+          const inline = d.config.screenshotsInline !== false;
+          const file = session?.addShot(jpeg, elapsed, { inline });
           d.scheduleCheckpoint();
+          if (file && inline) d.onShotSaved?.(session, file); // a screenshot without a transcript row has nowhere to keep text
         } catch (error) {
           console.warn("[Recorder] Could not save a screenshot", { code: error.code });
         }

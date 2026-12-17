@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   onSummary: (callback) => {
     ipcRenderer.on("plugin:recorder:local-viewer-summary", (_event, state) => callback(state));
   },
+  readText: () => ipcRenderer.invoke("plugin:recorder:local-viewer-read-text"),
+  cancelReadText: () => ipcRenderer.invoke("plugin:recorder:local-viewer-cancel-read-text"),
+  onReadText: (callback) => {
+    ipcRenderer.on("plugin:recorder:local-viewer-ocr", (_event, state) => callback(state));
+  },
   cancelSummary: () => ipcRenderer.invoke("plugin:recorder:local-viewer-cancel-summary"),
   summarize: (templateId) => ipcRenderer.invoke("plugin:recorder:local-viewer-summarize", templateId ? String(templateId) : null),
   actionItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-action-items"),

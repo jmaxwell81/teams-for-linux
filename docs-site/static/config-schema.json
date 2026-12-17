@@ -2059,6 +2059,11 @@
         "vocabulary": {
           "enabled": true
         },
+        "ocr": {
+          "enabled": false,
+          "language": "eng",
+          "maxCharsPerShot": 4000
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -2241,6 +2246,24 @@
           "type": "boolean",
           "default": true,
           "description": "Announce recordings and summaries on AppBus (recorder.recording.started, recorder.recording.ended, recorder.summary.ready, recorder.summary.failed) so your other apps, such as Outlook II, can react. Sends titles, participant names and action items to your own apps on this machine, never transcript text. Does nothing while AppBus is off. Default on; the events raise no notification unless a rule asks for one."
+        },
+        {
+          "path": "ocr.enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Read the text on screenshots (shared slides, whiteboards, tables) with the tesseract command and add it to the recording: it appears under the screenshot in transcript.md and the viewer, is searchable, and is given to the summary as data. Needs tesseract installed (for example sudo pacman -S tesseract tesseract-data-eng). Runs one image at a time at the lowest CPU priority, but still uses CPU, so it is off by default. Needs screenshots shown in the transcript (recorder.screenshotsInline). The viewer's Read text from screenshots button works on finished recordings whether or not this is on."
+        },
+        {
+          "path": "ocr.language",
+          "type": "string",
+          "default": "eng",
+          "description": "Tesseract language code, or several joined with +, for example eng or eng+deu (three lowercase letters each). The matching tesseract language data must be installed. Anything else uses eng."
+        },
+        {
+          "path": "ocr.maxCharsPerShot",
+          "type": "number",
+          "default": 4000,
+          "description": "The most text kept from one screenshot (100 to 20000). Default 4000."
         },
         {
           "path": "summary.enabled",

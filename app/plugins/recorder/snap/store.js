@@ -8,6 +8,7 @@ const { isInsideSaveDir } = require("../search");
 const { checkImage } = require("./image");
 const { shotEntry, nextManualName, SHOT_FILE } = require("./entry");
 const { newUid, cleanEditText, findEntry } = require("../edit");
+const { cleanOcrText } = require("../ocr");
 
 function insideReal(saveDir, folder) {
   try {
@@ -142,4 +143,64 @@ function removeShotFromFinishedRecording({ folder, saveDir, uid }) {
   }
 }
 
-module.exports = { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording };
+/** meta.json of a FINISHED meeting recording inside the save dir (also through a link), or why not. Used by the OCR functions below. */
+function readFinishedMeta({ folder, saveDir }) {
+  if (!isInsideSaveDir(saveDir, folder) || !insideReal(saveDir, folder)) return { ok: false, error: "That recording is not in the recordings folder." };
+  if (["meta.json", "meta.json.tmp", "transcript.md", "transcript.md.tmp"].some((f) => isLink(path.join(folder, f)))) return { ok: false, error: "That recording cannot be edited." };
+  const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
+  if (!Array.isArray(meta.transcript)) return { ok: false, error: "meta.json has no transcript." };
+  if (meta.state === "recording") return { ok: false, error: "This recording is still in progress." };
+  if (meta.kind === "chat") return { ok: false, error: "Chat archives have no screenshots." };
+  return { ok: true, meta };
+}
+
+/** The image of a screenshot row when it is a name this recorder writes, exists in `folder` and is not a link; else null. */
+function shotImageFile(folder, entry) {
+  const file = entry?.source === "shot" ? entry.images?.[0]?.file : null;
+  if (typeof file !== "string" || !SHOT_FILE.test(file)) return null;
+  const target = path.join(folder, file);
+  return fs.existsSync(target) && !isLink(target) ? file : null;
+}
+
+/**
+ * The screenshots of a FINISHED recording that have not been read yet (no `ocr` field; "" counts as read). Same folder rules as the edits.
+ * @returns {{ok: true, files: string[], total: number} | {ok: false, error: string}} `total` is every screenshot with an image
+ */
+function listUnreadScreenshots({ folder, saveDir }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const rows = got.meta.transcript.filter((e) => shotImageFile(folder, e));
+    return { ok: true, files: rows.filter((e) => typeof e.ocr !== "string").map((e) => e.images[0].file), total: rows.length };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+/**
+ * Store text read from screenshots (ocr.js) of a FINISHED recording: re-reads meta.json, sets `ocr` on the rows that own each image
+ * file (tidied and capped again here), and rewrites meta.json and transcript.md. A row deleted meanwhile is skipped, and rows edited
+ * meanwhile are kept because the file is read fresh.
+ * @param {{folder: string, saveDir: string, results: {file: string, text: string}[], maxChars?: number}} req
+ * @returns {{ok: true, changed: number, transcript: object[]} | {ok: false, error: string}}
+ */
+function setOcrInFinishedRecording({ folder, saveDir, results, maxChars }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const { meta } = got;
+    let changed = 0;
+    for (const { file, text } of Array.isArray(results) ? results : []) {
+      const entry = meta.transcript.find((e) => e?.source === "shot" && e.images?.[0]?.file === file);
+      if (!entry || !SHOT_FILE.test(file)) continue;
+      entry.ocr = cleanOcrText(text, maxChars);
+      changed++;
+    }
+    if (changed > 0) writeTranscript(folder, meta, meta.transcript, Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt));
+    return { ok: true, changed, transcript: meta.transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+module.exports = { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };
