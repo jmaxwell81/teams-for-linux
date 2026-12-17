@@ -1,6 +1,7 @@
 "use strict";
 
 // The MCP tools (spec section 5). Names and arguments are identical in every app. Each handler calls the AppBus API.
+// Other plugins add tools through registry.js (the recorder's, see recorder/mcpTools.js); they are passed in as `providers`.
 
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 
@@ -53,13 +54,23 @@ const HANDLERS = {
   rules_rollback: (api, a) => api.rulesRollback(a.version, a.expected_version),
 };
 
-const visible = (allowWrites) => TOOLS.filter((t) => allowWrites || !t.write).map(({ write: _w, ...t }) => t);
+/** @param {object[]} [providers] - active tool providers from registry.js (the recorder's tools, ...) */
+const visible = (allowWrites, providers = []) => [...TOOLS, ...providers.flatMap((p) => p.tools)].filter((t) => allowWrites || !t.write).map(({ write: _w, ...t }) => t);
 
 /**
  * @returns {{ok: true, result: object} | {ok: false, message: string}} result is what the tool returns; a failure the
  *   agent can act on (stale version, invalid document) is still `ok` with `result.ok === false`.
  */
-function callTool(api, allowWrites, name, args) {
+function callTool(api, allowWrites, name, args, providers = []) {
+  const provider = providers.find((p) => p.tools.some((t) => t.name === name));
+  if (provider) {
+    if (provider.tools.find((t) => t.name === name).write && !allowWrites) return { ok: false, message: "writes are switched off (mcp.allowWrites)" };
+    try {
+      return { ok: true, result: provider.call(name, args) };
+    } catch (error) {
+      return { ok: false, message: error.message };
+    }
+  }
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { unknown: true };
   if (tool.write && !allowWrites) return { ok: false, message: "writes are switched off (mcp.allowWrites)" };

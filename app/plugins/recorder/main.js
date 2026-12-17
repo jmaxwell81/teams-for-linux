@@ -5,6 +5,8 @@ const RecorderViewerWindow = require("./viewerWindow");
 const RecorderLivePanel = require("./livePanel");
 const SnapTool = require("./snap/tool");
 const path = require("node:path");
+const mcpRegistry = require("../mcp/registry");
+const { createRecorderTools } = require("./mcpTools");
 
 /**
  * Entry of the built-in Meeting recorder plugin: the recorder, its live transcript panel, the recordings
@@ -22,6 +24,7 @@ let manager = null;
 let viewer = null;
 let live = null;
 let snap = null;
+let unregisterMcp = null;
 
 // The recorder's tray lines (index.js keys: recorder, call, summary, archive) as state-tagged text, plus one overall
 // "status" state: idle / recording / summarizing / failed. The recording line carries the elapsed time.
@@ -111,6 +114,9 @@ exports.activate = (ctx) => {
   // Accelerators this plugin holds, so other panels' shortcuts skip them.
   core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut, config.recorder?.snap?.shortcut, config.recorder?.snap?.fullShortcut]);
 
+  // MCP tools for agents, served by the MCP plugin when it runs; hidden by the registry while recorder.enabled is off.
+  unregisterMcp = mcpRegistry.register(createRecorderTools({ manager, saveDir: () => manager.getSaveDir() }));
+
   manager.registerChatButtonIpc();
   manager.initialize();
   live.initialize();
@@ -187,6 +193,8 @@ exports.activate = (ctx) => {
 };
 
 exports.deactivate = async () => {
+  unregisterMcp?.();
+  unregisterMcp = null;
   snap?.dispose();
   live?.dispose();
   viewer?.dispose();

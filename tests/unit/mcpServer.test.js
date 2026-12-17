@@ -166,3 +166,79 @@ describe('MCP plugin token file', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('MCP server with tool providers', () => {
+  const { createRecorderTools } = require('../../app/plugins/recorder/mcpTools');
+  const registry = require('../../app/plugins/mcp/registry');
+  let server;
+  let port;
+  let root;
+  let recorderOn = true;
+  let recorderTools = true;
+  let allowWrites = true;
+  let off;
+  const auth = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
+  const rpc = (method, params) => request(port, { headers: auth, body: { jsonrpc: '2.0', id: 1, method, params } });
+  const names = async () => (await rpc('tools/list')).json.result.tools.map((t) => t.name);
+  const call = async (name, args) => {
+    const res = await rpc('tools/call', { name, arguments: args });
+    return { isError: res.json.result.isError, result: JSON.parse(res.json.result.content[0].text), json: res.json };
+  };
+
+  before(async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-prov-'));
+    const dir = path.join(root, '2026-12-01 Standup');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ title: 'Standup', recordedAt: '2026-12-01T09:00:00Z', duration: 60000, transcript: [{ elapsed: '00:01', author: 'Bo', text: 'ship it' }] }));
+    fs.writeFileSync(path.join(dir, 'transcript.md'), '**[00:01]** **Bo:** ship it\n');
+    const manager = { isEnabled: () => recorderOn, isSummaryEnabled: () => false, getSummaryStatus: () => ({ phase: 'idle' }), listSummaryTemplates: () => [], vocabulary: () => ({ ok: true, entries: [], enabled: true }) };
+    off = registry.register(createRecorderTools({ manager, saveDir: root }));
+    server = createMcpServer({ token: TOKEN, port: () => port, getApi: () => null, allowWrites: () => allowWrites, version: '1', getProviders: () => (recorderTools ? registry.active() : []) });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    port = server.address().port;
+  });
+  after(async () => {
+    off();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('lists the recorder tools only while the recorder is enabled and recorderTools is on', async () => {
+    assert.ok((await names()).includes('recorder_search'));
+    recorderOn = false;
+    assert.ok(!(await names()).some((n) => n.startsWith('recorder_')));
+    assert.strictEqual((await rpc('tools/call', { name: 'recorder_search', arguments: { query: 'ship' } })).json.error.code, -32602);
+    recorderOn = true;
+    recorderTools = false;
+    try {
+      assert.ok(!(await names()).some((n) => n.startsWith('recorder_')));
+    } finally {
+      recorderTools = true;
+    }
+  });
+
+  it('serves a recorder tool over HTTP without the appbus api', async () => {
+    const hit = await call('recorder_search', { query: 'ship' });
+    assert.strictEqual(hit.isError, false);
+    assert.strictEqual(hit.result.hits[0].folder, '2026-12-01 Standup');
+    assert.strictEqual((await call('bus_status', {})).isError, true);
+  });
+
+  it('returns validation and traversal failures as tool errors', async () => {
+    assert.strictEqual((await call('recorder_get_recording', { folder: '../x' })).isError, true);
+    assert.strictEqual((await call('recorder_get_recording', {})).isError, true);
+  });
+
+  it('allowWrites off hides and refuses the recorder write tools', async () => {
+    allowWrites = false;
+    try {
+      const list = await names();
+      assert.ok(list.includes('recorder_get_summary') && !list.includes('recorder_summarize') && !list.includes('recorder_add_vocabulary'));
+      const res = await call('recorder_add_vocabulary', { term: 'x' });
+      assert.strictEqual(res.isError, true);
+      assert.match(res.result.message, /switched off/);
+    } finally {
+      allowWrites = true;
+    }
+  });
+});

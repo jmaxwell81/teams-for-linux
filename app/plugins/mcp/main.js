@@ -4,10 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { createMcpServer } = require("./server");
+const registry = require("./registry");
 
 /**
  * Entry of the built-in MCP plugin: a local MCP server for AI agents. The tools are AppBus's (spec section 5) and are
- * served from the appbus plugin's api. Menu: Plugins > MCP server > Copy MCP token.
+ * served from the appbus plugin's api, plus the tools other plugins register in registry.js. Menu: Plugins > MCP server > Copy MCP token.
  */
 let server = null;
 
@@ -35,6 +36,8 @@ exports.activate = async (ctx) => {
     port: () => port,
     getApi: () => ctx.core.api("appbus"),
     allowWrites: () => cfg().allowWrites !== false,
+    // Tools other plugins registered (the recorder's), only while mcp.recorderTools is on and that plugin's own feature is enabled.
+    getProviders: () => (cfg().recorderTools !== false ? registry.active() : []),
     version: require("../../../package.json").version,
   });
   await new Promise((resolve) => {

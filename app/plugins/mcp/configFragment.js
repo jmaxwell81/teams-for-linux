@@ -9,9 +9,10 @@ module.exports = {
       "default": {
         "enabled": true,
         "port": 47893,
-        "allowWrites": true
+        "allowWrites": true,
+        "recorderTools": true
       },
-      "describe": "MCP server for AI agents (Streamable HTTP on 127.0.0.1, bearer token in the plugin's data folder, file mcp-token). Gives agents the AppBus tools: status, recent events, publish, and reading, testing and editing the rules.",
+      "describe": "MCP server for AI agents (Streamable HTTP on 127.0.0.1, bearer token in the plugin's data folder, file mcp-token). Gives agents the AppBus tools: status, recent events, publish, and reading, testing and editing the rules, and (while the meeting recorder is on) tools to list, read and search recordings, summarize them and edit the recorder's names and terms.",
       "type": "object",
       "fields": {
         "enabled": {
@@ -24,7 +25,11 @@ module.exports = {
         },
         "allowWrites": {
           "type": "boolean",
-          "describe": "Let agents publish events (bus_publish) and change the rules (rules_set, rules_rollback). Default on: rules are declarative and every change is kept in the rules history. Off leaves the read-only tools."
+          "describe": "Let agents publish events (bus_publish) and change the rules (rules_set, rules_rollback). Default on: rules are declarative and every change is kept in the rules history. Off leaves the read-only tools. Also covers the recorder tools that write (recorder_summarize, recorder_add_vocabulary)."
+        },
+        "recorderTools": {
+          "type": "boolean",
+          "describe": "Give agents the meeting recorder tools (recorder_list_recordings, recorder_get_recording, recorder_get_summary, recorder_get_notes, recorder_search, recorder_summarize, recorder_list_vocabulary, recorder_add_vocabulary). They also need recorder.enabled. Recordings are addressed by folder name only. Default on."
         }
       },
       "applyMode": "restart"
@@ -41,7 +46,8 @@ module.exports = {
             "title": "Access",
             "fields": [
               "mcp.port",
-              "mcp.allowWrites"
+              "mcp.allowWrites",
+              "mcp.recorderTools"
             ]
           }
         ]
@@ -55,7 +61,8 @@ module.exports = {
       }
     },
     "livePaths": [
-      "mcp.allowWrites"
+      "mcp.allowWrites",
+      "mcp.recorderTools"
     ]
   }
 };

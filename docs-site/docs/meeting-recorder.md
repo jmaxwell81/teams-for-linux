@@ -398,6 +398,35 @@ The **Present as** dropdown sets `platform.chromeUserAgent` and `platform.emulat
 
 Because the version is read from the bundled Chromium, the string does not go stale after an Electron update; choose the preset again after an update to refresh a value saved earlier. This changes what Teams' web app is told about the client, so features can differ from what you get on Linux. It does not enable Windows-only native features. Both options need a restart.
 
+## Recorder tools for agents
+
+The built-in MCP server (Plugins > MCP server, `mcp.enabled`) can give AI agents such as Claude Code access to your recordings. The tools appear only while `recorder.enabled` and `mcp.recorderTools` (default on) are both on; they follow the same bearer token and the `mcp.allowWrites` switch as the AppBus tools. With `mcp.allowWrites` off the two tools that change something (`recorder_summarize`, `recorder_add_vocabulary`) are hidden and refused.
+
+Rules every tool follows:
+
+- A recording is named by its folder name only, exactly as `recorder_list_recordings` returns it (one name, never a path). Anything with a slash, `..` or an absolute path is refused, and so is a folder or file that is a link leading outside the recordings folder.
+- Answers are plain text and JSON, capped at about 60 KB. When a cap cuts something the answer says `"truncated": true`; page with `offset` and `limit`.
+- No audio, screenshots or file paths are returned, only folder names.
+- Failures come back as a tool error with `ok: false` and a short `error`.
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `recorder_list_recordings` | `query?`, `limit?` (1-100, default 20), `offset?` | Newest first: `folder`, `title`, `kind` (`meeting` or `chat`), `date`, `durationMin`, `messages`, `hasSummary`, `hasNotes`, and `hasMore`. `query` matches title, attendees, folder name and date. |
+| `recorder_get_recording` | `folder`, `offset?`, `limit?` (1-500, default 100) | Metadata, `summaryStatus` and a slice of transcript rows (`index`, `elapsed`, `author`, `source`, `text`, each text cut at 1000 characters). |
+| `recorder_get_summary` | `folder` | The `summary.md` text and the summary status (`idle`, `queued`, `running`, `done`, `failed`, `cancelled`). |
+| `recorder_get_notes` | `folder` | The `notes.md` text, or `null` when there are none. |
+| `recorder_search` | `query` (2+ characters), `limit?`, `offset?` | Hits across all transcripts: `folder`, `title`, `date`, `index` (the row index `recorder_get_recording` uses) and a `snippet`. At most 200 hits are searched. |
+| `recorder_summarize` | `folder`, `template?` | Queues a summary (needs `recorder.summary.enabled`) and returns at once with `started` and the status. Poll `recorder_get_summary`. A recording still in progress is refused; an unknown template lists the valid ids. |
+| `recorder_list_vocabulary` | none | The names and terms list: terms and replacement rules. |
+| `recorder_add_vocabulary` | `term`, or `from` and `to` (`wholeWord?`, `caseSensitive?`) | Adds a term or a replacement rule; the same wrong word or term updates the existing entry. |
+
+Example: ask an agent "what did we decide about the budget last week?". It calls `recorder_search` with `{"query": "budget"}`, reads the hits, then `recorder_get_summary` with `{"folder": "2026-12-01 Budget review"}`, and if the summary is missing calls `recorder_summarize` with `{"folder": "2026-12-01 Budget review", "template": "decision"}` and checks back later.
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+ "params": {"name": "recorder_get_recording", "arguments": {"folder": "2026-12-01 Budget review", "offset": 0, "limit": 50}}}
+```
+
 ## Limits
 
 - Live Captions have to be on. With them off the recorder captures nothing (it says so in the log after 12 seconds).

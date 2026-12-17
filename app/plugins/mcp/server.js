@@ -18,9 +18,10 @@ const digest = (s) => crypto.createHash("sha256").update(s).digest();
  * @param {() => number} o.port - the port in use (Host check)
  * @param {() => object|null} o.getApi - the appbus plugin's api
  * @param {() => boolean} o.allowWrites
+ * @param {() => object[]} [o.getProviders] - extra tool providers in force right now (registry.active())
  * @param {string} o.version
  */
-function createMcpServer({ token, port, getApi, allowWrites, version }) {
+function createMcpServer({ token, port, getApi, allowWrites, version, getProviders = () => [] }) {
   const rpc = (id, payload) => ({ jsonrpc: "2.0", id, ...payload });
   const err = (id, code, message) => rpc(id, { error: { code, message } });
 
@@ -34,9 +35,9 @@ function createMcpServer({ token, port, getApi, allowWrites, version }) {
       case "ping":
         return rpc(id, { result: {} });
       case "tools/list":
-        return rpc(id, { result: { tools: visible(allowWrites()) } });
+        return rpc(id, { result: { tools: visible(allowWrites(), getProviders()) } });
       case "tools/call": {
-        const res = callTool(getApi(), allowWrites(), params?.name, params?.arguments);
+        const res = callTool(getApi(), allowWrites(), params?.name, params?.arguments, getProviders());
         if (res.unknown) return err(id, -32602, `unknown tool: ${String(params?.name).slice(0, 60)}`);
         const body = res.ok ? res.result : { ok: false, message: res.message };
         const failed = !res.ok || body?.ok === false;
