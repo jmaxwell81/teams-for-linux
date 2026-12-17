@@ -71,16 +71,7 @@
     <input type="text" id="snap-caption" maxlength="500" placeholder="Caption for the next screenshot (optional)" aria-label="Caption for the next screenshot">
     <span id="snap-out" class="elapsed note" role="status"></span>
     <details class="settings">
-      <summary><span id="region-text">Interval screenshots: the Teams window</span></summary>
-      <div class="snap-region" id="snap-region">
-        <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
-        <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the interval screenshots capture, on a frozen picture of it">Choose region...</button>
-        <button type="button" class="btn sm" id="btn-use-region" hidden title="Capture the saved region on the interval">Use region</button>
-        <button type="button" class="btn sm" id="btn-use-teams" hidden title="Capture the Teams window on the interval again">Use Teams window</button>
-        <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
-        <span id="region-hint" class="elapsed" role="status" hidden></span>
-        <span id="region-out" class="elapsed" role="status"></span>
-      </div>
+      <summary>Screenshot settings</summary>
       <div class="grid">
         <label for="snap-picker-monitor">Picker on</label>
         <select id="snap-picker-monitor" aria-label="Monitor the region picker opens on"></select>
@@ -99,6 +90,19 @@
       <div class="opt-grid">
         <label><input type="checkbox" id="opt-screenshots"> Screenshots</label>
         <label class="interval">every <input type="number" id="opt-interval" min="1" max="3600" step="1" aria-label="Screenshot interval in seconds"> s</label>
+        <div class="wide region-opts" id="snap-region">
+          <label for="opt-source" class="group-label">Timed shots of</label>
+          <select id="opt-source" aria-label="What the timed screenshots capture">
+            <option value="teams">The Teams window</option>
+            <option value="region">A region of a monitor</option>
+          </select>
+          <button type="button" class="btn sm" id="btn-edit-region" hidden title="Adjust the saved region: it opens selected on its monitor">Edit region...</button>
+          <button type="button" class="btn sm" id="btn-choose-region" title="Pick the part of a monitor the timed screenshots capture, on a frozen picture of it">Choose region...</button>
+          <span id="region-text" class="elapsed note" role="status"></span>
+          <label class="check"><input type="checkbox" id="opt-inline"> Show them in the transcript</label>
+          <span id="region-hint" class="elapsed note" role="status" hidden></span>
+          <span id="region-out" class="elapsed note" role="status"></span>
+        </div>
         <label><input type="checkbox" id="opt-audio"> Audio</label>
         <label><input type="checkbox" id="opt-chat"> Meeting chat</label>
         <label class="wide"><input type="checkbox" id="opt-auto"> Auto-start on call</label>

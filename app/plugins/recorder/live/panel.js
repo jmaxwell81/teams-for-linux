@@ -445,12 +445,11 @@
   function renderRegion(live) {
     const region = live.screenshotRegionText || "";
     const fromRegion = live.screenshotSource === "region";
-    $("region-text").textContent = fromRegion ? `Interval screenshots: ${region ? `${region}` : "a region (none chosen yet)"}` : `Interval screenshots: the Teams window${region ? ` (saved region: ${region})` : ""}`;
-    $("btn-use-teams").hidden = !fromRegion;
-    $("btn-use-region").hidden = fromRegion || !region;
+    if (document.activeElement !== $("opt-source")) $("opt-source").value = fromRegion ? "region" : "teams";
+    $("region-text").textContent = region ? `Saved region: ${region}` : fromRegion ? "No region chosen yet." : "";
     $("btn-edit-region").hidden = !region;
-    $("btn-snap-saved").hidden = !region; // on-demand shot of the saved region
     $("btn-choose-region").textContent = region ? "New region..." : "Choose region...";
+    $("btn-snap-saved").hidden = !region; // on-demand shot of the saved region
     $("region-hint").hidden = !live.screenshotHint;
     $("region-hint").textContent = live.screenshotHint || "";
     setChecked("opt-inline", live.screenshotsInline);
@@ -514,8 +513,12 @@
       }
     });
   }
-  $("btn-use-teams").addEventListener("click", () => api.setOption("screenshotSource", "teams"));
-  $("btn-use-region").addEventListener("click", () => api.setOption("screenshotSource", "region"));
+  // Timed shots of the Teams window or of the saved region; choosing the region with none saved opens the picker at once.
+  $("opt-source").addEventListener("change", async (e) => {
+    const want = e.target.value;
+    if (!(await api.setOption("screenshotSource", want))) return renderRegion(state.live);
+    if (want === "region" && !state?.live.screenshotRegionText) $("btn-choose-region").click();
+  });
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");
     const out = $("pull-out");
