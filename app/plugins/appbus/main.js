@@ -3,6 +3,8 @@
 const { AppBus } = require("./bus");
 const { classifyNotification } = require("../reminders/scheduler");
 const hub = require("./hub");
+const { createChatCommandHandler } = require("./chatCommand");
+const { navigateInPage } = require("../../mainAppWindow/deepLinkRouter");
 
 // Written into a new appbus-rules.json. Off: turning it on (enabled: true) makes a finished meeting summary announced by
 // another app's bus raise a desktop notification here; the default stays silent.
@@ -33,6 +35,18 @@ exports.activate = async (ctx) => {
   // Another Teams II instance (teams-ii --instance NAME) names itself appbus.appName so its socket does not take over this one's.
   const appName = /^teams-ii(-[a-z0-9-]{1,20})?$/.test(cfg().appName ?? "") ? cfg().appName : "teams-ii";
   if (cfg().appName && cfg().appName !== appName) ctx.log.warn("[appbus] appbus.appName is not a valid Teams II instance name; using teams-ii");
+  const chat = createChatCommandHandler({
+    allowed: () => cfg().allowChatCommands === true,
+    getTeams: core.getTeams,
+    log: ctx.log,
+    // In-page route first (no reload); a full navigation when the SPA does not take it.
+    open: async (url) => {
+      const wc = core.getTeams();
+      if (!wc || wc.isDestroyed()) return false;
+      if (!(await navigateInPage(wc, url, core.config().url))) await wc.loadURL(url);
+      return true;
+    },
+  });
   bus = new AppBus({
     app: appName,
     family: "teams-ii",
@@ -42,9 +56,13 @@ exports.activate = async (ctx) => {
     defaults: { ingress: cfg().defaultIngress === "drop" ? "drop" : "notify", egress: typeof cfg().defaultEgress === "string" ? cfg().defaultEgress : "forward:*" },
     seedRules: SEED_RULES,
     notify: ({ title, body }) => ctx.ui.notify({ title, body }),
-    onReceive: (event) => hub.emit("event", event),
+    onReceive: (event) => {
+      hub.emit("event", event);
+      chat.fromEvent(event); // only events that passed AppBus ingress reach here
+    },
     log: ctx.log,
   });
+  bus.messageUser = chat.send; // the MCP tool teams_message_user calls this: same gates, limits and send step
   await bus.start();
   core.appEvents.on("teams-notification-observed", (n) => {
     if (cfg().publishNotifications === false) return;

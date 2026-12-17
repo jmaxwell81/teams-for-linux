@@ -25,7 +25,7 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
   const rpc = (id, payload) => ({ jsonrpc: "2.0", id, ...payload });
   const err = (id, code, message) => rpc(id, { error: { code, message } });
 
-  function dispatch(msg) {
+  async function dispatch(msg) {
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return err(msg?.id ?? null, -32600, "invalid request");
     const { id, method, params } = msg;
     if (id === undefined || id === null) return null; // a notification (initialized, cancelled): nothing to answer
@@ -39,7 +39,7 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
       case "tools/call": {
         const res = callTool(getApi(), allowWrites(), params?.name, params?.arguments, getProviders());
         if (res.unknown) return err(id, -32602, `unknown tool: ${String(params?.name).slice(0, 60)}`);
-        const body = res.ok ? res.result : { ok: false, message: res.message };
+        const body = res.ok ? await res.result : { ok: false, message: res.message };
         const failed = !res.ok || body?.ok === false;
         return rpc(id, { result: { content: [{ type: "text", text: JSON.stringify(body) }], isError: failed } });
       }
@@ -78,7 +78,7 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
         req.destroy();
       } else chunks.push(c);
     });
-    req.on("end", () => {
+    req.on("end", async () => {
       if (over) return;
       let msg;
       try {
@@ -86,7 +86,7 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
       } catch {
         return send(res, 400, err(null, -32700, "parse error"));
       }
-      const out = Array.isArray(msg) ? msg.map(dispatch).filter(Boolean) : dispatch(msg);
+      const out = Array.isArray(msg) ? (await Promise.all(msg.map(dispatch))).filter(Boolean) : await dispatch(msg);
       if (out === null || (Array.isArray(out) && out.length === 0)) return send(res, 202);
       send(res, 200, out);
     });

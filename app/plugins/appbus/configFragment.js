@@ -12,7 +12,8 @@ module.exports = {
         "publishNotifications": true,
         "recentEvents": 500,
         "defaultIngress": "notify",
-        "defaultEgress": "forward:*"
+        "defaultEgress": "forward:*",
+        "allowChatCommands": false
       },
       "describe": "AppBus: exchange notifications and events with other desktop apps of yours (Outlook II, ...) over a local socket mesh, filtered by the rules in appbus-rules.json. Notifications from another app are shown on the desktop unless a rule says otherwise.",
       "type": "object",
@@ -44,6 +45,10 @@ module.exports = {
         "defaultEgress": {
           "type": "string",
           "describe": "What happens to your own events when no rule acts: forward:* (every peer, the default), forward:<app,app> or drop. Only used when the rules file is first created."
+        },
+        "allowChatCommands": {
+          "type": "boolean",
+          "describe": "Let Outlook II open a chat and fill (or send) a message through a command.teams.chat event. Off by default. Max 10 per hour, duplicates ignored."
         }
       },
       "applyMode": "restart"
@@ -60,7 +65,8 @@ module.exports = {
             "title": "Sharing",
             "fields": [
               "appbus.publishNotifications",
-              "appbus.recentEvents"
+              "appbus.recentEvents",
+              "appbus.allowChatCommands"
             ]
           }
         ]
@@ -74,7 +80,8 @@ module.exports = {
       }
     },
     "livePaths": [
-      "appbus.recentEvents"
+      "appbus.recentEvents",
+      "appbus.allowChatCommands"
     ]
   }
 };

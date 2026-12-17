@@ -33,6 +33,12 @@ When Outlook II publishes `calendar.event.current`, a recording that starts duri
 
 See [configuration](configuration-generated.md) for every field. `defaultIngress` and `defaultEgress` only seed `appbus-rules.json` when it is created. After that the file's own `defaults` apply. To stop sharing Teams notifications with other apps, set `appbus.publishNotifications` to `false` or add an egress rule that drops `notification.*`.
 
+## Chat commands from Outlook II
+
+Outlook II can ask Teams II to message a colleague with a `command.teams.chat` event, data `{ "to": "a@b.com", "text": "...", "url": "https://...", "send": false }`. Teams II opens the 1:1 chat through the Teams deep link (`/l/chat/0/0?users=...&message=...`) so the text lands in the compose box. With `send: true` it then clicks Send; otherwise you read the text and press Enter. A `url` is appended to the text on its own line.
+
+The MCP tool `teams_message_user` uses the same code, so the same checks, limits and send step apply to both. It is off by default. Set `appbus.allowChatCommands` to `true` to accept it. Even then an event is dropped (and logged without its text) unless its origin is exactly `outlook-ii`, `to` is a valid email, `text` is 1 to 2000 characters, `url` starts with `https://`, and `send` is a boolean when present. At most 10 commands are accepted per hour, and the same recipient and text within 10 minutes is ignored. `command.*` events never raise a desktop notification by default. The Send button selector is a best guess that has not been checked against a live Teams client (`SEND_SELECTORS` in `app/plugins/appbus/chatCommand.js`); if it misses, the message stays in the compose box.
+
 ## The rules file
 
 `appbus-rules.json` sits in the plugin data folder (`<userData>/plugin-data/appbus/`). Edit it by hand, from the MCP tools, or both. The file is watched, so a valid edit applies at once. A file that fails validation is ignored: the previous rules stay active and the Plugins menu shows a warning row. The error and its JSON pointers are in `bus_status`.
@@ -81,6 +87,7 @@ claude mcp add --transport http teams-ii http://127.0.0.1:47893/mcp \
 | `bus_status` | App, peers and whether each is connected, rules version and hash, last rules error, counters |
 | `bus_recent_events` | `{ "limit": 20, "type": "notification.*", "origin": "outlook-ii", "since": 1796854218762 }` |
 | `bus_publish` | `{ "type": "notification.message", "data": { "title": "Build done", "body": "main is green" } }`, through egress rules |
+| `teams_message_user` | `{ "to": "a@b.com", "text": "Hi", "url": "https://...", "send": false }` opens a 1:1 chat and fills the compose box, sends only with `send: true`. Needs `mcp.allowWrites` and `appbus.allowChatCommands`. Returns `{ ok, sent, note }` |
 | `rules_get` | The rules in force with `version` and `hash` |
 | `rules_validate` | `{ "rules": {...} }` returns every error with a JSON pointer, changes nothing |
 | `rules_test` | `{ "event": { "type": "notification.mail", "data": { "title": "Lunch", "sender": "boss@example.com" } }, "stage": "ingress" }` returns the resulting event and actions; add `rules` to test a draft |
@@ -89,7 +96,7 @@ claude mcp add --transport http teams-ii http://127.0.0.1:47893/mcp \
 
 A good agent loop for "mute newsletters": `rules_get`, write the new rule into the document, `rules_validate`, `rules_test` with a sample event, then `rules_set` with the `version` it read. A `stale` answer means someone else edited in between: read again and redo.
 
-`mcp.allowWrites` (default on) controls `bus_publish`, `rules_set` and `rules_rollback`. Off hides them from `tools/list` and refuses them. Rules are declarative (no code, no shell, no network except forwarding to local apps), and every change is in the history.
+`mcp.allowWrites` (default on) controls `bus_publish`, `teams_message_user`, `rules_set` and `rules_rollback`. Off hides them from `tools/list` and refuses them. Rules are declarative (no code, no shell, no network except forwarding to local apps), and every change is in the history.
 
 `teams_state`, an app-state tool, is not provided: Teams state is only collected inside the D-Bus control service, which is not available to plugins.
 

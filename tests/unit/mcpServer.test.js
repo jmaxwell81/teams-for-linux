@@ -81,7 +81,7 @@ describe('MCP server', () => {
     assert.strictEqual(note.status, 202);
     const list = await rpc('tools/list');
     assert.deepStrictEqual(list.json.result.tools.map((t) => t.name), TOOLS.map((t) => t.name));
-    assert.deepStrictEqual(list.json.result.tools.map((t) => t.name), ['bus_status', 'bus_recent_events', 'bus_publish', 'rules_get', 'rules_validate', 'rules_test', 'rules_set', 'rules_history', 'rules_rollback']);
+    assert.deepStrictEqual(list.json.result.tools.map((t) => t.name), ['bus_status', 'bus_recent_events', 'bus_publish', 'teams_message_user', 'rules_get', 'rules_validate', 'rules_test', 'rules_set', 'rules_history', 'rules_rollback']);
     assert.strictEqual((await rpc('nope')).json.error.code, -32601);
     assert.strictEqual((await request(port, { headers: auth, body: '{bad' })).status, 400);
   });

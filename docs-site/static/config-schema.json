@@ -2818,7 +2818,8 @@
         "publishNotifications": true,
         "recentEvents": 500,
         "defaultIngress": "notify",
-        "defaultEgress": "forward:*"
+        "defaultEgress": "forward:*",
+        "allowChatCommands": false
       },
       "description": "AppBus: exchange notifications and events with other desktop apps of yours (Outlook II, ...) over a local socket mesh, filtered by the rules in appbus-rules.json. Notifications from another app are shown on the desktop unless a rule says otherwise.",
       "applyMode": "restart",
@@ -2862,6 +2863,12 @@
           "type": "string",
           "default": "forward:*",
           "description": "What happens to your own events when no rule acts: forward:* (every peer, the default), forward:<app,app> or drop. Only used when the rules file is first created."
+        },
+        {
+          "path": "allowChatCommands",
+          "type": "boolean",
+          "default": false,
+          "description": "Let Outlook II open a chat and fill (or send) a message through a command.teams.chat event. Off by default. Max 10 per hour, duplicates ignored."
         }
       ]
     },

@@ -19,6 +19,12 @@ const TOOLS = [
     description: "Publish an event as this app. It goes through the egress rules (they may show it here, forward it to peers or drop it).",
     inputSchema: obj({ type: { type: "string", description: "e.g. notification.message" }, data: { type: "object", description: "notification.* needs data.title" }, corr: { type: "string" } }, ["type", "data"]),
   },
+  {
+    name: "teams_message_user",
+    write: true,
+    description: "Open a 1:1 Teams chat with someone and put a message in the compose box; with send true also press Send. Needs appbus.allowChatCommands. Limited to 10 per hour; the same text to the same person within 10 minutes is refused. Returns { ok, sent, note }.",
+    inputSchema: obj({ to: { type: "string", description: "email address" }, text: { type: "string", description: "plain text, up to 2000 characters" }, url: { type: "string", description: "optional https link, added on its own line" }, send: { type: "boolean", description: "default false: leave it in the compose box" } }, ["to", "text"]),
+  },
   { name: "rules_get", write: false, description: "The rules in force with their version and hash.", inputSchema: obj({}) },
   { name: "rules_validate", write: false, description: "Validate a rules document. Returns every error with a JSON pointer. Changes nothing.", inputSchema: obj({ rules: { type: "object" } }, ["rules"]) },
   {
@@ -46,6 +52,7 @@ const HANDLERS = {
   bus_status: (api) => api.status(),
   bus_recent_events: (api, a) => ({ events: api.recentEvents(a) }),
   bus_publish: (api, a) => api.publish({ type: a.type, data: a.data, corr: a.corr }),
+  teams_message_user: (api, a) => (api.messageUser ? api.messageUser({ to: a.to, text: a.text, url: a.url, send: a.send === true }) : { ok: false, message: "chat commands are not available" }),
   rules_get: (api) => api.rulesGet(),
   rules_validate: (api, a) => api.rulesValidate(a.rules),
   rules_test: (api, a) => api.rulesTest({ event: a.event, stage: a.stage, rules: a.rules }),
