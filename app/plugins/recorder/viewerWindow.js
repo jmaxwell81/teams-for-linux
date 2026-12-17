@@ -11,6 +11,7 @@ const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search"
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
+const { registerPackIpc } = require("./viewerPack");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
@@ -65,7 +66,10 @@ class ViewerWindow {
   #vocabulary;
   #getRecentCount;
   #retention;
+  #getPackFormat;
+  #publish;
   #window = null;
+  #openPack = false;
   #folder = null;
   #focusIndex = null;
   #ipcRegistered = false;
@@ -78,8 +82,12 @@ class ViewerWindow {
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
+   * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
+   * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+    this.#getPackFormat = getPackFormat;
+    this.#publish = publish;
     this.#vocabulary = vocabulary;
     this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
@@ -101,7 +109,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, openPack: this.#takeOpenPack(), canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -247,6 +255,9 @@ class ViewerWindow {
     // Stop the open recording's summary (running or waiting); no automatic retry follows.
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
 
+    // The Share pack dialog's calls (meetingPack.js).
+    registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
+
     // Disk use, star, retention prune and Clean up names (viewerMaintenance.js).
     registerMaintenanceIpc({ ipc: this.#ipc, fromViewer, getWindow: () => this.#window, getSaveDir: this.#getSaveDir, retention: this.#retention });
   }
@@ -258,6 +269,13 @@ class ViewerWindow {
     } catch {
       return { ok: false, error: "There is no summary yet." };
     }
+  }
+
+  /** True once after open(folder, null, { pack: true }): the page then opens its Share pack dialog. */
+  #takeOpenPack() {
+    const v = this.#openPack;
+    this.#openPack = false;
+    return v;
   }
 
   /** Remove the IPC handlers and close the window. */
@@ -285,9 +303,10 @@ class ViewerWindow {
     this.#window.webContents.send("plugin:recorder:local-viewer-summary", { status: this.#getSummaryStatus(folder), summary });
   }
 
-  /** Open (or re-point) the viewer. `folder` null opens search-only. */
-  open(folder = null, focusIndex = null) {
+  /** Open (or re-point) the viewer. `folder` null opens search-only. With `pack` the Share pack dialog opens on the recording. */
+  open(folder = null, focusIndex = null, { pack: openPack = false } = {}) {
     this.#folder = folder;
+    this.#openPack = openPack && folder !== null;
     this.#focusIndex = focusIndex;
     if (this.#window && !this.#window.isDestroyed()) {
       this.#window.webContents.reload();

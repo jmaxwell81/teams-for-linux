@@ -335,6 +335,11 @@ class RecorderManager {
     return this.#stageRect;
   }
 
+  /** Hand an event (busEvents.js) to AppBus; a no-op when AppBus is off. */
+  publishEvent(msg) {
+    this.#publish(msg);
+  }
+
   /** A quiet desktop notification (the capture tool's confirmation and errors). */
   notify(title, body) {
     this.#notify(title, body);
