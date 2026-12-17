@@ -238,18 +238,19 @@ function createVectorIndex({ dir, embedder, log = {}, fs = nodeFs, now = Date.no
       return "skipped"; // half-written or not a recording
     }
     if (!meta || typeof meta !== "object" || meta.state === "recording" || skip?.(recDir, meta)) return "skipped";
+    const emb = current; // one embedder for this whole recording: a settings change mid-sync must not label model A's vectors as model B's
     const passages = chunkRecording({ meta, summary: readText(path.join(recDir, "summary.md")), notes: readText(path.join(recDir, "notes.md")) });
     // Vectors of passages that did not change (same text, same model) are reused, so an appended chat or a re-summary embeds only what is new.
     const known = new Map();
     guard((d) => {
-      for (const r of d.prepare("SELECT text_hash, vec FROM chunks WHERE rec = ? AND model = ?").all(rec, current.id)) known.set(r.text_hash, r.vec);
+      for (const r of d.prepare("SELECT text_hash, vec FROM chunks WHERE rec = ? AND model = ?").all(rec, emb.id)) known.set(r.text_hash, r.vec);
     });
     const fresh = passages.filter((p) => !known.has(p.hash));
     const vectors = new Map();
     for (let i = 0; i < fresh.length; i += batchSize) {
       signal?.throwIfAborted();
       const batch = fresh.slice(i, i + batchSize);
-      const out = await current.embed(
+      const out = await emb.embed(
         batch.map((p) => p.text),
         { signal },
       );
@@ -279,7 +280,7 @@ function createVectorIndex({ dir, embedder, log = {}, fs = nodeFs, now = Date.no
           }
           if (dim && len !== dim) throw codeError("EEMBED", "embedder returned vectors of different lengths");
           dim = len;
-          ins.run(rec, p.kind, p.row, p.hash, p.text, Math.max(0, Math.round(p.startMs)), ts, current.id, len, blob);
+          ins.run(rec, p.kind, p.row, p.hash, p.text, Math.max(0, Math.round(p.startMs)), ts, emb.id, len, blob);
           n++;
         }
         d.prepare("INSERT OR REPLACE INTO recs (rec, mtime_sig, indexed_at, title, ts, n) VALUES (?, ?, ?, ?, ?, ?)").run(rec, sig, now(), title, ts, n);
@@ -389,7 +390,12 @@ function createVectorIndex({ dir, embedder, log = {}, fs = nodeFs, now = Date.no
   // ── reading ──
   /** The vectors of one model and dimension as one Float32Array (row i at i * dim), with what the filters need. Cached until a write. */
   function loadMatrix(model, dim) {
-    if (matrix && matrix.model === model && matrix.dim === dim) return matrix;
+    if (matrix && matrix.model === model && matrix.dim === dim) {
+      clearTimeout(matrixTimer); // in use: the idle clock starts again
+      matrixTimer = setTimeout(dropMatrix, MATRIX_IDLE_MS);
+      matrixTimer.unref?.();
+      return matrix;
+    }
     const m = guard((d) => {
       const n = d.prepare("SELECT COUNT(*) AS n FROM chunks WHERE model = ? AND dim = ?").get(model, dim).n;
       if (!n) return null;

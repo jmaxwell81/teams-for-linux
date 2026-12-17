@@ -62,8 +62,15 @@ class SearchIndexService {
   }
 
   #ensureIndex(embedder) {
+    if (this.#disposed) throw Object.assign(new Error("search service stopped"), { code: "EDISPOSED" }); // a late search must not reopen the file
     if (!this.#index) this.#index = createVectorIndex({ dir: this.#d.dir, embedder, log: this.#d.log ?? {} });
-    else if (this.#index.embedder !== embedder) this.#index.setEmbedder(embedder);
+    else if (this.#index.embedder !== embedder) {
+      this.#index.setEmbedder(embedder);
+      if (this.#building) {
+        this.#abort?.abort(); // the running sync belongs to the old provider: stop it and start again with the new one
+        this.#again = true;
+      }
+    }
     return this.#index;
   }
 

@@ -182,9 +182,12 @@ function fuseSemantic(lexical, hits, docs) {
     if (!doc || typeof h.text !== "string" || !h.text.trim()) continue;
     const source = SEMANTIC_SOURCE[h.kind] ?? "transcript";
     const index = source === "transcript" || source === "chat" || source === "ocr" ? (Number.isInteger(h.row) ? h.row : null) : null;
-    semantic.push({ dir: doc.dir, folder: doc.folder, title: doc.title, date: doc.date, kind: doc.kind, source, index, uid: undefined, time: Number.isFinite(h.startMs) ? msLabel(h.startMs) : "", text: cap(h.text.trim()) });
+    const chunk = { dir: doc.dir, folder: doc.folder, title: doc.title, date: doc.date, kind: doc.kind, source, index, time: Number.isFinite(h.startMs) ? msLabel(h.startMs) : "", text: cap(h.text.trim()) };
+    semantic.push(chunk);
   }
-  const key = (c) => `${c.folder}|${c.source}|${c.index ?? c.text.slice(0, 40)}`;
+  // Summary and notes passages carry no row: they are matched on the heading words ("## Decisions" and "Decisions: ..." are one section).
+  const headWords = (t) => t.replace(/^#+\s*/, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 30);
+  const key = (c) => `${c.folder}|${c.source}|${c.index ?? headWords(c.text)}`;
   const merged = hybridMerge(lexical, semantic, { k: lexical.length + semantic.length, weight: 0.5, key });
   return merged; // hybridMerge returns the fused hits themselves (their fields plus score and ranks)
 }

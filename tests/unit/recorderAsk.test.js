@@ -479,3 +479,21 @@ describe('Ask with meaning search', () => {
 		assert.deepStrictEqual(fused, []);
 	});
 });
+
+describe('fuseSemantic review fixes', () => {
+	const { fuseSemantic } = require('../../app/plugins/recorder/askMeetings');
+	const doc = { dir: '/s/r', folder: 'r', title: 'R', date: '2026-01-01T10:00:00Z', kind: 'meeting' };
+	it('the same summary section from both lists appears once, and a transcript hit keeps its uid', () => {
+		const lexical = [
+			{ ...doc, source: 'summary', index: null, time: '', text: '## Decisions\nWe froze hiring.' },
+			{ ...doc, source: 'transcript', index: 4, uid: 'abc', time: '00:40', text: '[00:40] hello' },
+		];
+		const hits = [
+			{ rec: 'r', kind: 'summary', row: 1, text: 'Decisions: We froze hiring.' },
+			{ rec: 'r', kind: 'transcript', row: 4, startMs: 40000, text: '[00:40] hello' },
+		];
+		const fused = fuseSemantic(lexical, hits, [doc]);
+		assert.strictEqual(fused.filter((c) => c.source === 'summary').length, 1);
+		assert.strictEqual(fused.find((c) => c.source === 'transcript').uid, 'abc');
+	});
+});

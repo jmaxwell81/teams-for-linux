@@ -92,9 +92,11 @@ function createLocalEmbedder() {
 // ── OpenAI-compatible endpoint ───────────────────────────────────────────────
 
 /** True for localhost, 127.0.0.0/8 and ::1: text sent there never leaves this machine. */
+const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
+
 function isLoopbackHost(hostname) {
   const h = String(hostname ?? "").replace(/^\[|\]$/g, "").toLowerCase();
-  return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
+  return h === "localhost" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
 }
 
 /**
@@ -171,14 +173,19 @@ function createEndpointEmbedder(cfg, { fetchFn = fetch, batchSize = 32, timeoutM
           err.retry = res.status === 429 || res.status >= 500;
           throw err;
         }
-        const json = await res.json();
+        if ((Number(res.headers?.get?.("content-length")) || 0) > MAX_RESPONSE_BYTES) throw Object.assign(new Error("embeddings: response too large"), { retry: false });
+        const bodyText = await res.text();
+        if (bodyText.length > MAX_RESPONSE_BYTES) throw Object.assign(new Error("embeddings: response too large"), { retry: false });
+        const json = JSON.parse(bodyText);
         const data = Array.isArray(json?.data) ? [...json.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)) : [];
         if (data.length !== batch.length) throw Object.assign(new Error("embeddings: wrong number of vectors"), { retry: false });
         return data.map((d) => {
           const e = d?.embedding;
           if (!Array.isArray(e) || e.length === 0 || e.length > 8192 || !e.every(Number.isFinite)) throw Object.assign(new Error("embeddings: bad vector"), { retry: false });
           if (dim && e.length !== dim) throw Object.assign(new Error("embeddings: dimension changed"), { retry: false });
-          return normalise(Float32Array.from(e));
+          const f32 = Float32Array.from(e);
+          if (!f32.every(Number.isFinite)) throw Object.assign(new Error("embeddings: bad vector"), { retry: false }); // a double beyond float range becomes Infinity
+          return normalise(f32);
         });
       } catch (error) {
         if (signal?.aborted) throw signal.reason;
