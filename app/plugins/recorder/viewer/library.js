@@ -3,7 +3,7 @@
 // Recording viewer, library: search across recordings and the recording list shown when none is open.
 // Loaded by viewer.html before viewer.js; shares state through window.ViewerCommon.
 (function () {
-  const { $, el, fns } = window.ViewerCommon;
+  const { S, $, el, fns } = window.ViewerCommon;
   // ── Search across recordings ──────────────────────────────────────────────
   let searchTimer = null;
   function runGlobalSearch() {
@@ -202,6 +202,9 @@
 
   function initLibrary() {
     $("title").textContent = "Meeting recordings";
+    $("btn-open-items").hidden = false;
+    fns.reloadLibrary = loadLibrary;
+    if (S.data?.view === "open-items") fns.showOpenItems?.();
     $("lib-filter").addEventListener("input", () => {
       clearTimeout(libTimer);
       libTimer = setTimeout(loadLibrary, 200);

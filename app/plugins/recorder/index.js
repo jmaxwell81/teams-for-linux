@@ -79,6 +79,7 @@ class RecorderManager {
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
   #notifyLive = throttle(() => this.#hooks.onLive?.(this.getLiveState()));
+  #clickable = new Set(); // notifications with a click handler, kept alive until clicked or closed
   #publish; // hands an event to AppBus (busPublisher.js)
   #summary; // the summary queue and status (summaryQueue.js)
   #shots; // interval screenshots (screenshotAgent.js)
@@ -350,8 +351,8 @@ class RecorderManager {
   }
 
   /** A quiet desktop notification (the capture tool's confirmation and errors). */
-  notify(title, body) {
-    this.#notify(title, body);
+  notify(title, body, onClick) {
+    this.#notify(title, body, onClick);
   }
 
   /**
@@ -977,9 +978,20 @@ class RecorderManager {
     }, CHECKPOINT_DELAY_MS);
   }
 
-  #notify(title, body) {
+  #notify(title, body, onClick) {
     try {
-      if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body, silent: true });
+      if (typeof onClick === "function") {
+        // Keep a reference until it is clicked or closed, or the notification can be collected before the click arrives.
+        this.#clickable.add(n);
+        n.on("click", () => {
+          this.#clickable.delete(n);
+          onClick();
+        });
+        n.on("close", () => this.#clickable.delete(n));
+      }
+      n.show();
     } catch (error) {
       console.debug("[Recorder] Notification failed", { code: error.code });
     }

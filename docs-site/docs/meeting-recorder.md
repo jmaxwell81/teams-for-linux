@@ -326,6 +326,16 @@ After each summary the recorder parses the **Action Items** section and writes `
 
 It runs after the transcript is saved. If the server is down or answers badly you get a notification and a log line, and nothing already saved changes. The transcript text goes to the address you configure; use a local server.
 
+### Owner, due date and ticking items off
+
+New summaries write each item as `- [ ] Send the deck (Owner: Dana, due: 2026-12-20)`. The viewer also reads the older `Dana: send the deck (due: Friday)`, `Dana to send the deck by Friday` and `Send the deck (Dana)`. Words like "by Friday", "tomorrow", "next week", "end of month" and "Dec 20" are turned into a date from the **day of the recording**, not today. Anything unclear stays empty: "next month", a Friday said on a Friday, `12/11` (day or month first), or two different dates in one item. The item text itself is never changed.
+
+In the summary each item has a checkbox, an owner badge and a due badge (overdue ones are red), and **Open only** hides the ticked ones. The ticks are saved in `actions.json` beside `summary.md` (`{ "version": 1, "items": [{ "id", "done", "doneAt" }] }`). The id is a hash of the task text, so a re-summary keeps the ticks of items whose wording did not change. Copy and Save as .md/.csv include owner, due date and status.
+
+**Open items** (a button in the viewer's toolbar) lists the open items of all recordings, newest recording first, grouped as overdue, due today, this week, later and no date. Tick an item there, or click its recording to open it at the summary.
+
+Once a day, at `recorder.actions.digestTime` (default 09:00, or the first check after it if the app was not running), a desktop notification gives the counts of open, overdue and due-today items (`recorder.actions.digest`, default on). It never contains item text, and clicking it opens the Open items list. With `recorder.actions.remind` (default off) the recorder also emits `recorder.actions.due` on the internal event hub when something is overdue or due today, and the Reminders plugin, when it is on, shows one reminder with the counts. Neither plugin needs the other.
+
 ## Names and terms
 
 Captions often get a surname or a product name wrong. **Names & terms** (a button in the live panel and in the viewer's top bar) keeps a list that fixes them for you. It has two kinds of entry:

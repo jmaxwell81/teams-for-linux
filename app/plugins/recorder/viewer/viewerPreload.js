@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   search: (query) => ipcRenderer.invoke("plugin:recorder:local-viewer-search", String(query ?? "")),
   list: (query, limit) => ipcRenderer.invoke("plugin:recorder:local-viewer-list", String(query ?? ""), Number(limit) || 0),
   home: () => ipcRenderer.invoke("plugin:recorder:local-viewer-home"),
-  open: (folder, index) => ipcRenderer.invoke("plugin:recorder:local-viewer-open", String(folder ?? ""), Number(index)),
+  open: (folder, index, focus) => ipcRenderer.invoke("plugin:recorder:local-viewer-open", String(folder ?? ""), Number(index), focus === "summary" ? "summary" : null),
   exportShots: () => ipcRenderer.invoke("plugin:recorder:local-viewer-export-shots"),
   reveal: () => ipcRenderer.invoke("plugin:recorder:local-viewer-reveal"),
   renameFolder: (dir, title) => ipcRenderer.invoke("plugin:recorder:local-viewer-rename-folder", String(dir ?? ""), String(title ?? "")),
@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   packCreate: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-create", req),
   packOpen: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-open"),
   packEmail: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-email"),
+  actionDone: (id, done, dir) => ipcRenderer.invoke("plugin:recorder:local-viewer-action-done", String(id ?? ""), done === true, dir ? String(dir) : null),
+  openItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-open-items"),
   saveActionItems: (format) => ipcRenderer.invoke("plugin:recorder:local-viewer-save-action-items", format === "csv" ? "csv" : "md"),
 });
 

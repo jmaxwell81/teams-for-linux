@@ -4,6 +4,8 @@ const RecorderManager = require("./index");
 const RecorderViewerWindow = require("./viewerWindow");
 const RecorderLivePanel = require("./livePanel");
 const SnapTool = require("./snap/tool");
+const { ActionDigest } = require("./actionDigest");
+const hub = require("../appbus/hub");
 const path = require("node:path");
 const mcpRegistry = require("../mcp/registry");
 const { createRecorderTools } = require("./mcpTools");
@@ -25,6 +27,7 @@ let viewer = null;
 let live = null;
 let snap = null;
 let unregisterMcp = null;
+let digest = null;
 
 // The recorder's tray lines (index.js keys: recorder, call, summary, archive) as state-tagged text, plus one overall
 // "status" state: idle / recording / summarizing / failed. The recording line carries the elapsed time.
@@ -120,11 +123,21 @@ exports.activate = (ctx) => {
 
   // MCP tools for agents, served by the MCP plugin when it runs; hidden by the registry while recorder.enabled is off.
   unregisterMcp = mcpRegistry.register(createRecorderTools({ manager, saveDir: () => manager.getSaveDir() }));
+  // Daily count of open action items (recorder.actions.*): a desktop notification (counts only; a click opens the open items list)
+  // and, with recorder.actions.remind, a recorder.actions.due event on the hub that the Reminders plugin may turn into a reminder.
+  digest = new ActionDigest({
+    getConfig: () => (manager.isEnabled() ? config.recorder?.actions : { digest: false, remind: false }),
+    getSaveDir: () => manager.getSaveDir(),
+    stateFile: core.stateFile("recorder-actions-digest.json"),
+    notify: (title, body) => manager.notify(title, body, () => viewer?.openItems()),
+    emit: (counts) => hub.emit("recorder.actions.due", counts),
+  });
 
   manager.registerChatButtonIpc();
   manager.initialize();
   live.initialize();
   viewer.registerIpc();
+  digest.start();
   if (manager.isEnabled()) snap.registerShortcuts();
 
   // Plugins > Meeting recorder
@@ -200,9 +213,10 @@ exports.activate = (ctx) => {
 exports.deactivate = async () => {
   unregisterMcp?.();
   unregisterMcp = null;
+  digest?.stop();
   snap?.dispose();
   live?.dispose();
   viewer?.dispose();
   await manager?.dispose();
-  manager = viewer = live = snap = null;
+  manager = viewer = live = snap = digest = null;
 };

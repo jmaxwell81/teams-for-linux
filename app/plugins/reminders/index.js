@@ -1,4 +1,5 @@
 const { app, ipcMain, Notification } = require("electron");
+const hub = require("../appbus/hub");
 const { ReminderScheduler, classifyNotification, EVENTS } = require("./scheduler");
 
 const TICK_MS = 1000;
@@ -25,6 +26,7 @@ class Reminders {
   #shown = new Map(); // key -> Notification
   #events;
   #initialized = false;
+  #actionsSubscribed = false;
   #undo = [];
 
   /**
@@ -55,6 +57,7 @@ class Reminders {
   }
 
   initialize() {
+    this.#subscribeActionItems();
     // Listeners are registered whenever any event is configured, even with
     // enabled=false, so the settings window can switch reminders on at runtime;
     // #raise checks isEnabled() on every toast.
@@ -87,6 +90,22 @@ class Reminders {
     console.info("[Reminders] Ready");
   }
 
+  /**
+   * The recorder announces overdue and due-today action items as `recorder.actions.due` ({overdue, today, open}) on the hub, once a day,
+   * only when recorder.actions.remind is on. Shown once (never repeated), counts only, whatever reminders.events lists.
+   */
+  #subscribeActionItems() {
+    if (this.#actionsSubscribed) return;
+    this.#actionsSubscribed = true;
+    this.#sub(hub, "recorder.actions.due", (counts) => {
+      if (this.#config.enabled === false) return;
+      const n = (v) => Math.max(0, Math.min(99999, Math.floor(Number(v)) || 0));
+      const parts = [n(counts?.overdue) && `${n(counts.overdue)} overdue`, n(counts?.today) && `${n(counts.today)} due today`].filter(Boolean);
+      if (parts.length === 0) return;
+      this.#show({ key: "actionItemsDue", title: "Action items need attention", body: parts.join(", "), repeat: 1 });
+    });
+  }
+
   #sub(emitter, event, fn) {
     emitter.on(event, fn);
     this.#undo.push(() => emitter.removeListener(event, fn));
@@ -101,12 +120,15 @@ class Reminders {
       this.#scheduler.cancelEvent(event);
       this.#closeAll(event);
     }
+    this.#close("actionItemsDue");
     this.#initialized = false;
+    this.#actionsSubscribed = false;
   }
 
   /** The settings window changed reminders.enabled/urgency/sound: arm on first enable, drop live reminders on disable. */
   reconfigure() {
     if (this.#config.enabled === false) {
+      this.#close("actionItemsDue");
       for (const event of EVENTS) {
         this.#scheduler.cancelEvent(event);
         this.#closeAll(event);

@@ -18,12 +18,12 @@ const DEFAULT_STRUCTURE = `Respond in this exact markdown format:
 - [decision]
 
 ## Action Items
-- [Owner]: [task] (due: [date, only if one was stated])
+- [ ] [task] (Owner: [name, or Unassigned], due: [yyyy-mm-dd, only if a date was stated])
 
 ## Open Questions
 - [question or follow-up]
 
-Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named and leave out the due part when no date was stated. If a section has nothing, write "- None".`;
+Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named, and leave out the due part when no date was stated. Write each due date as yyyy-mm-dd, working out words like "Friday" or "next week" from the meeting DATE above. If a section has nothing, write "- None".`;
 
 describe('summary templates', () => {
 	it('the default template reproduces the original format and header', () => {

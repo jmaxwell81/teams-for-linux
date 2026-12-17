@@ -148,3 +148,18 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .pk-shot { position: relative; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; }
 .pk-shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border: 1px solid var(--border); border-radius: 4px; }
 .pk-shot input { position: absolute; top: 4px; left: 4px; z-index: 1; }
+/* Action items: the checklist in the summary and the Open items list (actions.js) */
+.ai-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0; font-size: 12px; color: var(--muted); }
+.ai-filter { cursor: pointer; }
+.ai-list { list-style: none; margin: 0; padding: 0; }
+.ai-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; padding: 3px 0; font-size: 13px; line-height: 1.4; }
+.ai-label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.ai-item.ai-done .ai-task { text-decoration: line-through; opacity: 0.6; }
+.ai-badge { font-size: 11px; padding: 0 7px; border-radius: 9px; border: 1px solid var(--border); color: var(--head); white-space: nowrap; }
+.ai-due { color: var(--muted); }
+.ai-overdue { color: #fff; background: var(--critical, #c4372b); border-color: var(--critical, #c4372b); }
+.ai-none { color: var(--muted); font-size: 13px; margin: 2px 0; }
+.ai-group-title { font-size: 13px; color: var(--head); margin: 14px 0 4px; }
+.ai-link { all: unset; cursor: pointer; font-size: 12px; color: var(--accent2); text-decoration: underline; margin-left: auto; }
+.ai-link:focus-visible, .ai-label:focus-within { outline: 2px solid #5b9dff; outline-offset: 2px; }
+.ai-heading { font-size: 15px; color: var(--head); margin: 0; }

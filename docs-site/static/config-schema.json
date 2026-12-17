@@ -2041,6 +2041,11 @@
           "keepStarred": true,
           "auto": false
         },
+        "actions": {
+          "digest": true,
+          "digestTime": "09:00",
+          "remind": false
+        },
         "endGraceSec": 20,
         "captionWatchdog": {
           "minutes": 3
@@ -2219,6 +2224,24 @@
           "type": "boolean",
           "default": false,
           "description": "Prune old recordings by itself, at start and then daily, without asking. Off by default (dry run: the viewer lists what would go and Prune now asks you to confirm)."
+        },
+        {
+          "path": "actions.digest",
+          "type": "boolean",
+          "default": true,
+          "description": "Once a day, at actions.digestTime, show a desktop notification with how many action items from your meeting summaries are still open and how many are overdue or due today (counts only; clicking it opens the Open items list in the recording viewer). Nothing is shown when none are open. Items are ticked off in the viewer. Default on."
+        },
+        {
+          "path": "actions.digestTime",
+          "type": "string",
+          "default": "09:00",
+          "description": "When the daily action item digest runs, as HH:MM in 24-hour local time (for example 09:00). If the app is not running then, it runs at the first check after that time, and never more than once a day. An invalid value counts as 09:00. Default 09:00."
+        },
+        {
+          "path": "actions.remind",
+          "type": "boolean",
+          "default": false,
+          "description": "Also raise a reminder (through the Reminders plugin, when it is on) at the same time of day when action items are overdue or due today. The reminder shows counts only. Off by default."
         },
         {
           "path": "weekStart",
