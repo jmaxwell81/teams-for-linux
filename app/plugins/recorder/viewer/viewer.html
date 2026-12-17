@@ -32,6 +32,7 @@
       <button type="button" class="btn" id="btn-rename" hidden>Rename</button>
       <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
       <select class="btn" id="summary-template" hidden aria-label="Summary template" title="Template used when you press Summarize"></select>
+      <button type="button" class="btn" id="btn-mark" hidden title="Flag the current playhead position (or the active line) as a bookmark. Bookmarks show as pins on the timeline and the summary leans on them.">Add bookmark</button>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-ocr" hidden>Read text from screenshots</button>
       <button type="button" class="btn" id="btn-export" hidden title="Save the screenshots (duplicates removed) as a zip">Export screenshots</button>
@@ -65,6 +66,7 @@
       </div>
       <div class="timeline-bar">
         <input type="range" id="scrubber" min="0" max="0" value="0" step="1" aria-label="Screenshot timeline">
+        <div class="pins" id="pins" hidden></div>
         <div class="timeline-controls">
           <button type="button" class="tl-btn" id="tl-prev" title="Previous screenshot">&#9198;</button>
           <button type="button" class="tl-btn" id="tl-play" title="Play">&#9654;</button>
@@ -155,6 +157,7 @@
   <script src="maintenance.js"></script>
   <script src="transcript.js"></script>
   <script src="player.js"></script>
+  <script src="bookmarks.js"></script>
   <script src="summary.js"></script>
   <script src="actions.js"></script>
   <script src="meaning.js"></script>

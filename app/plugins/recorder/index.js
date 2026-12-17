@@ -18,7 +18,7 @@ const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { execFile } = require("node:child_process");
-const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, setOcrInFinishedRecording } = require("./snap/store");
+const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, setOcrInFinishedRecording, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording } = require("./snap/store");
 const { createOcr, MISSING_HINT } = require("./ocr");
 const { readRecordingScreenshots } = require("./ocrBatch");
 const { describeRegion } = require("./snap/geometry");
@@ -572,6 +572,58 @@ class RecorderManager {
       const target = folder ?? this.#lastFolder;
       if (!target) return { ok: false, error: "No recording to change." };
       const done = removeShotFromFinishedRecording({ folder: target, saveDir: this.getSaveDir(), uid });
+      if (!done.ok) return done;
+      if (target === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /**
+   * Drop a bookmark with an optional label: into the running recording at the time elapsed so far, or (with `folder`, the one open in
+   * the viewer, and `timestamp` ms into it) into a finished recording. Nothing is added when no recording is running and no folder is given.
+   * @returns {{ok: true, recording: boolean, entry: object} | {ok: false, error: string}}
+   */
+  addBookmark({ label = "", folder = null, timestamp } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const entry = s.addBookmark({ label, ...(Number.isFinite(timestamp) ? { timestamp } : {}) });
+        s.checkpoint();
+        this.#notifyLive.flush();
+        return { ok: true, recording: true, entry };
+      }
+      if (!folder) return { ok: false, error: "No recording is running." };
+      const done = addBookmarkToFinishedRecording({ folder, saveDir: this.getSaveDir(), label, timestamp });
+      if (!done.ok) return done;
+      if (folder === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false, entry: done.entry };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /** Delete one bookmark (by uid) from the running recording, or from a finished one (`folder`, else the one just saved). */
+  deleteBookmark(uid, { folder = null } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const done = s.removeBookmark(uid);
+        if (!done.ok) return done;
+        s.checkpoint();
+        this.#notifyLive.flush();
+        return { ok: true, recording: true };
+      }
+      const target = folder ?? this.#lastFolder;
+      if (!target) return { ok: false, error: "No recording to change." };
+      const done = removeBookmarkFromFinishedRecording({ folder: target, saveDir: this.getSaveDir(), uid });
       if (!done.ok) return done;
       if (target === this.#lastFolder && this.#finished) {
         this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };

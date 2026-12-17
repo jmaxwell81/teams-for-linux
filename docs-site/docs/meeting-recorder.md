@@ -194,6 +194,17 @@ Files are saved as `manual-0001.png`, `manual-0002.png`, ... in the recording fo
 
 How the screen is grabbed (`recorder.snap.backend`, default `auto`): on Wayland `spectacle` (KDE) or `grim` (wlroots compositors such as Sway and Hyprland; KDE has no wlr-screencopy, so grim fails there), then Electron's screen capture, which makes the desktop portal ask for permission; on X11 ImageMagick's `import`, then Electron; on Windows and macOS Electron. Tools run without a shell, write to a private temp folder (mode 0700, emptied after each grab) and are stopped after 10 seconds. Every failure is reported in the panel and as a notification, never silently.
 
+## Bookmarks
+
+Flag a moment while the meeting runs, so you can find it again and so the summary leans on it.
+
+- Press the global shortcut (`recorder.bookmarks.shortcut`, default `Ctrl+Alt+B`, empty turns it off) from any application. It adds a bookmark with no label at the time elapsed so far and shows a quiet notification. It is skipped when another Teams II feature or application already holds the key.
+- Or press **Mark** in the live panel's tools row. A small box appears for an optional one-line label (Enter saves it, Esc skips it). Pressing Mark again saves what you typed for the last one first.
+- A bookmark is a row in the transcript with a flag icon, stored in `meta.json` (`bookmarks`: `uid`, `timestamp` in ms, `label`, and as a `source: "mark"` transcript row) and written to `transcript.md` as `**[mm:ss]** 🔖 Bookmark: label`. Edit the label or delete it (two clicks) from the live panel or the viewer, like any row.
+- In the viewer, bookmarks show as pins on the timeline (click one to jump there) and as rows in the transcript. **Add bookmark** drops one at the playhead (the audio position, else the active line).
+- The summary prompt lists the flagged moments with two lines of what was said before and after each, and asks the model to cover them. The Meeting pack and the search index include bookmark labels.
+- Agents can read them with the `recorder_get_bookmarks` tool (`folder`).
+
 ## The viewer
 
 Stopping a recording opens the viewer. You can open it at any time from **Meeting Recordings** in the app menu.
@@ -494,6 +505,7 @@ Rules every tool follows:
 | `recorder_get_notes` | `folder` | The `notes.md` text, or `null` when there are none. |
 | `recorder_search` | `query` (2+ characters), `limit?`, `offset?` | Hits across all transcripts: `folder`, `title`, `date`, `index` (the row index `recorder_get_recording` uses) and a `snippet`. At most 200 hits are searched. |
 | `recorder_summarize` | `folder`, `template?` | Queues a summary (needs `recorder.summary.enabled`) and returns at once with `started` and the status. Poll `recorder_get_summary`. A recording still in progress is refused; an unknown template lists the valid ids. |
+| `recorder_get_bookmarks` | `folder` | The moments you flagged: `elapsed`, `timestampMs` and `label` (may be empty). |
 | `recorder_list_vocabulary` | none | The names and terms list: terms and replacement rules. |
 | `recorder_add_vocabulary` | `term`, or `from` and `to` (`wholeWord?`, `caseSensitive?`) | Adds a term or a replacement rule; the same wrong word or term updates the existing entry. |
 

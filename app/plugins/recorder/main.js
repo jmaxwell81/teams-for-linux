@@ -4,6 +4,7 @@ const RecorderManager = require("./index");
 const RecorderViewerWindow = require("./viewerWindow");
 const RecorderLivePanel = require("./livePanel");
 const SnapTool = require("./snap/tool");
+const BookmarkShortcut = require("./bookmarkShortcut");
 const { ActionDigest } = require("./actionDigest");
 const hub = require("../appbus/hub");
 const path = require("node:path");
@@ -26,6 +27,7 @@ let manager = null;
 let viewer = null;
 let live = null;
 let snap = null;
+let mark = null;
 let unregisterMcp = null;
 let digest = null;
 
@@ -86,6 +88,7 @@ exports.activate = (ctx) => {
     cancelSummary: (folder) => manager.cancelSummary(folder),
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
+    bookmarks: { add: (folder, timestamp, label) => manager.addBookmark({ folder, timestamp, label }), remove: (folder, uid) => manager.deleteBookmark(uid, { folder }) },
     readText: (folder, onProgress) => manager.readTextFromScreenshots(folder, onProgress),
     cancelReadText: (folder) => manager.cancelReadText(folder),
     vocabulary: (op, req) => manager.vocabulary(op, req),
@@ -108,6 +111,14 @@ exports.activate = (ctx) => {
     notify: (title, body) => manager.notify(title, body),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut, config.recorder?.livePanel?.shortcut].filter(Boolean),
   });
+  // Bookmark hotkey: flags the current moment of the running recording (no label; add one later by editing the row).
+  mark = new BookmarkShortcut({
+    getShortcut: () => config.recorder?.bookmarks?.shortcut,
+    reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut, config.recorder?.livePanel?.shortcut, config.recorder?.snap?.shortcut, config.recorder?.snap?.fullShortcut].filter(Boolean),
+    isRecording: () => manager.isRecording(),
+    add: () => manager.addBookmark(),
+    notify: (title, body) => manager.notify(title, body),
+  });
   live = new RecorderLivePanel({
     recorder: manager,
     getConfig: () => config.recorder,
@@ -123,7 +134,7 @@ exports.activate = (ctx) => {
     snap,
   });
   // Accelerators this plugin holds, so other panels' shortcuts skip them.
-  core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut, config.recorder?.snap?.shortcut, config.recorder?.snap?.fullShortcut]);
+  core.claimShortcuts(() => [config.recorder?.shortcut, config.recorder?.livePanel?.shortcut, config.recorder?.snap?.shortcut, config.recorder?.snap?.fullShortcut, config.recorder?.bookmarks?.shortcut]);
 
   // MCP tools for agents, served by the MCP plugin when it runs; hidden by the registry while recorder.enabled is off.
   unregisterMcp = mcpRegistry.register(createRecorderTools({ manager, saveDir: () => manager.getSaveDir() }));
@@ -142,7 +153,7 @@ exports.activate = (ctx) => {
   live.initialize();
   viewer.registerIpc();
   digest.start();
-  if (manager.isEnabled()) snap.registerShortcuts();
+  if (manager.isEnabled()) (snap.registerShortcuts(), mark.register());
 
   // Plugins > Meeting recorder
   ctx.ui.menuItem({ label: () => (manager.isRecording() ? "Stop meeting recording" : "Start meeting recording"), click: () => manager.toggle() });
@@ -207,8 +218,8 @@ exports.activate = (ctx) => {
   ctx.config.subscribe(() => {
     manager.reconfigure();
     live.reconfigure();
-    if (manager.isEnabled()) snap.registerShortcuts();
-    else snap.unregisterShortcuts();
+    if (manager.isEnabled()) (snap.registerShortcuts(), mark.register());
+    else (snap.unregisterShortcuts(), mark.unregister());
   });
 
   return { isInCall: () => manager.isInCall(), isRecording: () => manager.isRecording() };
@@ -227,8 +238,9 @@ exports.deactivate = async () => {
   unregisterMcp = null;
   await safely(() => digest?.stop());
   await safely(() => snap?.dispose());
+  await safely(() => mark?.dispose());
   await safely(() => live?.dispose());
   await safely(() => viewer?.dispose());
   await safely(() => manager?.dispose());
-  manager = viewer = live = snap = digest = null;
+  manager = viewer = live = snap = mark = digest = null;
 };

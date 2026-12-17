@@ -15,7 +15,7 @@
       row.dataset.idx = String(i);
       const head = el("div", "e-header");
       head.append(el("span", "e-time", entry.elapsed));
-      head.append(el("span", "e-author", entry.author));
+      head.append(el("span", "e-author", entry.source === "mark" ? "\u{1F516} Bookmark" : entry.author));
       if (entry.corrected) head.append(correctedMark());
       else if (entry.vocab) head.append(vocabMark());
       if (entry.source === "chat") head.append(el("span", "e-tag", entry.sentAt ? `chat ${new Date(entry.sentAt).toTimeString().slice(0, 8)}${entry.pulled ? " (pulled)" : ""}` : "chat"));
@@ -25,6 +25,11 @@
         row.classList.add("shot");
         if (entry.auto) row.classList.add("auto");
         head.append(el("span", "e-tag", "screenshot"));
+      }
+      if (entry.source === "mark") {
+        row.classList.add("mark");
+        head.append(el("span", "e-tag", "bookmark"));
+        if (canEdit() && entry.uid) head.append(deleteMarkButton(entry));
       }
       if (canEdit()) head.append(editButton(entry));
       row.append(head, window.Linkify.fill(el("div", "e-text"), entry.text));
@@ -66,11 +71,19 @@
     return mark;
   }
 
+  function deleteMarkButton(entry) {
+    const b = el("button", "e-del");
+    b.type = "button";
+    b.title = "Delete this bookmark";
+    b.setAttribute("aria-label", `Delete the bookmark at ${entry.elapsed}`);
+    return b;
+  }
+
   function editButton(entry) {
     const b = el("button", "e-edit");
     b.type = "button";
     b.title = "Edit this line (or double-click it)";
-    b.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : "line"} by ${entry.author} at ${entry.elapsed}`);
+    b.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : "line"} by ${entry.author} at ${entry.elapsed}`);
     return b;
   }
 
@@ -82,7 +95,7 @@
     const ta = el("textarea", "e-edit-box");
     ta.value = entry.text;
     ta.rows = 1;
-    ta.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : "line"} by ${entry.author} at ${entry.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    ta.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : "line"} by ${entry.author} at ${entry.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
     const err = el("div", "e-edit-err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -296,6 +309,8 @@
     }
   });
 
+  fns.reloadTranscript = reloadTranscript;
+  fns.startEdit = startEdit;
   fns.buildTranscript = buildTranscript;
   fns.setActive = setActive;
   fns.filterTranscript = filterTranscript;

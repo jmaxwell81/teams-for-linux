@@ -32,6 +32,8 @@
     pick.value = S.data.meta.summaryTemplate && (S.data.templates ?? []).some((t) => t.id === S.data.meta.summaryTemplate) ? S.data.meta.summaryTemplate : "default";
     $("btn-summary").textContent = summarizeLabel();
     buildTranscript();
+    $("btn-mark").hidden = meta.kind === "chat";
+    fns.renderPins();
     // Ask about this recording: only a finished one (a recording still running has no complete file), and only when the summary model is set up.
     if (S.data.ask && meta.state !== "recording") {
       $("rec-ask").hidden = false;
@@ -40,7 +42,7 @@
 
     $("transcript-list").addEventListener("click", (e) => {
       const row = e.target.closest(".entry");
-      if (row && !e.target.closest(".e-edit, .e-edit-box, .e-ocr")) seekTo(Number(row.dataset.idx));
+      if (row && !e.target.closest(".e-edit, .e-del, .e-edit-box, .e-ocr")) seekTo(Number(row.dataset.idx));
     });
 
     const hasShots = meta.shots.length > 0;

@@ -49,7 +49,13 @@
     return Math.max(0, ((timestampMs || 0) - (audioOffsetMs || 0)) / 1000);
   }
 
-  const api = { entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds };
+  /** Where a bookmark pin sits on the timeline bar: percent (0 to 100) of the recording's duration. */
+  function pinPercent(timestampMs, durationMs) {
+    if (!(durationMs > 0)) return 0;
+    return Math.max(0, Math.min(100, ((timestampMs || 0) / durationMs) * 100));
+  }
+
+  const api = { pinPercent, entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds };
   root.RecorderTimeline = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window === "undefined" ? globalThis : window);

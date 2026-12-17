@@ -81,6 +81,9 @@ module.exports = {
           "shortcut": "Ctrl+Alt+T",
           "handle": true
         },
+        "bookmarks": {
+          "shortcut": "Ctrl+Alt+B"
+        },
         "snap": {
           "enabled": true,
           "backend": "auto",
@@ -330,6 +333,10 @@ module.exports = {
           "type": "boolean",
           "describe": "Show a small tab on the right edge of the Teams window that opens the live transcript panel."
         },
+        "bookmarks.shortcut": {
+          "type": "string",
+          "describe": "Global shortcut that flags the current moment of the running recording as a bookmark (no label; add one later by editing the row, or use Mark in the live panel to type one). Bookmarks show in the live panel, transcript.md and the viewer timeline, and the summary leans on them. Default Ctrl+Alt+B; empty turns it off. Skipped when another Teams II feature or application already uses it."
+        },
         "snap.enabled": {
           "type": "boolean",
           "describe": "Let you add screenshots to a recording by hand (live panel buttons, Plugins > Meeting recorder > Screenshot, the shortcuts below). The image is saved beside the transcript (manual-0001.png) and shown inline in transcript.md and the viewer, at the time you took it. Default on."
@@ -454,6 +461,12 @@ module.exports = {
               "recorder.livePanel.autoShow",
               "recorder.livePanel.shortcut",
               "recorder.livePanel.handle"
+            ]
+          },
+          {
+            "title": "Bookmarks",
+            "fields": [
+              "recorder.bookmarks.shortcut"
             ]
           },
           {
