@@ -9,6 +9,7 @@ const hub = require("../appbus/hub");
 const busEvents = require("./busEvents");
 const { createBusPublisher } = require("./busPublisher");
 const { CalendarLink } = require("./calendarLink");
+const { BriefController } = require("./briefController");
 const { summarizeFolder, catchUp, completeOnce } = require("./summarizer");
 const LlmGate = require("./llmGate");
 const { askMeetings, askErrorResult, liveDoc } = require("./askMeetings");
@@ -81,6 +82,8 @@ class RecorderManager {
   #splitting = false; // a recording is being split on a meeting name change
   #calendar = new CalendarLink(); // the current calendar event Outlook II published on AppBus
   #onBusEvent = (event) => this.#calendar.onBusEvent(event);
+  #brief; // the pre-meeting brief card and what goes at the top of a recording (briefController.js)
+  #briefTried = ""; // the title the running recording last looked for a brief with
   #calendarTitle = ""; // the calendar subject chosen when this recording started
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
@@ -133,6 +136,17 @@ class RecorderManager {
       onEvent: (event) => this.#onCallEvent(event),
     });
     this.#publish = createBusPublisher(this.#config);
+    this.#brief = new BriefController({
+      getConfig: () => this.#config.brief,
+      getSaveDir: () => this.getSaveDir(),
+      calendar: this.#calendar,
+      isRecording: () => this.isRecording(),
+      isInCall: () => this.isInCall(),
+      notify: (title, body) => this.#notify(title, body),
+      onChange: () => this.#notifyLive.flush(),
+      // The optional model pass waits its turn behind a summary (priority 0) and is only used with a summary model set up.
+      getComplete: () => (this.isSummaryEnabled() ? (prompt) => completeOnce(prompt, this.#config.summary, { timeoutMs: 60000, fetchFn: this.#gate.wrapFetch(fetch, 0) }) : null),
+    });
     if (hooks.searchIndexDir) {
       this.#search = new SearchIndexService({
         getConfig: () => this.#config.search,
@@ -314,6 +328,30 @@ class RecorderManager {
     }
   }
 
+  // Put the pre-meeting brief at the top of the running recording: the card's text, or one built from the recording's title and the
+  // calendar event. Tried again when the title changes (Teams names the meeting after the recording starts); never throws.
+  #ensureBrief() {
+    const s = this.#session;
+    if (!s || s.brief || this.#briefTried === s.title) return;
+    this.#briefTried = s.title;
+    try {
+      const markdown = this.#brief.forRecording({ title: s.title, startedAt: s.startTime, exclude: s.dir ?? "" });
+      if (markdown) s.setBrief(markdown);
+    } catch (error) {
+      console.warn("[Recorder] Pre-meeting brief failed", { code: error?.code });
+    }
+  }
+
+  /** The user closed the brief card (the x): it stays closed for this meeting. */
+  dismissBrief() {
+    return this.#brief.dismiss();
+  }
+
+  /** True while the brief card waits for its meeting to start. */
+  hasBriefCard() {
+    return this.#brief.view()?.state === "card";
+  }
+
   /** True while a call is live or ending in any window (see callState.js). */
   isInCall() {
     return this.#tracker.state !== "idle";
@@ -396,6 +434,7 @@ class RecorderManager {
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     options.consentReminder = Boolean(s) && this.#consentReminder;
     options.paused = Boolean(s) && this.#paused;
+    options.brief = this.#brief.view();
     if (s) {
       return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: withShotSrc(windowRows(s.merged()), s.dir), folder: s.dir, ...options };
     }
@@ -723,6 +762,7 @@ class RecorderManager {
     this.#archive.dispose();
     this.#ipc.dispose();
     hub.off("event", this.#onBusEvent);
+    this.#brief.stop();
     if (this.#shortcut) globalShortcut.unregister(this.#shortcut);
     this.#shortcut = null;
     clearInterval(this.#callTimer);
@@ -747,6 +787,7 @@ class RecorderManager {
     if (this.#initialized) return;
     this.#initialized = true;
     hub.on("event", this.#onBusEvent);
+    this.#brief.start();
     this.#registerIpc();
     this.#archive.registerIpc();
     // The grace period runs on this clock; signals alone would never tick it over.
@@ -999,6 +1040,8 @@ class RecorderManager {
     this.#calendarTitle = this.#calendar.titleFor(this.#session.startTime, "") ?? "";
     if (this.#calendarTitle) this.#session.setTitle(this.#calendarTitle);
     this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true, source: this.#shots.source() };
+    this.#briefTried = "";
+    this.#ensureBrief();
     this.#merger = new CaptionMerger();
     this.#chatIndex.clear();
     this.#callEvents = [];
@@ -1104,11 +1147,13 @@ class RecorderManager {
 
     let folder = null;
     try {
+      this.#ensureBrief(); // a title that came late may now match earlier recordings
       folder = this.#session.finalize({ selfName: this.#selfName });
     } catch (error) {
       console.error("[Recorder] Could not write the recording", { code: error.code });
     }
     const ended = this.#session;
+    this.#brief.recordingEnded();
     this.#finished = { title: ended.title, startTime: ended.startTime, elapsed: Date.now() - ended.startTime, rows: windowRows(ended.merged()) };
     this.#session = null;
     this.#paused = false;
@@ -1180,6 +1225,7 @@ class RecorderManager {
     this.#checkpointTimer = setTimeout(() => {
       this.#checkpointTimer = null;
       try {
+        this.#ensureBrief();
         this.#session?.checkpoint();
       } catch (error) {
         console.warn("[Recorder] Checkpoint failed", { code: error.code });

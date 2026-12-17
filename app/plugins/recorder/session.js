@@ -89,6 +89,7 @@ class RecorderSession {
   #hasAudio = false;
   #digestOf = new Map(); // interval screenshot file name -> its digest, so deleting it frees the picture to be taken again
   #notes = ""; // the meeting notes text last pulled from the Notes tab, written to notes.md
+  #brief = ""; // the pre-meeting brief (preMeetingBrief.js), written to brief.md and shown at the top of transcript.md
   #audioOffsetMs = 0;
   #call = null;
   #summaryFile = null;
@@ -361,6 +362,7 @@ class RecorderSession {
       bookmarks: bookmarksOf(this.#marks),
       hasAudio: this.#hasAudio,
       hasNotes: this.#notes !== "",
+      hasBrief: this.#brief !== "",
       audioOffsetMs: this.#audioOffsetMs,
       summary: this.#summaryFile,
       hasAsr,
@@ -380,10 +382,21 @@ class RecorderSession {
     this.#notes = String(text ?? "").slice(0, 500000);
   }
 
+  /** The pre-meeting brief text ("" when there is none). */
+  get brief() {
+    return this.#brief;
+  }
+
+  /** Add the pre-meeting brief at the top of this recording; saved as brief.md with the next checkpoint. */
+  setBrief(text) {
+    this.#brief = String(text ?? "").trim().slice(0, 20000);
+  }
+
   checkpoint() {
     if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
+    if (this.#brief) writeFileAtomic(path.join(this.#dir, "brief.md"), `# Pre-meeting brief\n\n${this.#brief}\n`);
     if (this.#notes) writeFileAtomic(path.join(this.#dir, "notes.md"), `# Meeting notes\n\n${this.#notes}\n`);
     writeFileAtomic(path.join(this.#dir, "meta.json"), JSON.stringify(this.#meta(), null, 2));
   }
@@ -397,6 +410,7 @@ class RecorderSession {
       shotCount: this.#shots.length,
       screenshotIntervalSec: this.#settings.screenshotIntervalSec,
       notes: this.#notes,
+      brief: this.#brief,
     });
   }
 

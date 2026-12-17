@@ -2046,6 +2046,10 @@
           "digestTime": "09:00",
           "remind": false
         },
+        "brief": {
+          "enabled": true,
+          "leadMinutes": 5
+        },
         "endGraceSec": 20,
         "captionWatchdog": {
           "minutes": 3
@@ -2257,6 +2261,18 @@
           "type": "boolean",
           "default": false,
           "description": "Also raise a reminder (through the Reminders plugin, when it is on) at the same time of day when action items are overdue or due today. The reminder shows counts only. Off by default."
+        },
+        {
+          "path": "brief.enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Pre-meeting brief: shortly before a calendar meeting that you have recorded before (same title, or mostly the same people), show a card in the live panel with the open action items, decisions and open questions from the earlier summaries. It stays until the meeting starts or you close it, and is added at the top of the recording (brief.md and a Pre-meeting brief section in transcript.md). Needs Outlook II to publish calendar events on AppBus; without one the brief is still added when a recording starts with a title that has earlier recordings. With a summary model set up, one short model request writes a lead sentence. Default on."
+        },
+        {
+          "path": "brief.leadMinutes",
+          "type": "number",
+          "default": 5,
+          "description": "How many minutes before a calendar meeting starts the pre-meeting brief appears, 0 to 120. Outlook II publishes an event from 10 minutes before it starts, so a larger value acts as 10. Default 5."
         },
         {
           "path": "weekStart",

@@ -200,7 +200,7 @@
       const item = el("li", "ask-source");
       item.value = s.n;
       item.tabIndex = 0;
-      const where = [s.kind === "chat" ? "chat" : s.source === "summary" || s.source === "notes" || s.source === "ocr" ? s.source : "", s.time].filter(Boolean).join(" ");
+      const where = [s.kind === "chat" ? "chat" : s.source === "summary" || s.source === "notes" || s.source === "brief" || s.source === "ocr" ? s.source : "", s.time].filter(Boolean).join(" ");
       const head = el("div", "ask-source-head");
       head.append(el("span", "lib-title", s.title), el("span", "lib-date", [dateLabel(s.date), where].filter(Boolean).join(" · ")));
       item.append(head, el("div", "lib-sub-line", s.snippet));
@@ -213,7 +213,7 @@
             row.classList.add("flash");
             row.scrollIntoView({ block: "center" });
           } else {
-            const block = $(s.source === "notes" ? "notes-block" : "summary-block");
+            const block = $(s.source === "notes" ? "notes-block" : s.source === "brief" ? "brief-block" : "summary-block");
             if (!block.hidden) (block.open = true), block.scrollIntoView();
           }
         } else window.recorderViewer.open(s.dir, s.index ?? undefined);

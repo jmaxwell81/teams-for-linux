@@ -5,7 +5,7 @@
 // textContent only. Loaded before library.js.
 (function () {
   const { $, el, fns } = window.ViewerCommon;
-  const BADGE = { transcript: "transcript", chat: "chat", summary: "summary", action: "action item", notes: "notes", shot: "screenshot text" };
+  const BADGE = { transcript: "transcript", chat: "chat", summary: "summary", action: "action item", notes: "notes", brief: "pre-meeting brief", shot: "screenshot text" };
   const NOTE = {
     off: "Meaning search is off (recorder.search.mode). Showing text matches.",
     "not-ready": "The search index is not built yet. Showing text matches.",
@@ -37,6 +37,7 @@
   /** Where a hit opens: a transcript row, or the summary or notes block. */
   function openHit(h) {
     if (h.kind === "summary" || h.kind === "action") return window.recorderViewer.open(h.dir, undefined, "summary");
+    if (h.kind === "brief") return window.recorderViewer.open(h.dir, undefined, "brief");
     if (h.kind === "notes") return window.recorderViewer.open(h.dir, undefined, "notes");
     return window.recorderViewer.open(h.dir, h.row >= 0 ? h.row : undefined);
   }

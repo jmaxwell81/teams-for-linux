@@ -103,6 +103,7 @@ function buildModel({ io, options, now = Date.now }) {
   }
   if (!meta || !Array.isArray(meta.transcript)) return { ok: false, error: "The recording could not be read." };
   const summary = options.summary ? text(io.read("summary.md")).trim() : "";
+  const brief = options.summary ? text(io.read("brief.md")).replace(/^# [^\n]*\n+/, "").trim() : ""; // the pre-meeting brief travels with the summary
   const notes = options.notes ? text(io.read("notes.md")).replace(/^# [^\n]*\n+/, "").trim() : "";
   const transcript = options.transcript
     ? sliceTranscript(meta.transcript, options.fromMs, options.toMs)
@@ -116,6 +117,7 @@ function buildModel({ io, options, now = Date.now }) {
     recordedAt: text(meta.recordedAt),
     durationMs: num(meta.duration) ?? 0,
     createdAt: new Date(now()).toISOString(),
+    brief,
     summary,
     notes,
     transcript,
@@ -156,6 +158,7 @@ function buildPackMarkdown(model) {
   const out = [`# ${mdText(model.title)}`, ""];
   const when = [dateText(model.recordedAt), model.durationMs > 0 ? durationText(model.durationMs) : ""].filter(Boolean).join(" · ");
   if (when) out.push(`_${mdText(when)}_`, "");
+  if (model.brief) out.push("## Pre-meeting brief", "", cleanMarkdown(model.brief), "");
   if (model.summary) out.push("## Summary", "", cleanMarkdown(model.summary), "");
   if (model.notes) out.push("## Notes", "", cleanMarkdown(model.notes), "");
   if (model.transcript.length > 0) {
@@ -211,6 +214,7 @@ function buildPackHtml(model, imageUrl) {
   const when = [dateText(model.recordedAt), model.durationMs > 0 ? durationText(model.durationMs) : ""].filter(Boolean).join(" · ");
   const body = [`<h1>${escapeHtml(model.title)}</h1>`];
   if (when) body.push(`<div class="meta">${escapeHtml(when)}</div>`);
+  if (model.brief) body.push("<h2>Pre-meeting brief</h2>", markdownToHtml(model.brief));
   if (model.summary) body.push("<h2>Summary</h2>", markdownToHtml(model.summary));
   if (model.notes) body.push("<h2>Notes</h2>", markdownToHtml(model.notes));
   if (model.transcript.length > 0) {

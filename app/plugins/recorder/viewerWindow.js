@@ -45,10 +45,17 @@ function loadFolderData(folder) {
   } catch {
     // no notes pulled
   }
+  let brief = "";
+  try {
+    brief = fs.readFileSync(path.join(folder, "brief.md"), "utf8").replace(/^# [^\n]*\n+/, "");
+  } catch {
+    // no pre-meeting brief
+  }
   return {
     folder,
     meta,
     notes,
+    brief,
     shotUrls: meta.shots.map((s) => url(s.file)),
     audioUrl: meta.hasAudio && fs.existsSync(path.join(folder, "audio.webm")) ? url("audio.webm") : null,
     summary,

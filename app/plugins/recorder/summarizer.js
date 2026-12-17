@@ -6,6 +6,7 @@ const { writeFileAtomic } = require("./session");
 const templates = require("./summaryTemplates");
 const { parseActionItems } = require("./actionItems");
 const { bookmarkHintBlock } = require("./bookmarks");
+const { summaryBackground } = require("./preMeetingBrief");
 
 // Ported from the Teams Meeting Documenter's llm.js (prompts and the
 // chunk/map/reduce flow). Only local servers are supported here: Ollama and any
@@ -246,7 +247,7 @@ ${body}`;
  * @param {object} cfg - recorder.summary config
  * @returns {Promise<string>}
  */
-async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal, template, vocabulary = "" } = {}) {
+async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, chunkChars = CHUNK_CHARS, signal, template, vocabulary = "", brief = "" } = {}) {
   const resolved = resolveConfig(cfg);
   if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
   if (!Array.isArray(meta?.transcript) || meta.transcript.length === 0) throw new Error("the transcript is empty");
@@ -257,6 +258,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const call = (prompt) => complete(withVocabulary(prompt, vocabulary), resolved, fetchFn, timeoutMs, signal);
 
   const shotText = screenshotTextBlock(meta) + bookmarkHintBlock(meta); // both go with the final prompt (the whole summary, or the merge of the parts)
+  const shotText = screenshotTextBlock(meta) + summaryBackground(brief); // the brief rides with the screenshot text: after the transcript, labelled as background
   if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full, template, shotText));
 
   const chunks = chunkByChars(lines, chunkChars);
@@ -293,7 +295,13 @@ async function summarizeFolder(folder, cfg, opts) {
     // The old summary.md stays in place until the new text is ready, so a failure here leaves it untouched.
     const id = opts?.templateId || meta.summaryTemplate || (opts?.autoTemplate ? templates.autoPickTemplate(meta) : "default");
     const template = templates.getTemplate(id, opts?.templatesFile);
-    const text = (await summarizeMeta(meta, cfg, { ...opts, template })).trim();
+    let brief = "";
+    try {
+      brief = fs.readFileSync(path.join(folder, "brief.md"), "utf8");
+    } catch {
+      // no brief for this meeting
+    }
+    const text = (await summarizeMeta(meta, cfg, { ...opts, template, brief })).trim();
     if (!text) throw new Error("the model returned nothing");
     const title = meta.title ? `# ${meta.title}\n\n` : "";
     writeFileAtomic(path.join(folder, "summary.md"), `${title}${text}\n`);

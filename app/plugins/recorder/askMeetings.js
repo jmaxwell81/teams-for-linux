@@ -102,7 +102,7 @@ function chunkDoc(doc) {
     chunks.push({ ...base, source: doc.kind === "chat" ? "chat" : "transcript", index: win[0].index, uid: win[0].uid, time: win[0].time, text: cap(win.map((r) => `[${r.time}] ${r.text}`).join("\n")) });
   }
   for (const o of doc.ocr ?? []) if (o.text?.trim()) chunks.push({ ...base, source: "ocr", index: o.index, uid: o.uid, time: o.time, text: cap(`[${o.time}] (text on screen) ${o.text.trim()}`) });
-  for (const [source, body] of [["summary", doc.summary], ["notes", doc.notes]]) {
+  for (const [source, body] of [["summary", doc.summary], ["notes", doc.notes], ["brief", doc.brief]]) {
     if (!body?.trim()) continue;
     for (const section of body.split(/\n(?=#{1,4}\s)/)) {
       if (section.trim().length > 0) chunks.push({ ...base, source, index: null, time: "", text: cap(section.trim()) });

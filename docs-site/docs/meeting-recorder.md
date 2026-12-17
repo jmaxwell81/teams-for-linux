@@ -389,6 +389,16 @@ The list is one JSON file, `recorder-vocabulary.json`, in the Teams II data fold
 
 The recorder has no MCP tools, so the list is not exposed there; the MCP add-on (`app/plugins/mcp`) only serves the AppBus.
 
+## Pre-meeting brief
+
+A few minutes before a calendar meeting you have recorded before, a card appears in the live panel (and a desktop notification) with what was left open last time: open action items (the ones not ticked off), decisions and open questions, read from the earlier summaries. "Earlier" means a recording with the same title, or one where most of the same people took part. The card has no timeout. It stays until the meeting starts (the recording begins or you join the call) or you close it with the x, and a closed card stays closed for that meeting. When the meeting starts it becomes a collapsed "Pre-meeting brief" block in the panel. A meeting with no earlier recording gets no brief.
+
+The brief is added at the top of the recording: `brief.md` in the folder, a "Pre-meeting brief" section above the summary and notes in `transcript.md`, `hasBrief: true` in `meta.json`, and a "Pre-meeting brief" block in the viewer. This also happens when you never saw the card, and when a recording starts without a calendar event but its title has earlier recordings. The summary model gets the brief as background, labelled as coming from earlier meetings and not said in this one. The Meeting pack includes it when "Summary" is ticked, and search (words and meaning) and Ask treat it like the notes.
+
+The brief is built without a model. With a summary model set up, one short request (queued behind any running summary) adds a one- or two-sentence lead; any failure leaves the plain brief.
+
+Calendar events come from Outlook II over AppBus (`calendar.event.current`), which publishes an event from 10 minutes before it starts. `recorder.brief.leadMinutes` (default 5, up to 120) chooses how early the card shows, but cannot go earlier than what Outlook II sends. `recorder.brief.enabled` (default on) turns it off.
+
 ## Meeting pack
 
 **Share pack...** in the viewer toolbar (also the **Share pack** button in the live panel after a recording is saved, and *Plugins > Meeting recorder > Share pack for the last recording...*) bundles a finished recording so you can hand it to someone. Nothing is uploaded: the pack is written inside the recording's own folder, in `<recording name> - pack/`.
