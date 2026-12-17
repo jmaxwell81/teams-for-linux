@@ -138,4 +138,41 @@ function describeRegion(region) {
 
 const loupeMath = require("./loupeMath");
 
-module.exports = { validateRegion, rectToRegion, regionToPixels, describeRegion, MIN_FRACTION, loupeMath, parsePresets, clampRect, nativeSize, desktopCropPlan, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };
+/**
+ * The part of `excluded` (a screen rectangle in DIP, e.g. the live transcript panel) that lies on a display, as a pixel rect of a
+ * grab of that display; null when they do not overlap.
+ */
+function excludedPixels(excluded, bounds, imageSize) {
+  if (!excluded || !bounds || !imageSize || !(bounds.width > 0) || !(bounds.height > 0)) return null;
+  const x0 = Math.max(excluded.x, bounds.x);
+  const y0 = Math.max(excluded.y, bounds.y);
+  const x1 = Math.min(excluded.x + excluded.width, bounds.x + bounds.width);
+  const y1 = Math.min(excluded.y + excluded.height, bounds.y + bounds.height);
+  if (!(x1 > x0) || !(y1 > y0)) return null;
+  const kx = imageSize.width / bounds.width;
+  const ky = imageSize.height / bounds.height;
+  const x = Math.max(0, Math.floor((x0 - bounds.x) * kx));
+  const y = Math.max(0, Math.floor((y0 - bounds.y) * ky));
+  const width = Math.min(imageSize.width, Math.ceil((x1 - bounds.x) * kx)) - x;
+  const height = Math.min(imageSize.height, Math.ceil((y1 - bounds.y) * ky)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/** A copy of `image` with `rect` (pixels) painted a flat dark grey: what is under it never reaches a screenshot or the picker. */
+function maskImage(image, rect, nativeImage) {
+  const { width, height } = image.getSize();
+  const bitmap = Buffer.from(image.toBitmap()); // BGRA
+  if (bitmap.length < width * height * 4) return image;
+  for (let row = rect.y; row < rect.y + rect.height; row++) {
+    const start = (row * width + rect.x) * 4;
+    for (let i = start; i < start + rect.width * 4; i += 4) {
+      bitmap[i] = 0x2a;
+      bitmap[i + 1] = 0x2a;
+      bitmap[i + 2] = 0x2a;
+      bitmap[i + 3] = 0xff;
+    }
+  }
+  return nativeImage.createFromBitmap(bitmap, { width, height });
+}
+
+module.exports = { excludedPixels, maskImage, validateRegion, rectToRegion, regionToPixels, describeRegion, MIN_FRACTION, loupeMath, parsePresets, clampRect, nativeSize, desktopCropPlan, selectionToPixels, displayRectInDesktop, DEFAULT_PRESETS, MIN_SIDE, MAX_SIDE };

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const { execFile: nodeExecFile } = require("node:child_process");
 const { kwinCursorPoint } = require("./kwinCursor");
 const { registerPanelShortcut } = require("../../handle");
-const { parsePresets, selectionToPixels, desktopCropPlan, rectToRegion, regionToPixels, validateRegion } = require("./geometry");
+const { excludedPixels, maskImage, parsePresets, selectionToPixels, desktopCropPlan, rectToRegion, regionToPixels, validateRegion } = require("./geometry");
 const { grabKwinScreen } = require("./kwinShot");
 const { chooseBackends, grabWithTool, grabFirst, isWayland } = require("./backends");
 const { openPicker } = require("./pickerWindow");
@@ -29,6 +29,7 @@ class SnapTool {
    * @param {() => object} o.getConfig - config.recorder.snap
    * @param {() => Electron.WebContents | null} o.getTeams
    * @param {() => object | null} o.getStageRect - meeting stage rectangle, CSS px
+   * @param {() => Electron.Rectangle | null} [o.getExcluded] - screen rectangle (DIP) never to capture: the live transcript panel while it is showing
    * @param {() => Electron.Rectangle | null} o.getTeamsBounds - the Teams window, screen DIP
    * @param {string} o.tmpDir - private folder for the grab tools' output
    * @param {(png: Buffer, caption: string) => object} o.deliver - the recorder's addManualShot
@@ -269,6 +270,9 @@ class SnapTool {
         if (plan.target) image = image.resize({ ...plan.target, quality: "best" });
       }
     }
+    // The live transcript panel sits on the Teams window: whatever shows there is painted over, in the picker too, so it is never recorded.
+    const hide = excludedPixels(this.#o.getExcluded?.(), display.bounds, image.getSize());
+    if (hide) image = maskImage(image, hide, nativeImage);
     return { image, display };
   }
 

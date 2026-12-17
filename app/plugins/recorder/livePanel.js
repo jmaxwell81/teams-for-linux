@@ -89,6 +89,10 @@ class RecorderLivePanel {
   isVisible() {
     return this.#host?.isVisible() === true;
   }
+  /** The panel's rectangle on the screen while it shows (null otherwise): the screenshot tool never captures it. */
+  excludedRect() {
+    return this.#host?.screenBounds() ?? null;
+  }
   isPinned() {
     return this.#host?.isPinned() === true;
   }

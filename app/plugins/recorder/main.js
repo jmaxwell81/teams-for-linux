@@ -102,6 +102,7 @@ exports.activate = (ctx) => {
     getTeams,
     getStageRect: () => manager.getStageRect(),
     getTeamsBounds: () => core.getWindow()?.getContentBounds() ?? null,
+    getExcluded: () => live?.excludedRect() ?? null,
     tmpDir: path.join(core.userData, "recorder-snap"),
     deliver: (png, caption) => manager.addManualShot(png, { caption }),
     notify: (title, body) => manager.notify(title, body),

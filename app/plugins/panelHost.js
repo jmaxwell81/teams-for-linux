@@ -103,6 +103,15 @@ class PanelHost {
     this.#o.onChange();
   }
 
+  /** Where the panel is on the screen (DIP) while it shows, else null: screenshots paint over it. */
+  screenBounds() {
+    const win = this.#o.getWindow();
+    if (!this.#visible || !this.#view || !win || win.isDestroyed()) return null;
+    const b = this.#view.getBounds();
+    const c = win.getContentBounds();
+    return { x: c.x + b.x, y: c.y + b.y, width: b.width, height: b.height };
+  }
+
   hide() {
     if (!this.#view) return;
     this.#visible = false;
