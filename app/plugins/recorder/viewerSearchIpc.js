@@ -9,7 +9,7 @@ const { isRecName } = require("./vectorIndex");
 const MAX_QUERY = 300;
 const MAX_K = 50;
 const DEFAULT_K = 20;
-const FOCUS_BLOCKS = new Set(["summary", "notes"]);
+const FOCUS_BLOCKS = new Set(["summary", "notes", "brief"]);
 
 /** True when `rec` is a folder directly inside saveDir, also after resolving symlinks (a link out of the save folder is refused). */
 function recInsideSaveDir(saveDir, rec) {

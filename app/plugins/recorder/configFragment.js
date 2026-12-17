@@ -37,6 +37,10 @@ module.exports = {
           "digestTime": "09:00",
           "remind": false
         },
+        "brief": {
+          "enabled": true,
+          "leadMinutes": 5
+        },
         "endGraceSec": 20,
         "captionWatchdog": {
           "minutes": 3
@@ -199,6 +203,14 @@ module.exports = {
         "actions.remind": {
           "type": "boolean",
           "describe": "Also raise a reminder (through the Reminders plugin, when it is on) at the same time of day when action items are overdue or due today. The reminder shows counts only. Off by default."
+        },
+        "brief.enabled": {
+          "type": "boolean",
+          "describe": "Pre-meeting brief: shortly before a calendar meeting that you have recorded before (same title, or mostly the same people), show a card in the live panel with the open action items, decisions and open questions from the earlier summaries. It stays until the meeting starts or you close it, and is added at the top of the recording (brief.md and a Pre-meeting brief section in transcript.md). Needs Outlook II to publish calendar events on AppBus; without one the brief is still added when a recording starts with a title that has earlier recordings. With a summary model set up, one short model request writes a lead sentence. Default on."
+        },
+        "brief.leadMinutes": {
+          "type": "number",
+          "describe": "How many minutes before a calendar meeting starts the pre-meeting brief appears, 0 to 120. Outlook II publishes an event from 10 minutes before it starts, so a larger value acts as 10. Default 5."
         },
         "weekStart": {
           "type": "number",
@@ -416,6 +428,13 @@ module.exports = {
               "recorder.actions.digest",
               "recorder.actions.digestTime",
               "recorder.actions.remind"
+            ]
+          },
+          {
+            "title": "Pre-meeting brief",
+            "fields": [
+              "recorder.brief.enabled",
+              "recorder.brief.leadMinutes"
             ]
           },
           {
@@ -693,6 +712,15 @@ module.exports = {
       "recorder.actions.remind": {
         "label": "Remind me of overdue and due-today items"
       },
+      "recorder.brief.enabled": {
+        "label": "Show a brief before recurring meetings"
+      },
+      "recorder.brief.leadMinutes": {
+        "label": "Show the brief this many minutes before",
+        "min": 0,
+        "max": 120,
+        "integer": true
+      },
       "recorder.recentRecordings": {
         "label": "Recordings shown in the list",
         "min": 1,
@@ -811,6 +839,8 @@ module.exports = {
       "recorder.actions.digest",
       "recorder.actions.digestTime",
       "recorder.actions.remind",
+      "recorder.brief.enabled",
+      "recorder.brief.leadMinutes",
       "recorder.retention.days",
       "recorder.retention.scope",
       "recorder.retention.keepAudio",

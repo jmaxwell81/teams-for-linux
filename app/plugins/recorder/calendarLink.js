@@ -19,7 +19,7 @@ const toMs = (v) => {
 };
 
 class CalendarLink {
-  #events = new Map(); // key -> { subject, start, end, attendees }
+  #events = new Map(); // key -> { key, subject, start, end, attendees }
 
   /** An envelope from the bus; anything but a well-formed calendar.event.current is ignored. */
   onBusEvent(event) {
@@ -30,7 +30,8 @@ class CalendarLink {
     const end = toMs(d.end);
     if (!subject || !start || !end || end <= start) return false;
     const attendees = (Array.isArray(d.attendees) ? d.attendees : []).filter((a) => typeof a === "string").slice(0, 100);
-    this.#events.set(`${start}|${subject}`, { subject, start, end, attendees });
+    const key = `${start}|${subject}`;
+    this.#events.set(key, { key, subject, start, end, attendees });
     while (this.#events.size > MAX_EVENTS) this.#events.delete(this.#events.keys().next().value);
     return true;
   }
@@ -41,6 +42,20 @@ class CalendarLink {
     for (const e of this.#events.values()) {
       if (at < e.start - LEAD_MS || at > e.end) continue;
       if (!best || Math.abs(at - e.start) < Math.abs(at - best.start)) best = e;
+    }
+    return best;
+  }
+
+  /**
+   * The event to prepare for at `now`: it starts within `leadMs` (or has started and not ended); the nearest start wins. Outlook II
+   * only publishes an event from 10 minutes before it starts (appbus-spec), so a lead above LEAD_MS changes nothing.
+   * @returns {{key: string, subject: string, start: number, end: number, attendees: string[]}|null}
+   */
+  upcoming(now = Date.now(), leadMs = 5 * 60 * 1000) {
+    let best = null;
+    for (const e of this.#events.values()) {
+      if (now < e.start - leadMs || now >= e.end) continue;
+      if (!best || Math.abs(now - e.start) < Math.abs(now - best.start)) best = e;
     }
     return best;
   }

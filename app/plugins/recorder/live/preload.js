@@ -26,5 +26,6 @@ contextBridge.exposeInMainWorld("recorderLive", {
   edit: (uid, text) => ipcRenderer.invoke("plugin:recorder:local-live-edit", { uid: String(uid ?? ""), text }),
   vocabulary: (op, req) => ipcRenderer.invoke("plugin:recorder:local-live-vocabulary", String(op), req),
   cancelSummary: () => ipcRenderer.invoke("plugin:recorder:local-live-cancel-summary"),
+  dismissBrief: () => ipcRenderer.invoke("plugin:recorder:local-live-brief-dismiss"),
   hide: () => ipcRenderer.invoke("plugin:recorder:local-live-hide"),
 });

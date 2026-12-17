@@ -20,6 +20,12 @@ function insideReal(saveDir, folder) {
 
 /** Rewrite meta.json and transcript.md of a finished recording with `transcript`, each atomically. */
 function writeTranscript(folder, meta, transcript, start) {
+  let brief = "";
+  try {
+    brief = fs.readFileSync(path.join(folder, "brief.md"), "utf8").replace(/^# [^\n]*\n+/, ""); // the pre-meeting brief stays at the top after an edit
+  } catch {
+    // no brief
+  }
   let notes = "";
   try {
     notes = fs.readFileSync(path.join(folder, "notes.md"), "utf8").replace(/^# [^\n]*\n+/, ""); // pulled notes stay in the transcript after an edit
@@ -37,6 +43,7 @@ function writeTranscript(folder, meta, transcript, start) {
       shotCount: Array.isArray(meta.shots) ? meta.shots.length : 0,
       screenshotIntervalSec: meta.settings?.screenshotIntervalSec,
       notes,
+      brief,
     }),
   );
 }

@@ -482,6 +482,32 @@
     clearAsk();
   });
 
+  // The pre-meeting brief: a card (open) until the meeting starts or the x is pressed, then a collapsed block for the rest of the meeting.
+  let briefShown = "";
+  function renderBrief(brief) {
+    const box = $("brief");
+    box.hidden = !brief;
+    if (!brief) {
+      briefShown = "";
+      return;
+    }
+    const sig = `${brief.title}\n${brief.markdown}`;
+    if (sig !== briefShown) {
+      briefShown = sig;
+      $("brief-label").textContent = brief.title ? `Pre-meeting brief: ${brief.title}` : "Pre-meeting brief";
+      window.MiniMarkdown.render($("brief-body"), brief.markdown);
+      box.open = brief.state === "card";
+    } else if (brief.state === "collapsed" && box.dataset.state === "card") {
+      box.open = false;
+    }
+    box.dataset.state = brief.state;
+  }
+  $("btn-brief-close").addEventListener("click", async (e) => {
+    e.preventDefault(); // the x sits inside <summary>: it must not toggle the block
+    $("brief").hidden = true;
+    await window.recorderLive.dismissBrief();
+  });
+
   function render() {
     if (!state) return;
     const { live } = state;
@@ -508,6 +534,7 @@
     $("chat-save").hidden = !chatMode;
     $("live-tools").hidden = !live.recording; // Catch me up and the pulls only mean something during a recording
     $("title").textContent = live.title;
+    renderBrief(live.brief);
     $("consent").hidden = !(live.recording && live.consentReminder && consentDismissedFor !== live.startTime);
     $("saved").hidden = !saved;
     $("cap-warn").hidden = !live.captionWarning;

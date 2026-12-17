@@ -30,7 +30,7 @@ const { chunkRecording, textHash } = require("./vectorChunker");
 const SCHEMA_VERSION = 1;
 const CHUNKER_VERSION = 1; // bump when chunking changes: every recording is re-chunked
 const FILE_NAME = "recorder-search-index.sqlite";
-const SIG_FILES = ["meta.json", "summary.md", "notes.md", "actions.json", "action-items.json"];
+const SIG_FILES = ["meta.json", "summary.md", "notes.md", "brief.md", "actions.json", "action-items.json"];
 const MAX_META_BYTES = 60 * 1024 * 1024;
 const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 const MATRIX_IDLE_MS = 5 * 60 * 1000;
@@ -239,7 +239,7 @@ function createVectorIndex({ dir, embedder, log = {}, fs = nodeFs, now = Date.no
     }
     if (!meta || typeof meta !== "object" || meta.state === "recording" || skip?.(recDir, meta)) return "skipped";
     const emb = current; // one embedder for this whole recording: a settings change mid-sync must not label model A's vectors as model B's
-    const passages = chunkRecording({ meta, summary: readText(path.join(recDir, "summary.md")), notes: readText(path.join(recDir, "notes.md")) });
+    const passages = chunkRecording({ meta, summary: readText(path.join(recDir, "summary.md")), notes: readText(path.join(recDir, "notes.md")), brief: readText(path.join(recDir, "brief.md")) });
     // Vectors of passages that did not change (same text, same model) are reused, so an appended chat or a re-summary embeds only what is new.
     const known = new Map();
     guard((d) => {

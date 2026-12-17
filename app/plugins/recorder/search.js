@@ -43,7 +43,7 @@ function folderDate(recordedAt, folderName) {
  * @param {{fsApi?: object}} [opts]
  * @returns {Array<{dir: string, folder: string, title: string, date: string, kind: string, rows: Array<{index: number, time: string, text: string}>, summary: string, notes: string}>}
  */
-const CORPUS_FILES = ["transcript.md", "summary.md", "notes.md", "meta.json"];
+const CORPUS_FILES = ["transcript.md", "summary.md", "notes.md", "brief.md", "meta.json"];
 const MAX_CORPUS_FOLDERS = 600;
 const corpusCache = new Map(); // folder path -> { sig, doc }: a recording is read again only when one of its files changed
 
@@ -96,7 +96,8 @@ function readCorpusDoc(dir, folderName, fsApi) {
     const transcript = readTextFile(path.join(dir, "transcript.md"), fsApi);
     const summary = readTextFile(path.join(dir, "summary.md"), fsApi);
     const notes = readTextFile(path.join(dir, "notes.md"), fsApi);
-    if (transcript === null && summary === null && notes === null) return null;
+    const brief = readTextFile(path.join(dir, "brief.md"), fsApi);
+    if (transcript === null && summary === null && notes === null && brief === null) return null;
     let meta = {};
     try {
       meta = JSON.parse(fsApi.readFileSync(path.join(dir, "meta.json"), "utf8"));
@@ -126,6 +127,7 @@ function readCorpusDoc(dir, folderName, fsApi) {
       rows,
       summary: summary ?? "",
       notes: (notes ?? "").replace(/^# [^\n]*\n+/, ""),
+      brief: (brief ?? "").replace(/^# [^\n]*\n+/, ""),
     };
   }
 }
@@ -157,7 +159,7 @@ function searchRecordings(saveDir, query) {
     let info = null;
     let found = false;
     // transcript.md rows count from the first "**[" line; summary.md and notes.md are searched line by line and open the recording at its top.
-    for (const [name, source] of [["transcript.md", "transcript"], ["summary.md", "summary"], ["notes.md", "notes"]]) {
+    for (const [name, source] of [["transcript.md", "transcript"], ["summary.md", "summary"], ["notes.md", "notes"], ["brief.md", "brief"]]) {
       const text = readTextFile(path.join(dir, name));
       if (text === null) continue;
       found = true;

@@ -9,7 +9,7 @@ const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-clear", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-clear", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel", "plugin:recorder:local-live-brief-dismiss"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -49,6 +49,7 @@ class RecorderLivePanel {
   #host = null;
   #ipc = false;
   #wasRecording = false;
+  #hadBriefCard = false;
   #sticky = false; // a recording ran in this panel: it stays until closed, so "Saved" is not lost to a click elsewhere
 
   /**
@@ -121,7 +122,7 @@ class RecorderLivePanel {
       getPanelConfig: () => ({ handle: this.#config.handle }),
       isEnabled: () => this.isEnabled(),
       // A running recording (and its "Saved" state afterwards) stays in view while you click in Teams.
-      keepOpen: () => this.#recorder.isRecording() || this.#sticky,
+      keepOpen: () => this.#recorder.isRecording() || this.#sticky || this.#recorder.hasBriefCard?.() === true,
       onShortcutProblem: (reason) => console.warn(`[Recorder] Live panel shortcut ${reason === "reserved" ? "is used by another Teams II feature" : "not available (in use by another application, or not a valid shortcut)"}; use the menu or the edge handle`),
     });
     this.#registerIpc();
@@ -195,6 +196,13 @@ class RecorderLivePanel {
       this.#getTeams()?.focus();
     }
     this.#wasRecording = live.recording;
+    // A pre-meeting brief card opens the panel once, as a recording does; it stays until the meeting starts or the user closes it.
+    const card = live.brief?.state === "card";
+    if (card && !this.#hadBriefCard && this.#config.autoShow !== false) {
+      this.#host.show();
+      this.#getTeams()?.focus();
+    }
+    this.#hadBriefCard = card;
     if (live.recording && this.#host.isVisible()) this.#sticky = true;
     if (this.#host.isVisible()) this.#host.pushState();
     else this.#host.pushHandle();
@@ -288,6 +296,8 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-pull-notes", (event) => (mine(event) ? this.#recorder.pullNotes() : { ok: false, error: "denied" }));
     // Discard everything recorded so far and start the recording again from now (the first minutes were small talk).
     ipcMain.handle("plugin:recorder:local-live-clear", (event) => (mine(event) ? this.#recorder.clearAndRestart() : { ok: false, error: "denied" }));
+    // Close the pre-meeting brief card (its x); it stays closed for this meeting.
+    ipcMain.handle("plugin:recorder:local-live-brief-dismiss", (event) => mine(event) && (this.#recorder.dismissBrief(), true));
     ipcMain.handle("plugin:recorder:local-live-set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
     ipcMain.handle("plugin:recorder:local-live-set-width", (event, width) => mine(event) && this.#host.setWidth(width));
     ipcMain.handle("plugin:recorder:local-live-hide", (event) => mine(event) && (this.hide(), true));
