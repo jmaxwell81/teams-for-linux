@@ -311,6 +311,12 @@ How it works:
 
 Nothing is sent anywhere unless `recorder.summary.enabled` is on; without it the box shows a message instead. Set `recorder.ask.enabled` to false to hide the box.
 
+### Ask while recording, and about one recording
+
+- **Live panel.** While you record, and after you stop (the panel's Saved state), the panel has a one-line Ask box with a choice of "This meeting only" (default) or "All meetings". While recording, this meeting is read from memory: captions, chat, pulled notes and any text read from screenshots. After you stop, the same box reads the saved folder, with no restart. Click a source to scroll the panel to that row (while recording) or to open the viewer at it (after). A live question sends at most 8 excerpts and about 8,000 characters, so the answer comes back in seconds.
+- **Open recording.** The viewer's transcript view has an Ask box limited to that recording (shown for finished meetings and chat archives, when the summary model is set up). Click a source to jump to its row.
+- **One request at a time.** The local model serves one request at a time. Questions and Catch me up go before background summaries, which wait between their requests; the panel shows "Waiting for the model..." while it queues. Cancel stops a question.
+
 ## Names and terms
 
 Captions often get a surname or a product name wrong. **Names & terms** (a button in the live panel and in the viewer's top bar) keeps a list that fixes them for you. It has two kinds of entry:

@@ -97,8 +97,9 @@ function chunkDoc(doc) {
   const cap = (t) => (t.length > MAX_CHUNK_CHARS ? `${t.slice(0, MAX_CHUNK_CHARS)}...` : t);
   for (let i = 0; i < doc.rows.length; i += WINDOW_ROWS) {
     const win = doc.rows.slice(i, i + WINDOW_ROWS);
-    chunks.push({ ...base, source: doc.kind === "chat" ? "chat" : "transcript", index: win[0].index, time: win[0].time, text: cap(win.map((r) => `[${r.time}] ${r.text}`).join("\n")) });
+    chunks.push({ ...base, source: doc.kind === "chat" ? "chat" : "transcript", index: win[0].index, uid: win[0].uid, time: win[0].time, text: cap(win.map((r) => `[${r.time}] ${r.text}`).join("\n")) });
   }
+  for (const o of doc.ocr ?? []) if (o.text?.trim()) chunks.push({ ...base, source: "ocr", index: o.index, uid: o.uid, time: o.time, text: cap(`[${o.time}] (text on screen) ${o.text.trim()}`) });
   for (const [source, body] of [["summary", doc.summary], ["notes", doc.notes]]) {
     if (!body?.trim()) continue;
     for (const section of body.split(/\n(?=#{1,4}\s)/)) {
@@ -106,6 +107,26 @@ function chunkDoc(doc) {
     }
   }
   return chunks;
+}
+
+/**
+ * A running recording as a corpus doc, from a copy of its rows (RecorderSession.merged()) and its notes. Rows keep their
+ * uid and position, so a source opens the live panel (or, once saved, the viewer) at the same row. An optional `ocr`
+ * string on a screenshot row is searched as on-screen text.
+ * @param {{dir: string, title?: string, startTime?: number, notes?: string}} meeting
+ * @param {object[]} entries
+ */
+function liveDoc(meeting, entries) {
+  const rows = [];
+  const ocr = [];
+  entries.forEach((e, index) => {
+    const time = e.elapsed || "";
+    if (typeof e.ocr === "string" && e.ocr.trim()) ocr.push({ index, uid: e.uid, time, text: e.ocr.slice(0, 2000) });
+    if (e.source === "shot" && !e.text) return;
+    const who = e.source === "shot" ? "(screenshot)" : `${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}:`;
+    rows.push({ index, uid: e.uid, time, text: `${who} ${e.text || ""}`.trim() });
+  });
+  return { dir: meeting.dir, folder: meeting.dir.split(/[\\/]/).pop(), title: meeting.title || "This meeting", date: meeting.startTime ? new Date(meeting.startTime).toISOString() : "", kind: "meeting", rows, ocr, summary: "", notes: meeting.notes ?? "" };
 }
 
 /** BM25 over the chunks; a quoted phrase found verbatim adds a bonus. Returns the chunks with a score above zero, best first, newer recordings first on ties. */
@@ -206,7 +227,7 @@ function parseCitations(answer, sources) {
 }
 
 /** What a source needs on screen and to open it: no full text, just a short snippet. */
-const publicSource = (c) => ({ dir: c.dir, folder: c.folder, title: c.title, date: c.date, kind: c.kind, source: c.source, index: c.index, time: c.time, snippet: c.text.replace(/\s+/g, " ").slice(0, 200) });
+const publicSource = (c) => ({ uid: c.uid, dir: c.dir, folder: c.folder, title: c.title, date: c.date, kind: c.kind, source: c.source, index: c.index, time: c.time, snippet: c.text.replace(/\s+/g, " ").slice(0, 200) });
 
 /**
  * Answer `question` from the recordings under `saveDir`.
@@ -216,25 +237,28 @@ const publicSource = (c) => ({ dir: c.dir, folder: c.folder, title: c.title, dat
  * @param {string} o.saveDir
  * @param {(prompt: string, signal?: AbortSignal) => Promise<string>} o.complete - the model call (the caller applies the timeout)
  * @param {(saveDir: string) => object[]} [o.loadCorpus]
+ * @param {object[]} [o.extraDocs] - corpus docs held in memory (a running recording); they replace the saved doc of the same folder
  * @param {string} [o.scopeDir] - only this recording folder
+ * @param {number} [o.budget] - characters of excerpts sent (default about 12,000)
  * @param {number} [o.maxChunks]
  * @param {Date} [o.now]
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<{ok: true, answer: string, sources: object[], looked: number} | {ok: false, error: string}>}
  */
-async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLoadCorpus, scopeDir = null, maxChunks = DEFAULT_MAX_CHUNKS, now = new Date(), signal } = {}) {
+async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLoadCorpus, extraDocs = [], scopeDir = null, maxChunks = DEFAULT_MAX_CHUNKS, budget = CONTEXT_BUDGET_CHARS, now = new Date(), signal } = {}) {
   const q = String(question ?? "").trim();
   if (!q) return { ok: false, error: "Type a question first." };
   if (q.length > MAX_QUESTION_CHARS) return { ok: false, error: `The question is longer than ${MAX_QUESTION_CHARS} characters.` };
   const { terms, phrases, range } = parseQuestion(q, now);
-  let docs = loadCorpus(saveDir);
+  const extraDirs = new Set(extraDocs.map((d) => d.dir));
+  let docs = [...extraDocs, ...(scopeDir && extraDirs.has(scopeDir) ? [] : loadCorpus(saveDir)).filter((d) => !extraDirs.has(d.dir))];
   if (scopeDir) docs = docs.filter((d) => d.dir === scopeDir);
   if (range) docs = docs.filter((d) => {
     const at = Date.parse(d.date);
     return !Number.isNaN(at) && at >= range.from && at < range.to;
   });
   const cap = Math.max(1, Math.min(30, Math.round(Number(maxChunks)) || DEFAULT_MAX_CHUNKS));
-  const picked = selectChunks(rankChunks(docs.flatMap(chunkDoc), { terms, phrases }), { max: cap });
+  const picked = selectChunks(rankChunks(docs.flatMap(chunkDoc), { terms, phrases }), { max: cap, budget });
   if (picked.length === 0) {
     const where = scopeDir ? "this recording" : range ? "your recordings in that period" : "your recordings";
     return { ok: true, answer: `I found nothing about that in ${where}.`, sources: [], looked: 0 };
@@ -245,4 +269,11 @@ async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLo
   return { ok: true, answer: parsed.answer, sources: parsed.sources.map((s) => ({ ...publicSource(picked[s.n - 1]), n: s.n })), looked: picked.length };
 }
 
-module.exports = { askMeetings, parseQuestion, parseDateFilter, tokenize, chunkDoc, rankChunks, selectChunks, buildPrompt, parseCitations, MAX_QUESTION_CHARS, CONTEXT_BUDGET_CHARS, DEFAULT_MAX_CHUNKS };
+/** What to tell the user when asking failed. Never includes message text from the model or the recordings. */
+function askErrorResult(error, aborted) {
+  if (aborted) return { ok: false, canceled: true, error: "Canceled." };
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return { ok: false, error: "The model did not answer within 60 seconds." };
+  return { ok: false, error: "The summary model could not be reached. Check recorder.summary.endpoint and that the server is running." };
+}
+
+module.exports = { askErrorResult, liveDoc, askMeetings, parseQuestion, parseDateFilter, tokenize, chunkDoc, rankChunks, selectChunks, buildPrompt, parseCitations, MAX_QUESTION_CHARS, CONTEXT_BUDGET_CHARS, DEFAULT_MAX_CHUNKS };

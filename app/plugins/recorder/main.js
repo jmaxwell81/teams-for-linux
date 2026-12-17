@@ -80,7 +80,7 @@ exports.activate = (ctx) => {
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
     vocabulary: (op, req) => manager.vocabulary(op, req),
-    getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary }),
+    getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary, fetchFn: manager.llmFetch(1) }),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
@@ -103,7 +103,7 @@ exports.activate = (ctx) => {
     stateFile: core.stateFile("recorder-live-panel.json"),
     // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
     save: core.saveSettings,
-    openViewer: (folder) => viewer?.open(folder),
+    openViewer: (folder, index) => viewer?.open(folder, index),
     onChange: () => ctx.ui.refreshMenu(),
     openSettings: () => core.openSettings("recorder"),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),

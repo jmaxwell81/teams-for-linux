@@ -289,3 +289,134 @@ describe('search.js: loadCorpus and summary/notes search', () => {
 		assert.deepStrictEqual(fri.map((h) => [h.source, h.index]), [['transcript', 1]]);
 	});
 });
+
+describe('live (in-memory) source', () => {
+	const LIVE = '/save/2026-12-16 Live';
+	const entries = [
+		{ uid: 'u1', elapsed: '00:05', author: 'Ann', text: 'the migration cutover is Friday', source: 'caption' },
+		{ uid: 'u2', elapsed: '00:09', author: 'Bob', text: 'weather is nice', source: 'caption' },
+		{ uid: 'u3', elapsed: '00:12', source: 'shot', text: '', ocr: 'Rollback runbook step 4' },
+		{ uid: 'u4', elapsed: '00:15', author: 'Cy', text: 'posted in chat', source: 'chat' },
+	];
+	const saved = [doc({ folder: '2026-12-01 Earlier', title: 'Earlier', date: day(2026, 12, 1), rows: rows('Di: migration cutover was moved twice') })];
+	const meeting = { dir: LIVE, title: 'Live', startTime: NOW.getTime(), notes: 'Notes: freeze window starts Thursday' };
+
+	it('liveDoc keeps uid and position, tags chat, skips empty shots but keeps their OCR', () => {
+		const d = ask.liveDoc(meeting, entries);
+		assert.deepStrictEqual(d.rows.map((r) => [r.index, r.uid]), [[0, 'u1'], [1, 'u2'], [3, 'u4']]);
+		assert.ok(d.rows[2].text.startsWith('(chat) Cy:'));
+		assert.deepStrictEqual(d.ocr.map((o) => [o.index, o.uid]), [[2, 'u3']]);
+		assert.ok(d.notes.includes('freeze window'));
+	});
+	it('live rows rank together with saved recordings; a source carries uid and row index', async () => {
+		let prompt = '';
+		const r = await ask.askMeetings('migration cutover', { saveDir: '/save', loadCorpus: () => saved, extraDocs: [ask.liveDoc(meeting, entries)], now: NOW, complete: async (p) => ((prompt = p), 'Friday [1] and moved [2]') });
+		assert.ok(prompt.includes('cutover is Friday') && prompt.includes('moved twice'));
+		const live = r.sources.find((s) => s.dir === LIVE);
+		assert.strictEqual(live.uid, 'u1');
+		assert.strictEqual(live.index, 0);
+	});
+	it('OCR text and notes of the running meeting are searchable', async () => {
+		const prompts = [];
+		const complete = async (p) => (prompts.push(p), 'x [1]');
+		await ask.askMeetings('rollback runbook', { saveDir: '/s', loadCorpus: () => [], extraDocs: [ask.liveDoc(meeting, entries)], now: NOW, complete });
+		await ask.askMeetings('freeze window', { saveDir: '/s', loadCorpus: () => [], extraDocs: [ask.liveDoc(meeting, entries)], now: NOW, complete });
+		assert.ok(prompts[0].includes('(text on screen) Rollback runbook step 4'));
+		assert.ok(prompts[1].includes('freeze window starts Thursday'));
+	});
+	it('scope "this meeting" excludes saved recordings and never reads the disk', async () => {
+		let prompt = '';
+		const r = await ask.askMeetings('migration cutover', { saveDir: '/s', loadCorpus: () => { throw new Error('disk read'); }, extraDocs: [ask.liveDoc(meeting, entries)], scopeDir: LIVE, now: NOW, complete: async (p) => ((prompt = p), 'x') });
+		assert.ok(r.ok && prompt.includes('Friday') && !prompt.includes('moved twice'));
+	});
+	it('the in-memory doc replaces the older saved copy of the same folder', async () => {
+		const stale = [doc({ folder: 'Live', dir: LIVE, title: 'Live', date: day(2026, 12, 16), rows: rows('Ann: stale checkpoint text about migration') })];
+		let prompt = '';
+		await ask.askMeetings('migration', { saveDir: '/s', loadCorpus: () => stale, extraDocs: [ask.liveDoc(meeting, entries)], now: NOW, complete: async (p) => ((prompt = p), 'x') });
+		assert.ok(!prompt.includes('stale checkpoint') && prompt.includes('cutover is Friday'));
+	});
+	it('rows are snapshotted: later changes to the session rows do not alter the doc', () => {
+		const live = entries.map((e) => ({ ...e }));
+		const d = ask.liveDoc(meeting, live);
+		live[0].text = 'changed';
+		live.push({ uid: 'u9', elapsed: '01:00', author: 'Z', text: 'late', source: 'caption' });
+		assert.ok(d.rows[0].text.includes('cutover') && d.rows.length === 3);
+	});
+	it('after the recording stops the same question reads the saved folder (scope switch live -> saved)', async () => {
+		const onDisk = [doc({ folder: 'Live', dir: LIVE, title: 'Live', date: day(2026, 12, 16), rows: rows('Ann: the migration cutover is Friday', 'Bob: and the rollback is Saturday') })];
+		const prompts = [];
+		const complete = async (p) => (prompts.push(p), 'x');
+		await ask.askMeetings('migration rollback', { saveDir: '/s', loadCorpus: () => onDisk, extraDocs: [ask.liveDoc(meeting, entries)], scopeDir: LIVE, now: NOW, complete }); // recording
+		await ask.askMeetings('migration rollback', { saveDir: '/s', loadCorpus: () => onDisk, extraDocs: [], scopeDir: LIVE, now: NOW, complete }); // stopped
+		assert.ok(!prompts[0].includes('rollback is Saturday'));
+		assert.ok(prompts[1].includes('rollback is Saturday'));
+	});
+	it('the live budget and chunk cap are honoured', async () => {
+		const big = [doc({ folder: 'b', title: 'B', date: day(2026, 12, 1), rows: rows(...Array.from({ length: 200 }, () => 'migration '.repeat(100))) })];
+		let prompt = '';
+		await ask.askMeetings('migration', { saveDir: '/s', loadCorpus: () => big, maxChunks: 8, budget: 8000, now: NOW, complete: async (p) => ((prompt = p), 'x') });
+		assert.ok(prompt.split('<<<SOURCE [').length - 1 <= 8 && prompt.length < 8000 + 2500);
+	});
+});
+
+describe('per-recording scope and saved OCR', () => {
+	it('scopeDir limits the viewer question to the open recording and OCR chunks carry their row', async () => {
+		const a = doc({ folder: 'a', title: 'A', date: day(2026, 12, 1), rows: rows('Ann: budget talk'), ocr: [{ index: 3, time: '00:30', text: 'Budget slide Q4' }] });
+		const b = doc({ folder: 'b', title: 'B', date: day(2026, 12, 2), rows: rows('Bob: budget too') });
+		let prompt = '';
+		const r = await ask.askMeetings('budget', { saveDir: '/s', loadCorpus: () => [a, b], scopeDir: a.dir, now: NOW, complete: async (p) => ((prompt = p), 'See [1][2]') });
+		assert.ok(!prompt.includes('Bob'));
+		const ocr = r.sources.find((s) => s.source === 'ocr');
+		assert.strictEqual(ocr.index, 3);
+	});
+	it('askErrorResult maps cancel, timeout and other failures without leaking text', () => {
+		assert.strictEqual(ask.askErrorResult(new Error('secret'), true).canceled, true);
+		assert.match(ask.askErrorResult(Object.assign(new Error('x'), { name: 'TimeoutError' }), false).error, /60 seconds/);
+		assert.ok(!ask.askErrorResult(new Error('secret'), false).error.includes('secret'));
+	});
+});
+
+describe('LlmGate', () => {
+	const LlmGate = require('../../app/plugins/recorder/llmGate');
+	const tick = () => new Promise((r) => setImmediate(r));
+	it('runs one at a time and serves higher priority first', async () => {
+		const gate = new LlmGate();
+		const order = [];
+		const release = await gate.acquire(0);
+		const low = gate.acquire(0).then((rel) => (order.push('summary'), rel()));
+		const high = gate.acquire(1).then((rel) => (order.push('ask'), rel()));
+		await tick();
+		assert.strictEqual(gate.waiting, 2);
+		release();
+		await Promise.all([low, high]);
+		assert.deepStrictEqual(order, ['ask', 'summary']);
+	});
+	it('reports queuing and drops an aborted waiter', async () => {
+		const gate = new LlmGate();
+		const release = await gate.acquire(0);
+		let queued = 0;
+		const ac = new AbortController();
+		const p = gate.acquire(1, ac.signal, () => queued++);
+		ac.abort();
+		await assert.rejects(p);
+		assert.strictEqual(queued, 1);
+		assert.strictEqual(gate.waiting, 0);
+		release();
+		const again = await gate.acquire(0);
+		again();
+	});
+	it('wrapFetch never overlaps two requests', async () => {
+		const gate = new LlmGate();
+		let active = 0;
+		let max = 0;
+		const slow = async () => {
+			max = Math.max(max, ++active);
+			await tick();
+			active--;
+			return 'ok';
+		};
+		const f = gate.wrapFetch(slow, 0);
+		await Promise.all([f('a'), f('b'), f('c')]);
+		assert.strictEqual(max, 1);
+	});
+});

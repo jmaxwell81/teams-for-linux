@@ -401,10 +401,91 @@
   });
   $("btn-cancel-summary").addEventListener("click", () => api.cancelSummary());
 
+  // Ask: a question about this meeting. While recording it reads the rows in memory; after Stop it reads the saved folder, same box.
+  // The answer belongs to the meeting it was asked in (startTime), which stays the same across Stop.
+  let askFor = null;
+  let askSeq = 0;
+  function clearAsk() {
+    askFor = null;
+    askSeq++;
+    const out = $("ask-out");
+    out.hidden = true;
+    out.replaceChildren();
+    out.className = "catch-out";
+    $("ask-go").disabled = false;
+    $("ask-cancel").hidden = true;
+  }
+  function openSource(s) {
+    const row = state?.live.recording && s.uid ? [...document.querySelectorAll("#rows .row")].find((n) => n.dataset.uid === s.uid) : null;
+    if (!row) {
+      api.openTranscript(Number.isInteger(s.index) ? s.index : undefined);
+      return;
+    }
+    row.scrollIntoView({ block: "center" });
+    stick = false;
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1800);
+  }
+  function showAskResult(out, res) {
+    out.replaceChildren();
+    out.className = res.ok ? "catch-out" : "catch-out err";
+    if (!res.ok) {
+      out.textContent = res.error || "Could not answer.";
+      return;
+    }
+    out.append(el("div", "catch-line", res.answer));
+    if (res.sources.length === 0) return;
+    const list = el("ol", "ask-src");
+    for (const s of res.sources) {
+      const li = el("li", null, `${s.title}${s.time ? ` at ${s.time}` : s.source === "summary" || s.source === "notes" ? ` (${s.source})` : ""}`);
+      li.value = s.n;
+      li.tabIndex = 0;
+      li.title = s.snippet;
+      li.addEventListener("click", () => openSource(s));
+      li.addEventListener("keydown", (e) => e.key === "Enter" && openSource(s));
+      list.append(li);
+    }
+    out.append(list);
+  }
+  api.onAskStatus?.((status) => {
+    const out = $("ask-out");
+    if (status === "waiting" && out.classList.contains("busy")) out.textContent = "Waiting for the model...";
+  });
+  $("ask-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = $("ask-q").value.trim();
+    if (!q) return;
+    const out = $("ask-out");
+    const meeting = state?.live?.startTime ?? null;
+    const seq = ++askSeq;
+    askFor = meeting;
+    $("ask-go").disabled = true;
+    $("ask-cancel").hidden = false;
+    out.hidden = false;
+    out.className = "catch-out busy";
+    out.textContent = "Asking...";
+    let res;
+    try {
+      res = await api.ask(q, $("ask-scope").value);
+    } catch {
+      res = { ok: false, error: "Could not answer." };
+    }
+    if (seq !== askSeq || res.canceled) return; // canceled, replaced, or the meeting changed meanwhile
+    $("ask-go").disabled = false;
+    $("ask-cancel").hidden = true;
+    showAskResult(out, res);
+  });
+  $("ask-cancel").addEventListener("click", () => {
+    api.cancelAsk();
+    clearAsk();
+  });
+
   function render() {
     if (!state) return;
     const { live } = state;
     if (catchFor !== null && (!live.recording || live.startTime !== catchFor)) clearCatchUp();
+    if (askFor !== null && live.startTime !== askFor) clearAsk();
+    $("ask-box").hidden = !(live.recording || (live.rows.length > 0 && Boolean(live.folder)));
     document.documentElement.dataset.theme = state.dark ? "dark" : "light";
     $("btn-pin").setAttribute("aria-pressed", String(state.pinned));
     $("btn-pin").title = state.pinned ? "Unpin the panel" : "Pin the panel";

@@ -10,7 +10,7 @@ const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
-const { askMeetings, MAX_QUESTION_CHARS } = require("./askMeetings");
+const { askMeetings, askErrorResult, MAX_QUESTION_CHARS } = require("./askMeetings");
 const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 
@@ -108,7 +108,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -140,13 +140,11 @@ class ViewerWindow {
           scopeDir,
           maxChunks: cfg.maxChunks,
           signal: controller.signal,
-          complete: (prompt, signal) => completeOnce(prompt, cfg.summary, { timeoutMs: ASK_TIMEOUT_MS, signal }),
+          complete: (prompt, signal) => completeOnce(prompt, cfg.summary, { timeoutMs: ASK_TIMEOUT_MS, signal, ...(cfg.fetchFn ? { fetchFn: cfg.fetchFn } : {}) }),
         });
       } catch (error) {
         console.warn("[Recorder] Ask failed", { code: error.code, name: error.name });
-        if (controller.signal.aborted) return { ok: false, canceled: true, error: "Canceled." };
-        if (error.name === "TimeoutError" || error.name === "AbortError") return { ok: false, error: "The model did not answer within 60 seconds." };
-        return { ok: false, error: "The summary model could not be reached. Check recorder.summary.endpoint and that the server is running." };
+        return askErrorResult(error, controller.signal.aborted);
       } finally {
         if (this.#askAbort === controller) this.#askAbort = null;
       }

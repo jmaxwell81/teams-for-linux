@@ -170,13 +170,14 @@
   }
 
   // ── Ask your meetings ─────────────────────────────────────────────────────
-  // Renders [n] markers in the answer as plain text; the numbered list below it opens the recording at the cited row.
-  function showAsk(res) {
-    const answer = $("ask-answer");
-    const list = $("ask-sources");
+  // Two boxes share this code: the library's (all recordings, ids ask-*) and the open recording's (that recording only, ids rec-ask-*).
+  // The answer is plain text; the numbered list below it opens the recording (or scrolls this transcript) at the cited row.
+  function showAsk(prefix, scope, res) {
+    const answer = $(`${prefix}-answer`);
+    const list = $(`${prefix}-sources`);
     answer.replaceChildren();
     list.replaceChildren();
-    $("ask-result").hidden = false;
+    $(`${prefix}-result`).hidden = false;
     answer.classList.toggle("ask-error", !res.ok);
     if (!res.ok) {
       answer.textContent = res.error || "Could not answer.";
@@ -187,40 +188,55 @@
       const item = el("li", "ask-source");
       item.value = s.n;
       item.tabIndex = 0;
-      const where = [s.kind === "chat" ? "chat" : s.source === "summary" || s.source === "notes" ? s.source : "", s.time].filter(Boolean).join(" ");
+      const where = [s.kind === "chat" ? "chat" : s.source === "summary" || s.source === "notes" || s.source === "ocr" ? s.source : "", s.time].filter(Boolean).join(" ");
       const head = el("div", "ask-source-head");
       head.append(el("span", "lib-title", s.title), el("span", "lib-date", [dateLabel(s.date), where].filter(Boolean).join(" · ")));
       item.append(head, el("div", "lib-sub-line", s.snippet));
-      const open = () => window.recorderViewer.open(s.dir, s.index ?? undefined);
+      const open = () => {
+        if (scope === "open") {
+          // This recording is already open: scroll to the row, or show the summary / notes block the text came from.
+          const row = Number.isInteger(s.index) ? window.ViewerCommon.S.entryEls[s.index] : null;
+          if (row) {
+            window.ViewerCommon.fns.setActive(s.index);
+            row.classList.add("flash");
+            row.scrollIntoView({ block: "center" });
+          } else {
+            const block = $(s.source === "notes" ? "notes-block" : "summary-block");
+            if (!block.hidden) (block.open = true), block.scrollIntoView();
+          }
+        } else window.recorderViewer.open(s.dir, s.index ?? undefined);
+      };
       item.addEventListener("click", open);
       item.addEventListener("keydown", (e) => e.key === "Enter" && open());
       list.append(item);
     }
   }
 
-  function initAsk() {
+  function initAsk(prefix, scope) {
+    const form = $(prefix === "ask" ? "ask" : "rec-ask");
+    const input = $(`${prefix}-input`);
     const setBusy = (busy) => {
-      $("ask-go").disabled = busy;
-      $("ask-cancel").hidden = !busy;
+      $(`${prefix}-go`).disabled = busy;
+      $(`${prefix}-cancel`).hidden = !busy;
     };
-    $("ask").addEventListener("submit", async (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const q = $("ask-input").value.trim();
+      const q = input.value.trim();
       if (!q) return;
       setBusy(true);
-      $("ask-sources").replaceChildren();
-      $("ask-result").hidden = false;
-      $("ask-answer").classList.remove("ask-error");
-      $("ask-answer").textContent = "Searching your recordings and asking the model…";
-      const res = await window.recorderViewer.ask(q, "all").catch(() => ({ ok: false, error: "Could not answer." }));
-      if (res.canceled) return; // a newer question or Cancel took over; the newer submit repaints
-      showAsk(res);
+      $(`${prefix}-sources`).replaceChildren();
+      $(`${prefix}-result`).hidden = false;
+      $(`${prefix}-answer`).classList.remove("ask-error");
+      $(`${prefix}-answer`).textContent = "Searching your recordings and asking the model…";
+      const res = await window.recorderViewer.ask(q, scope).catch(() => ({ ok: false, error: "Could not answer." }));
+      if (res.canceled) return; // a newer question or Cancel took over
+      showAsk(prefix, scope, res);
       setBusy(false);
     });
-    $("ask-cancel").addEventListener("click", () => {
+    $(`${prefix}-cancel`).addEventListener("click", () => {
       window.recorderViewer.cancelAsk();
       setBusy(false);
-      $("ask-answer").textContent = "Canceled.";
+      $(`${prefix}-answer`).textContent = "Canceled.";
     });
   }
 
@@ -263,7 +279,7 @@
       libTimer = setTimeout(loadLibrary, 200);
     });
     $("lib-count").addEventListener("change", loadLibrary);
-    initAsk();
+    initAsk("ask", "all");
     loadLibrary().then((limit) => {
       const sel = $("lib-count");
       if (![...sel.options].some((o) => Number(o.value) === limit)) sel.add(new Option(String(limit), String(limit)), 0);
@@ -278,4 +294,5 @@
     searchTimer = setTimeout(runGlobalSearch, 250);
   });
   fns.initLibrary = initLibrary;
+  fns.initRecordingAsk = () => initAsk("rec-ask", "open");
 })();

@@ -8,7 +8,9 @@ const hub = require("../appbus/hub");
 const busEvents = require("./busEvents");
 const { createBusPublisher } = require("./busPublisher");
 const { CalendarLink } = require("./calendarLink");
-const { summarizeFolder, catchUp } = require("./summarizer");
+const { summarizeFolder, catchUp, completeOnce } = require("./summarizer");
+const LlmGate = require("./llmGate");
+const { askMeetings, askErrorResult, liveDoc } = require("./askMeetings");
 const CaptionMerger = require("./captionMerger");
 const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
@@ -45,6 +47,7 @@ class RecorderManager {
   #hooks;
   #recStart = 0;
   #state = "idle";
+  #gate = new LlmGate(); // one model request at a time: summaries (priority 0), catch-up and questions (priority 1)
   #session = null;
   #senders = new Set();
   #activeSender = null;
@@ -170,6 +173,7 @@ class RecorderManager {
   summarize(folder, signal) {
     return summarizeFolder(folder, this.#config.summary, {
       signal,
+      fetchFn: this.#gate.wrapFetch(fetch, 0),
       vocabulary: this.isVocabularyEnabled() ? this.#vocabulary().promptNote() : "",
       templateId: this.#summary.templateId(folder),
       autoTemplate: this.#config.summary?.autoTemplate === true,
@@ -234,9 +238,45 @@ class RecorderManager {
     try {
       const from = Date.now() - this.#session.startTime - span * 1000;
       const rows = this.#session.merged().filter((e) => e.source !== "chat" && Number(e.timestamp) >= from);
-      return { ok: true, text: await catchUp(rows, this.#config.summary, span), seconds: span };
+      return { ok: true, text: await catchUp(rows, this.#config.summary, span, { fetchFn: this.#gate.wrapFetch(fetch, 1) }), seconds: span };
     } catch (error) {
       return { ok: false, error: error.message };
+    }
+  }
+
+  /** A fetch that waits its turn at the model (priority 1: questions go before background summaries). */
+  llmFetch(priority = 1, onQueued) {
+    return this.#gate.wrapFetch(fetch, priority, onQueued);
+  }
+
+  /**
+   * "Ask": answer `question` from this meeting and/or the saved recordings with the summary model. While recording, this meeting
+   * is a copy of the rows in memory (captions, chat, notes, screenshot text); once stopped it is the saved folder. scope "this"
+   * is that meeting only, "all" every recording. Never throws; sends nothing when summaries are off.
+   * @returns {Promise<object>} { ok, answer, sources, live } or { ok: false, error }
+   */
+  async ask(question, scope, { signal, onQueued } = {}) {
+    const c = this.#config;
+    if (c.ask?.enabled === false) return { ok: false, error: "Ask is switched off (recorder.ask.enabled)." };
+    if (!this.isSummaryEnabled()) return { ok: false, error: "No summary model is set up. Turn on the summary (recorder.summary.enabled) first; the question is not sent anywhere until then." };
+    const s = this.#session;
+    const folder = s ? s.dir : this.#lastFolder;
+    if (scope === "this" && !folder) return { ok: false, error: "There is no meeting to ask about yet." };
+    try {
+      const extraDocs = s ? [liveDoc({ dir: s.dir, title: s.title, startTime: s.startTime, notes: s.notes }, s.merged())] : [];
+      const res = await askMeetings(question, {
+        saveDir: this.getSaveDir(),
+        extraDocs,
+        scopeDir: scope === "this" ? folder : null,
+        maxChunks: Math.min(8, Math.round(Number(c.ask?.maxChunks)) || 8),
+        budget: 8000,
+        signal,
+        complete: (prompt, sig) => completeOnce(prompt, c.summary, { timeoutMs: 60000, signal: sig, fetchFn: this.#gate.wrapFetch(fetch, 1, onQueued) }),
+      });
+      return { ...res, live: Boolean(s) };
+    } catch (error) {
+      console.warn("[Recorder] Live ask failed", { code: error.code, name: error.name });
+      return askErrorResult(error, signal?.aborted === true);
     }
   }
 

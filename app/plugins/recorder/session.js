@@ -334,6 +334,11 @@ class RecorderSession {
     };
   }
 
+  /** The notes as last pulled. */
+  get notes() {
+    return this.#notes;
+  }
+
   /** The meeting notes as pulled (replaces the last pull); saved as notes.md with the next checkpoint. */
   setNotes(text) {
     this.#notes = String(text ?? "").slice(0, 500000);

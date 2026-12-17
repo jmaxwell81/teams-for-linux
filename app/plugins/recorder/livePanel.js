@@ -9,7 +9,7 @@ const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -41,6 +41,7 @@ class RecorderLivePanel {
   #onChange;
   #save;
   #openViewer;
+  #askAbort = null;
   #openSettings;
   #reservedShortcuts;
   #snap;
@@ -57,7 +58,7 @@ class RecorderLivePanel {
    * @param {() => Electron.WebContents | null} o.getTeams
    * @param {string} o.stateFile - where pin state and width are remembered
    * @param {(changes: Record<string, unknown>) => {ok: boolean}} o.save - the settings store (validates, writes config.json, applies live)
-   * @param {(folder: string | null) => void} o.openViewer - opens the full transcript viewer window on a folder (null: its list)
+   * @param {(folder: string | null, index?: number) => void} o.openViewer - opens the full transcript viewer window on a folder (null: its list)
    * @param {() => void} [o.onChange] - menu refresh
    * @param {() => string[]} [o.reservedShortcuts]
    * @param {object|null} [o.snap] - the SnapTool: isEnabled(), capture(mode, {caption})
@@ -234,15 +235,36 @@ class RecorderLivePanel {
       return true;
     });
     // Open the recording (running or just saved) in the viewer window; with none, the viewer's list.
-    ipcMain.handle("plugin:recorder:local-live-open-transcript", (event) => {
+    ipcMain.handle("plugin:recorder:local-live-open-transcript", (event, index) => {
       if (!mine(event)) return false;
-      this.#openViewer(this.#recorder.getLiveState().folder ?? null);
+      this.#openViewer(this.#recorder.getLiveState().folder ?? null, Number.isInteger(index) && index >= 0 ? index : undefined);
       return true;
     });
     // Stop the summary of the recording the panel shows (running or waiting).
     ipcMain.handle("plugin:recorder:local-live-cancel-summary", (event) => mine(event) && this.#recorder.cancelSummary(this.#recorder.getLiveState().folder));
     // Summarize the last N seconds of the running recording with the configured summary model.
     ipcMain.handle("plugin:recorder:local-live-catch-up", (event, seconds) => (mine(event) ? this.#recorder.catchUp(seconds) : { ok: false, error: "denied" }));
+    // Ask a question (max 500 characters) about this meeting (scope "this": the running recording from memory, or the one just saved)
+    // or about all recordings (scope "all"), answered by the summary model. Waits its turn behind a model request already running and
+    // says so on local-live-ask-status. A new question cancels the one still running.
+    ipcMain.handle("plugin:recorder:local-live-ask", async (event, question, scope) => {
+      if (!mine(event)) return { ok: false, error: "denied" };
+      if (typeof question !== "string" || !question.trim() || question.length > 500 || !["this", "all"].includes(scope)) return { ok: false, error: "Type a question of up to 500 characters." };
+      this.#askAbort?.abort();
+      const controller = new AbortController();
+      this.#askAbort = controller;
+      try {
+        return await this.#recorder.ask(question, scope, { signal: controller.signal, onQueued: () => event.sender.isDestroyed() || event.sender.send("plugin:recorder:local-live-ask-status", "waiting") });
+      } finally {
+        if (this.#askAbort === controller) this.#askAbort = null;
+      }
+    });
+    // Cancel the question being answered.
+    ipcMain.handle("plugin:recorder:local-live-ask-cancel", (event) => {
+      if (!mine(event) || !this.#askAbort) return false;
+      this.#askAbort.abort();
+      return true;
+    });
     // Read the open meeting chat now and add its messages (time sent, author) to the running recording.
     ipcMain.handle("plugin:recorder:local-live-pull-chat", (event) => (mine(event) ? this.#recorder.pullChat() : { ok: false, error: "denied" }));
     // Save the open chat (pictures included) as a transcript folder: the panel's "Record this chat".
@@ -299,6 +321,7 @@ class RecorderLivePanel {
   }
 
   dispose() {
+    this.#askAbort?.abort();
     for (const channel of CHANNELS) ipcMain.removeHandler(channel);
     this.#ipc = false;
     this.#host?.dispose();

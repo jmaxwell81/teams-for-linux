@@ -69,7 +69,15 @@ function loadCorpus(saveDir, { fsApi = fs } = {}) {
       if (m) rows.push({ index: rows.length, time: m[1], text: m[2].replaceAll("**", "") });
       else if (rows.length > 0 && line.trim()) rows.at(-1).text += ` ${line.trim()}`;
     }
+    // Optional OCR text of screenshot rows (a feature that may not exist yet): searched as on-screen text.
+    const ocr = [];
+    if (Array.isArray(meta.transcript)) {
+      meta.transcript.forEach((e, index) => {
+        if (typeof e?.ocr === "string" && e.ocr.trim()) ocr.push({ index, uid: e.uid, time: e.elapsed || "", text: e.ocr.slice(0, 2000) });
+      });
+    }
     docs.push({
+      ocr,
       dir,
       folder: folder.name,
       title: meta.title || folder.name,
