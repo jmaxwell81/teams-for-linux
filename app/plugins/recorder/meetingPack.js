@@ -20,6 +20,8 @@ const isPackImage = (name) => typeof name === "string" && name.length <= 64 && (
 const FORMATS = ["markdown", "pdf", "both"];
 const MAX_IMAGES = 200;
 const MAX_MS = 7 * 24 * 3600 * 1000;
+const MAX_READ_BYTES = 4 * 1024 * 1024;
+const MAILTO_ENCODED_MAX = 6000; // under the 8000 the email button accepts, with room for the rest of the link
 const MAILTO_BODY_MAX = 1500;
 const MAILTO_SUBJECT_MAX = 200;
 
@@ -138,8 +140,9 @@ function cleanMarkdown(value) {
     .replaceAll("\r", "")
     .replaceAll("<", "&lt;")
     .split("\n")
-    .filter((l) => !/^\s{0,3}\[[^\]]+\]:/.test(l))
+    .filter((l) => !/^[\s>*+-]*\[[^\]]+\]:\s*\S/.test(l)) // reference definitions, wherever a list or quote puts them
     .join("\n")
+    .replaceAll(/!\[([^\]]*)\]\([^)]*\)/g, "$1") // remote or local images become their text: opening a pack must not fetch anything
     .replaceAll(/\]\(\s*([^)\s]*)[^)]*\)/g, (m, dest) => (/^(https?:\/\/|mailto:|#)/i.test(dest) ? m : "](#)"));
 }
 
@@ -247,8 +250,15 @@ function buildMailto({ title, summary, folderName }) {
   let body = plainText(summary);
   const truncated = body.length > MAILTO_BODY_MAX;
   if (truncated) body = `${body.slice(0, MAILTO_BODY_MAX).replace(/\s+\S*$/, "").trimEnd()}...`;
-  body = [body, truncated ? `[Shortened.] ${note}` : note].filter(Boolean).join("\n\n");
-  return { url: `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replaceAll("\n", "\r\n"))}`, truncated };
+  const compose = (b, cut) => [b, cut ? `[Shortened.] ${note}` : note].filter(Boolean).join("\n\n");
+  let cut = truncated;
+  body = compose(body, cut);
+  // The limit that matters is the encoded length (non-Latin text grows about 9x when percent-encoded): shrink until the link fits.
+  while (encodeURIComponent(body.replaceAll("\n", "\r\n")).length + encodeURIComponent(subject).length > MAILTO_ENCODED_MAX && body.length > 200) {
+    cut = true;
+    body = compose(`${body.slice(0, Math.floor(body.length * 0.8)).replace(/\s+\S*$/, "").trimEnd()}...`, true);
+  }
+  return { url: `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replaceAll("\n", "\r\n"))}`, truncated: cut };
 }
 
 /** True only for a mailto: URL; the one scheme the email button may open. */
@@ -269,7 +279,10 @@ function folderIo(folder) {
   return {
     read: (rel) => {
       try {
-        return fs.readFileSync(path.join(root, rel), "utf8");
+        const file = path.join(root, rel);
+        const st = fs.lstatSync(file);
+        if (!st.isFile() || st.size > MAX_READ_BYTES) return null; // a link (or a huge file) is not read into a pack or an email
+        return fs.readFileSync(file, "utf8");
       } catch {
         return null;
       }
@@ -286,6 +299,8 @@ function folderIo(folder) {
     },
   };
 }
+
+const creating = new Set(); // pack folders being built right now
 
 /** The pack folder's name for a recording folder. */
 const packDirName = (folder) => `${path.basename(folder)} - pack`;
@@ -304,7 +319,11 @@ async function renderPdf(htmlFile, { timeoutMs = 60000 } = {}) {
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     let timer;
     await Promise.race([win.loadFile(htmlFile), new Promise((_, rej) => (timer = setTimeout(() => rej(new Error("timeout")), timeoutMs)))]).finally(() => clearTimeout(timer));
-    return await win.webContents.printToPDF({ printBackground: true, pageSize: "A4", margins: { marginType: "default" } });
+    let pdfTimer;
+    return await Promise.race([
+      win.webContents.printToPDF({ printBackground: true, pageSize: "A4", margins: { marginType: "default" } }),
+      new Promise((_, rej) => (pdfTimer = setTimeout(() => rej(new Error("timeout")), timeoutMs))),
+    ]).finally(() => clearTimeout(pdfTimer));
   } finally {
     if (!win.isDestroyed()) win.destroy();
   }
@@ -329,27 +348,34 @@ async function createPack({ folder, options, publish = () => {}, pdf = renderPdf
   const wantPdf = options.format !== "markdown";
   const packName = packDirName(folder);
   const packDir = path.join(folder, packName);
+  if (creating.has(packDir)) return { ok: false, error: "A pack is already being created for this recording." };
+  creating.add(packDir);
+  const work = `${packDir}.tmp`; // built here, then swapped in: a failure leaves the earlier pack as it was
   let tmp = null;
   try {
-    fs.rmSync(packDir, { recursive: true, force: true });
-    fs.mkdirSync(packDir, { recursive: true });
+    fs.rmSync(work, { recursive: true, force: true });
+    fs.mkdirSync(work, { recursive: true });
     if (wantMd) {
-      fs.writeFileSync(path.join(packDir, "pack.md"), buildPackMarkdown(model));
+      fs.writeFileSync(path.join(work, "pack.md"), buildPackMarkdown(model));
       if (model.images.length > 0) {
-        fs.mkdirSync(path.join(packDir, "images"));
-        for (const i of model.images) fs.copyFileSync(io.imagePath(i.file), path.join(packDir, "images", path.posix.basename(i.file)));
+        fs.mkdirSync(path.join(work, "images"));
+        for (const i of model.images) fs.copyFileSync(io.imagePath(i.file), path.join(work, "images", path.posix.basename(i.file)));
       }
     }
     if (wantPdf) {
       tmp = fs.mkdtempSync(path.join(os.tmpdir(), "teams-ii-pack-"));
       const htmlFile = path.join(tmp, "pack.html");
       fs.writeFileSync(htmlFile, buildPackHtml(model, (file) => pathToFileURL(io.imagePath(file)).href));
-      fs.writeFileSync(path.join(packDir, `${path.basename(folder)}.pdf`), await pdf(htmlFile));
+      fs.writeFileSync(path.join(work, `${path.basename(folder)}.pdf`), await pdf(htmlFile));
     }
+    fs.rmSync(packDir, { recursive: true, force: true });
+    fs.renameSync(work, packDir);
   } catch (error) {
     console.warn("[Recorder] Meeting pack failed", { code: error.code });
+    fs.rmSync(work, { recursive: true, force: true });
     return { ok: false, error: "The pack could not be created." };
   } finally {
+    creating.delete(packDir);
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   }
   publish(busEvents.packReady({ title: model.title, folder, hasPdf: wantPdf }));

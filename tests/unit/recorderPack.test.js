@@ -339,3 +339,26 @@ describe('config', () => {
 		assert.ok(fragment);
 	});
 });
+
+describe('review fixes: mailto length, link filtering, symlinked files', () => {
+	const { buildMailto, isMailtoUrl, folderIo } = require('../../app/plugins/recorder/meetingPack');
+	it('a long non-Latin summary still gives a mailto link the email button accepts', () => {
+		const { url, truncated } = buildMailto({ title: '会議', summary: '決定事項。'.repeat(600), folderName: 'rec' });
+		assert.strictEqual(isMailtoUrl(url), true);
+		assert.ok(url.length <= 8000);
+		assert.strictEqual(truncated, true);
+	});
+	it('a symlinked summary.md is not read into a pack, and a regular one is', () => {
+		const fs = require('node:fs');
+		const os = require('node:os');
+		const path = require('node:path');
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'packlink-'));
+		fs.writeFileSync(path.join(dir, 'secret.txt'), 'top secret');
+		fs.symlinkSync(path.join(dir, 'secret.txt'), path.join(dir, 'summary.md'));
+		fs.writeFileSync(path.join(dir, 'notes.md'), 'fine');
+		const io = folderIo(dir);
+		assert.strictEqual(io.read('summary.md'), null);
+		assert.strictEqual(io.read('notes.md'), 'fine');
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
+});

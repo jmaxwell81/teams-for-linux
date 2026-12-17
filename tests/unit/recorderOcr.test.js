@@ -154,7 +154,8 @@ describe("createOcr: command line", () => {
 		await make(f, undefined, { imageMagick: "magick" }).recognize(path.join(dir, "screenshot-0001.jpg"));
 		assert.strictEqual(f.calls[0].cmd, "magick");
 		assert.strictEqual(f.calls[0].opts.cwd, dir);
-		assert.strictEqual(f.calls[0].args[0], "./screenshot-0001.jpg");
+		assert.ok(f.calls[0].args.includes("./screenshot-0001.jpg")); // after the resource limits
+		assert.ok(f.calls[0].args.includes("-limit")); // ImageMagick is bounded in memory and time
 		assert.notStrictEqual(f.calls[1].args[0], path.join(dir, "screenshot-0001.jpg")); // tesseract reads the enlarged temp copy
 		assert.ok(f.calls[1].args[0].startsWith(os.tmpdir()));
 	});

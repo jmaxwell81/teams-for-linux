@@ -165,11 +165,17 @@ function createOcr({ execFile, config, log = {}, options = {} }) {
       }
     });
 
-  /** Whether `tesseract --version` works. Probed once; the answer is kept. */
+  /** Whether `tesseract --version` works. A yes is kept; a no is asked again after a minute (a slow first start is not "not installed"). */
   const available = () => {
     probe ??= run("tesseract", ["--version"], { limit: 5000 }).then(
       () => (probed = true),
-      () => (probed = false),
+      () => {
+        setTimeout(() => {
+          probe = null;
+          probed = null;
+        }, 60000).unref?.();
+        return (probed = false);
+      },
     );
     return probe;
   };
@@ -188,7 +194,7 @@ function createOcr({ execFile, config, log = {}, options = {} }) {
     try {
       dir = fs.mkdtempSync(path.join(os.tmpdir(), "t2-ocr-"));
       const out = path.join(dir, "big.png");
-      await run(magick, [`./${name}`, "-resize", "200%", out], { cwd: path.dirname(file), signal, limit: 10000 }); // cwd and ./name: the folder's own name never reaches ImageMagick's parser
+      await run(magick, ["-limit", "memory", "256MiB", "-limit", "time", "15", `./${name}`, "-resize", "200%", out], { cwd: path.dirname(file), signal, limit: 10000 }); // cwd and ./name: the folder's own name never reaches ImageMagick's parser
       return { file: out, dir };
     } catch (error) {
       if (dir) fs.rmSync(dir, { recursive: true, force: true });
