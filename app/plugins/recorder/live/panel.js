@@ -502,6 +502,7 @@
     syncCatchSpan(live.catchUpSeconds);
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     if ($("pull-out").textContent !== "Reading the notes...") $("btn-notes").disabled = !live.recording;
+    if (!clearBusy) $("btn-clear").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("chat-save").hidden = !chatMode;
@@ -615,6 +616,35 @@
     const want = e.target.value;
     if (!(await api.setOption("screenshotSource", want))) return renderRegion(state.live);
     if (want === "region" && !state?.live.screenshotRegionText) $("btn-choose-region").click();
+  });
+  // Start over: two clicks (the second within 4 seconds), since it deletes what was recorded so far.
+  let clearBusy = false;
+  let clearTimer = null;
+  const disarmClear = () => {
+    clearTimeout(clearTimer);
+    clearTimer = null;
+    $("btn-clear").textContent = "Start over";
+  };
+  $("btn-clear").addEventListener("click", async () => {
+    const button = $("btn-clear");
+    if (!clearTimer) {
+      button.textContent = "Delete it all?";
+      clearTimer = setTimeout(disarmClear, ARM_MS);
+      return;
+    }
+    disarmClear();
+    clearBusy = true;
+    button.disabled = true;
+    $("pull-out").textContent = "Starting over...";
+    try {
+      const res = await api.clearRecording();
+      $("pull-out").textContent = res?.ok ? "Cleared. Recording again from now." : String(res?.error || "Could not start over.");
+    } catch {
+      $("pull-out").textContent = "Could not start over.";
+    } finally {
+      clearBusy = false;
+      button.disabled = !state?.live.recording;
+    }
   });
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");

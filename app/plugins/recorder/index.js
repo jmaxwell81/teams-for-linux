@@ -1,6 +1,7 @@
 const { globalShortcut, Notification } = require("electron");
 const { createIpcScope } = require("./ipcScope");
 const os = require("node:os");
+const fs = require("node:fs");
 const path = require("node:path");
 const { RecorderSession } = require("./session");
 const { listForUi: listTemplatesForUi } = require("./summaryTemplates");
@@ -961,6 +962,42 @@ class RecorderManager {
         : "Make sure Live Captions are on in the meeting.",
     );
     return true;
+  }
+
+  /**
+   * Throw away everything recorded so far (transcript, audio, screenshots, notes: the folder is deleted) and start again from now, for
+   * a meeting whose first minutes were small talk. The title carries over; the panel and the renderers see a fresh recording.
+   * @returns {Promise<{ok: boolean, error?: string}>}
+   */
+  async clearAndRestart() {
+    if (!this.isRecording() || this.#stopping || this.#splitting) return { ok: false, error: "Nothing is being recorded." };
+    this.#stopping = true;
+    try {
+      this.#watchdog.stop();
+      this.#shots.stop();
+      this.#broadcast({ action: "stop" });
+      await new Promise((resolve) => setTimeout(resolve, STOP_GRACE_MS)); // late captions from the renderers are dropped with the rest
+      if (this.#asrQueue) {
+        await Promise.race([this.#asrQueue.idle(), new Promise((r) => setTimeout(r, ASR_DRAIN_TIMEOUT_MS))]);
+        this.#asrQueue = null;
+      }
+      clearTimeout(this.#checkpointTimer);
+      this.#checkpointTimer = null;
+      const old = this.#session;
+      const title = old.title;
+      const rel = old.dir ? path.relative(this.getSaveDir(), old.dir) : "";
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) fs.rmSync(old.dir, { recursive: true, force: true });
+      this.#session = null;
+      this.#stopping = false;
+      this.#setState("idle");
+      const restarted = this.start({ auto: false, continued: true });
+      if (restarted && title && !this.#calendarTitle) this.#session.setTitle(title);
+      if (restarted) this.#scheduleCheckpoint();
+      this.#search?.trigger();
+      return restarted ? { ok: true } : { ok: false, error: "Could not start the new recording." };
+    } finally {
+      this.#stopping = false;
+    }
   }
 
   async stop() {

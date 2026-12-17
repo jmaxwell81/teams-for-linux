@@ -9,7 +9,7 @@ const { validateRegion, describeRegion } = require("./snap/geometry");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-clear", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -282,6 +282,8 @@ class RecorderLivePanel {
     });
     // Read the open Notes tab now and save it as notes.md in the running recording's folder.
     ipcMain.handle("plugin:recorder:local-live-pull-notes", (event) => (mine(event) ? this.#recorder.pullNotes() : { ok: false, error: "denied" }));
+    // Discard everything recorded so far and start the recording again from now (the first minutes were small talk).
+    ipcMain.handle("plugin:recorder:local-live-clear", (event) => (mine(event) ? this.#recorder.clearAndRestart() : { ok: false, error: "denied" }));
     ipcMain.handle("plugin:recorder:local-live-set-pinned", (event, pinned) => mine(event) && (this.setPinned(pinned === true), true));
     ipcMain.handle("plugin:recorder:local-live-set-width", (event, width) => mine(event) && this.#host.setWidth(width));
     ipcMain.handle("plugin:recorder:local-live-hide", (event) => mine(event) && (this.hide(), true));

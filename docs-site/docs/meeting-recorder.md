@@ -547,6 +547,8 @@ Recordings can contain what everyone in the meeting said, written down. Follow y
 
 The live panel's **Pull notes** button reads the meeting's Notes tab (open it first) and saves its text as `notes.md` in the recording's folder, and also inside `transcript.md` as a **Notes** section between the header and the transcript. Pulling again replaces both. `meta.json` has `hasNotes: true` once there are notes, and the viewer shows them in a **Notes** block above the summary.
 
+When the first minutes of a meeting were small talk, **Start over** in the live panel (click twice to confirm) deletes everything recorded so far, including the folder, and begins a fresh recording from that moment. The title carries over.
+
 **Record this chat** and the chat archive do the same for a chat: when the chat has a Notes tab, the archive opens it, reads it, and puts the tab you were on back. A chat without a Notes tab, or one whose notes do not load within five seconds, is saved without notes.
 
 ## Archiving the same chat again
