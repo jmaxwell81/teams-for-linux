@@ -25,6 +25,7 @@ const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./
 const SummaryQueue = require("./summaryQueue");
 const ScreenshotAgent = require("./screenshotAgent");
 const RetentionSweep = require("./retentionSweep");
+const SearchIndexService = require("./vectorSearch");
 const CaptionWatchdogRunner = require("./captionWatchdogRunner");
 const { ingestChat, ChatPull } = require("./chatCapture");
 const { registerRecorderIpc } = require("./recorderIpc");
@@ -89,6 +90,7 @@ class RecorderManager {
   #ocr; // reads the text on screenshots with tesseract (ocr.js)
   #ocrRuns = new Map(); // folder -> {controller, done, total, found}: "Read text from screenshots" runs of finished recordings
   #retention; // prune plan and sweep (retentionSweep.js)
+  #search = null; // the semantic search index and its background sync (vectorSearch.js); null when the host gave no data folder
   #watchdog; // caption watchdog (captionWatchdogRunner.js)
 
   /**
@@ -102,6 +104,7 @@ class RecorderManager {
    * @param {(folder: string) => void} [hooks.onRecordingFinished] - like onFinished, for a recording only (not a chat archive); defaults to onFinished
    * @param {(folder: string) => void} [hooks.onShotAdded] - an image was added to a finished recording from outside the viewer
    * @param {(spec: string, opts: {silent?: boolean, strict?: boolean}) => Promise<{image: Electron.NativeImage}>} [hooks.grabDisplay] - one native-resolution grab of a monitor (SnapTool.grabDisplay), for interval screenshots of a region
+   * @param {string} [hooks.searchIndexDir] - folder for the recordings search index file (the app's own data folder, never a recording folder)
    * @param {(live: object) => void} [hooks.onLive] - the transcript or state changed (at most once a second; see getLiveState)
    */
   constructor(config, hooks = {}) {
@@ -114,7 +117,10 @@ class RecorderManager {
       hooks: {
         setStatus: (text) => this.#hooks.setTrayStatus?.(text, "archive"),
         notify: (title, body) => this.#notify(title, body),
-        onFinished: (dir) => this.#hooks.onFinished?.(dir),
+        onFinished: (dir) => {
+          this.#hooks.onFinished?.(dir);
+          this.#search?.trigger();
+        },
         onChange: () => this.#hooks.onStateChange?.(this.#state),
         onState: (state) => this.#pushChatSaveState(state),
       },
@@ -125,11 +131,27 @@ class RecorderManager {
       onEvent: (event) => this.#onCallEvent(event),
     });
     this.#publish = createBusPublisher(this.#config);
+    if (hooks.searchIndexDir) {
+      this.#search = new SearchIndexService({
+        getConfig: () => this.#config.search,
+        getSaveDir: () => this.getSaveDir(),
+        dir: hooks.searchIndexDir,
+        isLive: (dir) => this.#session?.dir === dir,
+        log: { warn: (msg, data) => console.warn(msg, data) },
+      });
+    }
     this.#summary = new SummaryQueue({
       isEnabled: () => this.isSummaryEnabled(),
       getSummaryConfig: () => this.#config.summary,
       getSaveDir: () => this.getSaveDir(),
-      hooks: this.#hooks,
+      // A saved summary changes what the search index holds for that recording.
+      hooks: {
+        ...this.#hooks,
+        onSummary: (folder) => {
+          this.#hooks.onSummary?.(folder);
+          this.#search?.trigger();
+        },
+      },
       notify: (title, body) => this.#notify(title, body),
       publish: this.#publish,
       notifyLive: this.#notifyLive,
@@ -152,6 +174,7 @@ class RecorderManager {
       isBusy: (dir, meta) => this.#isBusy(dir, meta),
       isActive: () => this.isEnabled() && !this.isRecording(),
       notify: (title, body) => this.#notify(title, body),
+      onPruned: () => this.#search?.trigger(),
     });
     this.#watchdog = new CaptionWatchdogRunner({
       config: this.#config,
@@ -577,6 +600,23 @@ class RecorderManager {
     return this.#retention.pruneNow();
   }
 
+  /** The search index service (vectorSearch.js) for the viewer, or null. */
+  get searchIndex() {
+    return this.#search;
+  }
+
+  /**
+   * Passages across every recording that match `query` by meaning (or, in local mode, by fuzzy wording), best first. For the viewer and for
+   * other code such as the MCP tools. Resolves { ok: true, hits: [{rec, title, kind, row, startMs, ts, text, score}] } or
+   * { ok: false, reason: "off" | "not-ready" | "error" }; the caller then falls back to plain text search. Nothing is published on AppBus.
+   *
+   * @param {string} query
+   * @param {{k?: number, kinds?: string[], rec?: string, since?: number, until?: number}} [opts]
+   */
+  async semanticSearch(query, opts = {}) {
+    return this.#search ? this.#search.semanticSearch(query, opts) : { ok: false, reason: "off" };
+  }
+
   /** Resolved save folder: a leading ~ expands to the home directory. */
   getSaveDir() {
     const dir = this.#config.saveDir || DEFAULT_SAVE_DIR;
@@ -631,6 +671,7 @@ class RecorderManager {
     clearInterval(this.#callTimer);
     this.#summary.dispose();
     this.#retention.dispose();
+    this.#search?.dispose();
     this.#callTimer = null;
     clearTimeout(this.#checkpointTimer);
     this.#checkpointTimer = null;
@@ -660,6 +701,7 @@ class RecorderManager {
     // Summaries missed because the model server was down or busy when a recording ended.
     if (this.isSummaryEnabled()) this.#summary.startSweeps();
     this.#retention.start();
+    this.#search?.start();
     const shortcut = this.#config.shortcut;
     if (shortcut) {
       const registered = globalShortcut.register(shortcut, () => this.toggle());
@@ -958,6 +1000,7 @@ class RecorderManager {
       (this.#hooks.onRecordingFinished ?? this.#hooks.onFinished)?.(folder);
       // After the transcript is safely on disk; a failure here changes nothing already saved.
       if (this.isSummaryEnabled()) this.#summary.enqueue(folder);
+      this.#search?.trigger();
     } else {
       this.#notify("Meeting recording stopped", "Nothing was captured. Is Live Captions turned on?");
     }

@@ -15,6 +15,7 @@ class RetentionSweep {
    * @param {(dir: string, meta: object) => boolean} deps.isBusy - a recording that must not be pruned
    * @param {() => boolean} deps.isActive - the recorder is enabled and not recording (the sweep runs only then)
    * @param {(title: string, body: string) => void} deps.notify
+   * @param {() => void} [deps.onPruned] - a prune ran (the search index drops what is gone)
    */
   constructor(deps) {
     this.#d = deps;
@@ -42,6 +43,7 @@ class RetentionSweep {
   pruneNow() {
     const plan = this.getPlan();
     const done = retention.applyPrune(this.#d.getSaveDir(), plan.items, plan);
+    this.#d.onPruned?.();
     console.info(`[Recorder] Retention pruned ${done.pruned} recording${done.pruned === 1 ? "" : "s"}`);
     return done;
   }

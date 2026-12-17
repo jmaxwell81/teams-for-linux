@@ -67,6 +67,14 @@ module.exports = {
           "language": "eng",
           "maxCharsPerShot": 4000
         },
+        "search": {
+          "mode": "local",
+          "embeddings": {
+            "endpoint": "",
+            "model": "",
+            "apiKey": ""
+          }
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -285,6 +293,27 @@ module.exports = {
           ],
           "describe": "What Share pack in the recording viewer creates by default: markdown (a folder with pack.md and the chosen images), pdf (one PDF) or both (default). The pack is saved inside the recording's folder and nothing is uploaded. You can change it in the Share pack dialog."
         },
+        "search.mode": {
+          "type": "string",
+          "choices": [
+            "off",
+            "local",
+            "endpoint"
+          ],
+          "describe": "Meaning search in the recordings viewer: an index of every transcript, summary, action item, note, chat archive and screenshot text, kept in recorder-search-index in the app data folder (never in a recording folder) and refreshed quietly in the background. local (default) works offline with nothing to install, but it is fuzzy wording, not real meaning: it finds typos, plurals and word endings, not synonyms. endpoint uses an embedding server you run (recorder.search.embeddings.*) for real semantic search. off builds no index."
+        },
+        "search.embeddings.endpoint": {
+          "type": "string",
+          "describe": "Base URL of an OpenAI-compatible embeddings server for search.mode endpoint, e.g. http://127.0.0.1:11434 (Ollama) or a llama-server started with --embeddings. The app calls POST /v1/embeddings. Every passage of every recording is sent there to be indexed, so use a server on this machine; a server on another machine receives your meeting text, and the viewer says so."
+        },
+        "search.embeddings.model": {
+          "type": "string",
+          "describe": "Embedding model name sent to the server, e.g. bge-m3 (Ollama) or nomic-embed-text. Changing it re-indexes everything."
+        },
+        "search.embeddings.apiKey": {
+          "type": "string",
+          "describe": "Bearer key for the embeddings server, if it needs one. Stored in config.json as plain text, so leave it empty for a server on this machine. Never sent over plain http to another machine."
+        },
         "livePanel.enabled": {
           "type": "boolean",
           "describe": "Show the live transcript in a side panel docked on the right edge of the Teams window while you record, with switches for screenshots, audio and meeting chat. On by default; needs recorder.enabled."
@@ -457,6 +486,15 @@ module.exports = {
             "title": "Meeting pack",
             "fields": [
               "recorder.pack.defaultFormat"
+            ]
+          },
+          {
+            "title": "Search recordings",
+            "fields": [
+              "recorder.search.mode",
+              "recorder.search.embeddings.endpoint",
+              "recorder.search.embeddings.model",
+              "recorder.search.embeddings.apiKey"
             ]
           },
           {
@@ -727,6 +765,10 @@ module.exports = {
       "recorder.summary.endpoint": {
         "widget": "url",
         "allowEmpty": true
+      },
+      "recorder.search.embeddings.endpoint": {
+        "widget": "url",
+        "allowEmpty": true
       }
     },
     "livePaths": [
@@ -756,6 +798,10 @@ module.exports = {
       "recorder.ocr.enabled",
       "recorder.ocr.language",
       "recorder.ocr.maxCharsPerShot",
+      "recorder.search.mode",
+      "recorder.search.embeddings.endpoint",
+      "recorder.search.embeddings.model",
+      "recorder.search.embeddings.apiKey",
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",

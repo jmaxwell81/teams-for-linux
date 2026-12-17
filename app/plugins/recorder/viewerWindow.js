@@ -16,6 +16,7 @@ const { askMeetings, askErrorResult, MAX_QUESTION_CHARS } = require("./askMeetin
 const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
+const { registerSearchIpc, FOCUS_BLOCKS } = require("./viewerSearchIpc");
 
 const ASK_TIMEOUT_MS = 60 * 1000;
 const VIEWER_DIR = path.join(__dirname, "viewer");
@@ -77,6 +78,7 @@ class ViewerWindow {
   #publish;
   #getAskConfig;
   #askAbort = null;
+  #search;
   #window = null;
   #openPack = false;
   #folder = null;
@@ -98,11 +100,13 @@ class ViewerWindow {
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
+   * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
     this.#getPackFormat = getPackFormat;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
+    this.#search = search;
     this.#vocabulary = vocabulary;
     this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
@@ -127,7 +131,7 @@ class ViewerWindow {
       if (!fromViewer(event)) return null;
       if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -191,10 +195,10 @@ class ViewerWindow {
       return true;
     });
 
-    // Open another recording (a search hit) at a transcript row, or (focus "summary") at its summary.
+    // Open another recording (a search hit) at a transcript row, or (focus "summary" or "notes") at that section.
     this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index, focus) => {
       if (!fromViewer(event) || !isInsideSaveDir(this.#getSaveDir(), folder)) return false;
-      this.open(folder, Number.isInteger(index) ? index : null, { focus: focus === "summary" ? "summary" : null });
+      this.open(folder, Number.isInteger(index) && index >= 0 ? index : null, { focus: FOCUS_BLOCKS.has(focus) ? focus : null });
       return true;
     });
 
@@ -344,6 +348,8 @@ class ViewerWindow {
 
     // The Share pack dialog's calls (meetingPack.js).
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
+    // Meaning search, index status and rebuild (viewerSearchIpc.js).
+    registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 
     // Disk use, star, retention prune and Clean up names (viewerMaintenance.js).
     registerMaintenanceIpc({ ipc: this.#ipc, fromViewer, getWindow: () => this.#window, getSaveDir: this.#getSaveDir, retention: this.#retention });
@@ -397,7 +403,7 @@ class ViewerWindow {
   }
 
   /**
-   * Open (or re-point) the viewer. `folder` null opens search-only; `focus` "summary" scrolls to the summary; `view` "open-items"
+   * Open (or re-point) the viewer. `folder` null opens search-only; `focus` "summary" or "notes" scrolls to that section; `view` "open-items"
    * starts on that list; with `pack` the Share pack dialog opens on the recording.
    */
   open(folder = null, focusIndex = null, { pack: openPack = false, focus = null, view = null } = {}) {

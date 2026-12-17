@@ -57,6 +57,10 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.transcribe.endpoint` | `string` | none | Speech-to-text fallback server (see [Speech-to-text](#speech-to-text-fallback)) |
 | `recorder.transcribe.model` | `string` | `"whisper-1"` | Model name sent to that server |
 | `recorder.transcribe.language` | `string` | none | Language code sent to that server |
+| `recorder.search.mode` | `string` | `"local"` | `off`, `local` (offline, fuzzy wording) or `endpoint` (real embeddings from a server you run); see [Semantic search](#semantic-search) |
+| `recorder.search.embeddings.endpoint` | `string` | none | Base URL of an OpenAI-compatible `/v1/embeddings` server for `endpoint` mode |
+| `recorder.search.embeddings.model` | `string` | none | Embedding model name sent to that server |
+| `recorder.search.embeddings.apiKey` | `string` | none | Bearer key, only if the server needs one |
 | `recorder.summary.enabled` | `boolean` | `false` | Write `summary.md` after you stop (see [Summary](#summary-and-action-items)) |
 | `recorder.summary.provider` | `string` | `"ollama"` | `ollama` or `openai` (any OpenAI-compatible server) |
 | `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
@@ -199,6 +203,7 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 - when `audio.webm` exists, an audio player. Click any transcript line and the audio jumps to that moment and plays; while it plays, the current line is highlighted and scrolls into view, and the screenshot follows
 - images added by hand are shown inline in the transcript; click one (or focus it and press `Enter`) to enlarge it, `Esc` closes. **Add image**, paste and drop add more (see [Manual screenshots](#manual-screenshots))
 - **Search all recordings** greps `transcript.md` in every folder under `recorder.saveDir`. Clicking a hit opens that recording at that line
+- the search box has a **Text | Meaning** switch. **Meaning** searches the [search index](#semantic-search) instead
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
 
@@ -506,9 +511,37 @@ Example: ask an agent "what did we decide about the budget last week?". It calls
 - Screenshots of a minimised or hidden window are skipped.
 - Teams pop-out windows are separate windows and are not read.
 
+## Semantic search
+
+The viewer keeps its own search index over everything the recorder writes: transcript passages, `summary.md` sections, action items, `notes.md`, chat archives, and screenshot captions and OCR text (an optional `ocr` string on a screenshot row). Switch the search box in the viewer to **Meaning** and results come back grouped by recording, each with a badge for what matched (summary, action item, notes, transcript, chat, screenshot text). A hit opens the recording at that row, or at the summary or notes section. The status line in the recordings list shows what is indexed ("Indexed 41 recordings, 3,812 passages, local mode") and has a **Rebuild index** button. When the index is off, empty or still building, the search says so and shows the Text results instead.
+
+### Local mode is not semantic
+
+`recorder.search.mode` is `local` by default. It needs nothing installed and sends nothing anywhere, but it is fuzzy wording, not meaning. Each passage becomes a vector from hashed word and 3 to 5 letter fragments, so it finds typos ("bugdet"), plurals, word endings and partial overlap. It does not know that "car" and "automobile", or "cost" and "budget", are related. For that, use an embedding model.
+
+### Endpoint mode: real semantic search
+
+Set `recorder.search.mode` to `endpoint` and point `recorder.search.embeddings.endpoint` at any OpenAI-compatible server that answers `POST /v1/embeddings`, with the model in `recorder.search.embeddings.model`. For example, with Ollama (which listens on port 11434) and an embedding model you have already pulled:
+
+```json
+"recorder": { "search": { "mode": "endpoint", "embeddings": { "endpoint": "http://127.0.0.1:11434", "model": "bge-m3" } } }
+```
+
+`llama-server --embeddings -m <embedding model>.gguf` works the same way. On the author's machine this gave 4,748 passages from 60 recordings in about 75 seconds with `bge-m3` (1024 dimensions), against about 1.3 seconds in local mode. Changing the mode or the model re-indexes everything; vectors from two models are never compared.
+
+Everything indexed is sent to the endpoint, so use a server on this machine. The viewer shows a warning when the endpoint is on another machine. The URL may not contain a user name or password, redirects are not followed, and an API key is never sent over plain `http` to another machine. The key is stored in `config.json` as plain text, so leave it empty for a local server.
+
+### How it works
+
+- **Where it lives.** One file, `recorder-search-index/recorder-search-index.sqlite`, in the app data folder, never inside a recording folder. The folder is mode 0700 and the file 0600. It holds passage text and vectors, so treat it like the recordings themselves. Delete it any time; it is rebuilt.
+- **When it updates.** About 30 seconds after the app starts, then shortly after a recording or chat archive is saved, a summary is written or a prune runs. A scan compares each recording's `meta.json`, `summary.md`, `notes.md` and `actions.json` size and modification time with what was indexed and only re-chunks changed recordings; passages whose text is unchanged keep their vectors. Folders that are gone are removed. One recording at a time, yielding to the app between batches. A recording still in progress is skipped.
+- **Failures.** A damaged or older-format index file is detected, deleted and rebuilt. If the embedding server is down, the sync stops and tries again later, and search falls back to Text.
+- **Logs.** Only error codes and counts are logged, never passage text.
+- **For other code.** `RecorderManager.semanticSearch(query, { k, kinds, rec, since, until })` returns `{ ok, hits: [{ rec, title, kind, row, startMs, ts, text, score }] }`. `hybridMerge(lexicalHits, vectorHits, { k, weight })` in `vectorIndex.js` combines a BM25 or substring ranking with these hits by reciprocal rank fusion.
+
 ## Privacy
 
-Recordings can contain what everyone in the meeting said, written down. Follow your organisation's rules and tell participants. Transcripts, screenshots and audio are stored unencrypted in `recorder.saveDir`.
+Recordings can contain what everyone in the meeting said, written down. Follow your organisation's rules and tell participants. Transcripts, screenshots and audio are stored unencrypted in `recorder.saveDir`. The [search index](#semantic-search) holds a copy of the text in the app data folder (mode 0600); with `recorder.search.mode` set to `endpoint` that text is sent to the embeddings server you chose.
 
 ## Notes
 

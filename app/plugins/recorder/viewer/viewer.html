@@ -17,7 +17,13 @@
       <div class="meta" id="meta-line"></div>
     </div>
     <div class="search-all">
-      <input type="search" id="global-search" placeholder="Search all recordings…" aria-label="Search all recordings">
+      <div class="search-row">
+        <input type="search" id="global-search" placeholder="Search all recordings…" aria-label="Search all recordings">
+        <div class="mode-switch" role="group" aria-label="Search mode">
+          <button type="button" class="mode-btn" id="mode-text" aria-pressed="true" title="Exact words in titles and transcripts">Text</button>
+          <button type="button" class="mode-btn" id="mode-meaning" aria-pressed="false" title="Search everything the recorder wrote (transcripts, summaries, action items, notes, chats, screenshot text) by similar wording">Meaning</button>
+        </div>
+      </div>
       <div class="results" id="global-results" hidden></div>
     </div>
     <div class="actions">
@@ -124,6 +130,10 @@
         </div>
       </form>
       <div class="lib-note" id="lib-note"></div>
+      <div class="index-status" id="index-row">
+        <span id="index-status" role="status"></span>
+        <button type="button" class="btn" id="btn-rebuild" title="Empty the search index and build it again from every recording">Rebuild index</button>
+      </div>
       <div class="maint" id="maint"></div>
       <div class="lib-list" id="lib-list" role="list"></div>
       <div class="lib-sub" id="lib-hits-title" hidden>Found in transcripts</div>
@@ -146,6 +156,7 @@
   <script src="player.js"></script>
   <script src="summary.js"></script>
   <script src="actions.js"></script>
+  <script src="meaning.js"></script>
   <script src="library.js"></script>
   <script src="packDialog.js"></script>
   <script src="viewer.js"></script>
