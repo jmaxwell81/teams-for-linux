@@ -55,7 +55,6 @@
     return Math.max(0, Math.min(100, ((timestampMs || 0) / durationMs) * 100));
   }
 
-  const api = { pinPercent, entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds };
   /** Index of the chapter on air at ms (the last one that started at or before it), or -1 before the first. */
   function chapterIndexAt(chapters, ms) {
     let found = -1;
@@ -71,7 +70,7 @@
     return chapters.map((c, i) => Math.max(1, (i + 1 < chapters.length ? chapters[i + 1].startMs : end) - c.startMs));
   }
 
-  const api = { entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds, chapterIndexAt, chapterSpans };
+  const api = { pinPercent, entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds, chapterIndexAt, chapterSpans };
   root.RecorderTimeline = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window === "undefined" ? globalThis : window);

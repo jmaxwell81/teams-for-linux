@@ -374,6 +374,8 @@ class RecorderManager {
   /** True while the brief card waits for its meeting to start. */
   hasBriefCard() {
     return this.#brief.view()?.state === "card";
+  }
+
   /**
    * Type `text` into the compose box of the chat open in a Teams window (main world, real editor input). Never sends.
    * @returns {Promise<{ok: boolean, error?: string}>}

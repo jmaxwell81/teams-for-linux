@@ -257,8 +257,8 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const full = lines.join("\n");
   const call = (prompt) => complete(withVocabulary(prompt, vocabulary), resolved, fetchFn, timeoutMs, signal);
 
-  const shotText = screenshotTextBlock(meta) + bookmarkHintBlock(meta); // both go with the final prompt (the whole summary, or the merge of the parts)
-  const shotText = screenshotTextBlock(meta) + summaryBackground(brief); // the brief rides with the screenshot text: after the transcript, labelled as background
+  // Screenshot text, the user's flagged moments and the pre-meeting brief (labelled as background) go with the final prompt (the whole summary, or the merge of the parts).
+  const shotText = screenshotTextBlock(meta) + bookmarkHintBlock(meta) + summaryBackground(brief);
   if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full, template, shotText));
 
   const chunks = chunkByChars(lines, chunkChars);

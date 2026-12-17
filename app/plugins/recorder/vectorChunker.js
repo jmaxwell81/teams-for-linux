@@ -8,8 +8,7 @@ const { parseActionItems } = require("./actionItems");
 // untrusted text from a meeting; it is stored and compared as data and never interpreted.
 
 /** The kinds a passage can have; the viewer's filter and the IPC allowlist use this list. */
-const KINDS = ["transcript", "chat", "summary", "action", "notes", "brief", "shot"];
-const KINDS = ["transcript", "chat", "summary", "action", "notes", "shot", "chapter"];
+const KINDS = ["transcript", "chat", "summary", "action", "notes", "brief", "shot", "chapter"];
 
 const MAX_CHARS = 1500; // one passage, cut here
 const MIN_CHARS = 12; // shorter passages say nothing
@@ -167,14 +166,10 @@ function shotPassages(meta) {
  * All passages of one recording: capped to 1500 characters each, short and duplicate ones dropped (a passage whose text
  * repeats an earlier one in the same recording is kept once), at most 4000 per recording.
  *
- * @param {{meta: object, summary?: string, notes?: string, brief?: string}} input
+ * @param {{meta: object, summary?: string, notes?: string, brief?: string, chapters?: {startMs: number, title: string}[]}} input
  * @returns {Array<{kind: string, row: number, startMs: number, text: string, hash: string}>}
  */
-function chunkRecording({ meta, summary = "", notes = "", brief = "" }) {
- * @param {{meta: object, summary?: string, notes?: string, chapters?: {startMs: number, title: string}[]}} input
- * @returns {Array<{kind: string, row: number, startMs: number, text: string, hash: string}>}
- */
-function chunkRecording({ meta, summary = "", notes = "", chapters = [] }) {
+function chunkRecording({ meta, summary = "", notes = "", brief = "", chapters = [] }) {
   const m = meta && typeof meta === "object" ? meta : {};
   const all = [
     ...chapterPassages(m, chapters),

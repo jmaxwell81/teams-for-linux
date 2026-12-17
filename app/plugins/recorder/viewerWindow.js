@@ -121,14 +121,11 @@ class ViewerWindow {
    * @param {(folder: string, opts: {force: boolean}) => Promise<object>} [o.makeChapters] - RecorderManager.generateChapters (null: no summary model)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {}, makeChapters = null }) {
-    this.#makeChapters = makeChapters;
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {}, insertCompose = null }) {
-    this.#insertCompose = insertCompose;
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {}, makeChapters = null, insertCompose = null }) {
     this.#getPackFormat = getPackFormat;
     this.#getPackRedact = getPackRedact;
+    this.#makeChapters = makeChapters;
+    this.#insertCompose = insertCompose;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
     this.#search = search;
@@ -157,8 +154,7 @@ class ViewerWindow {
       if (!fromViewer(event)) return null;
       if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, canChapters: this.#makeChapters !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), openFollow: this.#takeOpenFollow(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), openFollow: this.#takeOpenFollow(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, canChapters: this.#makeChapters !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
