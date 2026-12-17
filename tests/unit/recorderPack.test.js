@@ -62,7 +62,7 @@ describe('normalizeOptions', () => {
 	it('accepts a good request and drops duplicates', () => {
 		const r = pack.normalizeOptions({ summary: true, notes: false, transcript: true, fromMs: 1000, toMs: 5000, images: ['manual-0001.png', 'manual-0001.png'], format: 'pdf' }, m);
 		assert.ok(r.ok);
-		assert.deepStrictEqual(r.options, { summary: true, notes: false, transcript: true, fromMs: 1000, toMs: 5000, images: ['manual-0001.png'], format: 'pdf' });
+		assert.deepStrictEqual(r.options, { summary: true, notes: false, transcript: true, fromMs: 1000, toMs: 5000, images: ['manual-0001.png'], format: 'pdf', redact: null });
 	});
 	it('refuses traversal names, unknown images and too many images', () => {
 		for (const name of ['../manual-0001.png', 'images/../../x.png', '/etc/passwd']) assert.strictEqual(pack.normalizeOptions({ images: [name] }, m).ok, false, name);

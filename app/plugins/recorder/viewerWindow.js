@@ -88,6 +88,7 @@ class ViewerWindow {
   #getRecentCount;
   #retention;
   #getPackFormat;
+  #getPackRedact;
   #publish;
   #getAskConfig;
   #askAbort = null;
@@ -115,6 +116,7 @@ class ViewerWindow {
    * @param {{add: (folder: string, timestamp: number, label: string) => object, remove: (folder: string, uid: string) => object}} [o.bookmarks] - add and delete bookmarks of the open recording (RecorderManager.addBookmark / deleteBookmark)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
+   * @param {() => {enabled: boolean, names: string[]}} [o.getPackRedact] - recorder.pack.redact and redactNames
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    * @param {(folder: string, opts: {force: boolean}) => Promise<object>} [o.makeChapters] - RecorderManager.generateChapters (null: no summary model)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
@@ -124,7 +126,9 @@ class ViewerWindow {
     this.#makeChapters = makeChapters;
   constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {}, insertCompose = null }) {
     this.#insertCompose = insertCompose;
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {} }) {
     this.#getPackFormat = getPackFormat;
+    this.#getPackRedact = getPackRedact;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
     this.#search = search;
@@ -391,6 +395,7 @@ class ViewerWindow {
     registerChaptersIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, make: this.#makeChapters });
     // The Follow-up dialog's calls (followUp.js).
     registerFollowUpIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), insert: this.#insertCompose });
+    registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, getRedact: this.#getPackRedact, publish: this.#publish });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 

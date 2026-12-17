@@ -6,6 +6,7 @@ const { pathToFileURL } = require("node:url");
 const { shell } = require("electron");
 const { isInsideSaveDir } = require("./search");
 const pack = require("./meetingPack");
+const { normalizeRedact, createRedactor, redactFileName } = require("./redact");
 
 /**
  * The viewer's "Share pack" calls (meetingPack.js). The recording is always the one this window was opened on, never a path
@@ -17,9 +18,10 @@ const pack = require("./meetingPack");
  * @param {() => string|null} o.getFolder - the open recording
  * @param {() => string} o.getSaveDir
  * @param {() => string} o.getDefaultFormat - recorder.pack.defaultFormat
+ * @param {() => {enabled: boolean, names: string[]}} [o.getRedact] - recorder.pack.redact and recorder.pack.redactNames
  * @param {(msg: object) => void} o.publish - AppBus publisher
  */
-function registerPackIpc({ ipc, fromViewer, getFolder, getSaveDir, getDefaultFormat, publish }) {
+function registerPackIpc({ ipc, fromViewer, getFolder, getSaveDir, getDefaultFormat, getRedact = () => ({ enabled: false, names: [] }), publish }) {
   /** The open recording's folder when it really is inside the save folder (symlinks followed), else null. */
   const safeFolder = () => {
     const folder = getFolder();
@@ -59,6 +61,8 @@ function registerPackIpc({ ipc, fromViewer, getFolder, getSaveDir, getDefaultFor
       durationMs: Number(meta.duration) || 0,
       images,
       defaultFormat: getDefaultFormat(),
+      redactDefault: getRedact().enabled === true,
+      redactNames: getRedact().names,
       packExists: fs.existsSync(packDir),
     };
   });
@@ -69,10 +73,21 @@ function registerPackIpc({ ipc, fromViewer, getFolder, getSaveDir, getDefaultFor
     if (!fromViewer(event) || !folder) return { ok: false, error: "unavailable" };
     const meta = readMeta(pack.folderIo(folder));
     if (!meta) return { ok: false, error: "The recording could not be read." };
-    const checked = pack.normalizeOptions(req, meta, getDefaultFormat());
+    const checked = pack.normalizeOptions(req, meta, getDefaultFormat(), getRedact().names);
     if (!checked.ok) return checked;
     const done = await pack.createPack({ folder, options: checked.options, publish });
     return done.ok ? { ok: true, packName: done.packName, hasMarkdown: done.hasMarkdown, hasPdf: done.hasPdf } : done;
+  });
+
+  // Count what "Hide sensitive details" would replace (per kind, with a few masked samples) before the pack is saved. Writes nothing.
+  ipc.handle("plugin:recorder:local-viewer-pack-redact-preview", (event, req) => {
+    const folder = safeFolder();
+    if (!fromViewer(event) || !folder) return { ok: false, error: "unavailable" };
+    const meta = readMeta(pack.folderIo(folder));
+    if (!meta) return { ok: false, error: "The recording could not be read." };
+    const checked = pack.normalizeOptions(req, meta, getDefaultFormat(), getRedact().names);
+    if (!checked.ok) return checked;
+    return pack.previewRedaction({ folder, options: checked.options });
   });
 
   // Show the pack folder of the open recording in the file manager.
@@ -86,14 +101,15 @@ function registerPackIpc({ ipc, fromViewer, getFolder, getSaveDir, getDefaultFor
   });
 
   // Open the mail client with a draft: subject is the meeting title, body the summary (cut short). No recipient. Only a mailto: link is ever opened.
-  ipc.handle("plugin:recorder:local-viewer-pack-email", async (event) => {
+  ipc.handle("plugin:recorder:local-viewer-pack-email", async (event, req) => {
     const folder = safeFolder();
     if (!fromViewer(event) || !folder) return { ok: false, error: "unavailable" };
     const io = pack.folderIo(folder);
     const meta = readMeta(io);
     const summary = io.read("summary.md")?.trim();
     if (!meta || !summary) return { ok: false, error: "There is no summary yet to put in the email." };
-    const { url, truncated } = pack.buildMailto({ title: meta.title, summary, folderName: path.basename(folder) });
+    const rd = req?.redact ? createRedactor(normalizeRedact(req.redact, getRedact().names)) : null; // the draft follows the dialog's "Hide sensitive details"
+    const { url, truncated } = pack.buildMailto(rd ? { title: rd.text(meta.title), summary: rd.text(summary), folderName: redactFileName(rd, path.basename(folder)) } : { title: meta.title, summary, folderName: path.basename(folder) });
     if (!pack.isMailtoUrl(url)) return { ok: false, error: "unavailable" };
     try {
       await shell.openExternal(url);

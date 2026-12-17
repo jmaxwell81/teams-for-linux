@@ -8,6 +8,7 @@ const { SHOT_FILE } = require("./snap/entry");
 const { msToTimestamp } = require("./format");
 const busEvents = require("./busEvents");
 const { normalizeChapters, CHAPTERS_FILE } = require("./chapters");
+const { normalizeRedact, createRedactor, redactModel, redactFileName } = require("./redact");
 
 // "Meeting pack": a finished recording bundled for sharing (summary and action items, notes, transcript, chosen screenshots)
 // as a Markdown folder and/or one PDF, saved inside the recording's folder. Nothing is uploaded. Everything read from a
@@ -56,9 +57,10 @@ function listPackImages(meta) {
  * @param {object} raw - { summary, notes, transcript, fromMs, toMs, images, format }
  * @param {object} meta - meta.json
  * @param {string} defaultFormat - recorder.pack.defaultFormat
+ * @param {string[]} redactNames - recorder.pack.redactNames, always hidden when "Hide sensitive details" is on (see redact.js)
  * @returns {{ok: true, options: object} | {ok: false, error: string}}
  */
-function normalizeOptions(raw, meta, defaultFormat = "both") {
+function normalizeOptions(raw, meta, defaultFormat = "both", redactNames = []) {
   const r = raw && typeof raw === "object" ? raw : {};
   const format = FORMATS.includes(r.format) ? r.format : FORMATS.includes(defaultFormat) ? defaultFormat : "both";
   const bound = (v) => (v === null || v === undefined || v === "" ? null : Number.isInteger(v) && v >= 0 && v <= MAX_MS ? v : NaN);
@@ -75,7 +77,8 @@ function normalizeOptions(raw, meta, defaultFormat = "both") {
     if (!known.has(name)) return { ok: false, error: "An image is not part of this recording." };
     if (!images.includes(name)) images.push(name);
   }
-  return { ok: true, options: { summary: r.summary === true, notes: r.notes === true, transcript: r.transcript === true, fromMs, toMs, images, format } };
+  const redact = r.redact && typeof r.redact === "object" ? normalizeRedact(r.redact, redactNames) : null;
+  return { ok: true, options: { summary: r.summary === true, notes: r.notes === true, transcript: r.transcript === true, fromMs, toMs, images: redact?.noImages ? [] : images, format, redact } };
 }
 
 /** The rows whose time (ms from the start) lies in [fromMs, toMs]; a null end is open. Rows without a time are kept only when there is no range. */
@@ -361,7 +364,8 @@ async function renderPdf(htmlFile, { timeoutMs = 60000 } = {}) {
 async function createPack({ folder, options, publish = () => {}, pdf = renderPdf, now = Date.now, io = folderIo(folder) }) {
   const built = buildModel({ io, options, now });
   if (!built.ok) return built;
-  const { model } = built;
+  const rd = options.redact ? createRedactor(options.redact) : null;
+  const model = rd ? redactModel(built.model, rd) : built.model;
   const wantMd = options.format !== "pdf";
   const wantPdf = options.format !== "markdown";
   const packName = packDirName(folder);
@@ -384,7 +388,7 @@ async function createPack({ folder, options, publish = () => {}, pdf = renderPdf
       tmp = fs.mkdtempSync(path.join(os.tmpdir(), "teams-ii-pack-"));
       const htmlFile = path.join(tmp, "pack.html");
       fs.writeFileSync(htmlFile, buildPackHtml(model, (file) => pathToFileURL(io.imagePath(file)).href));
-      fs.writeFileSync(path.join(work, `${path.basename(folder)}.pdf`), await pdf(htmlFile));
+      fs.writeFileSync(path.join(work, `${rd ? redactFileName(rd, path.basename(folder)) : path.basename(folder)}.pdf`), await pdf(htmlFile));
     }
     fs.rmSync(packDir, { recursive: true, force: true });
     fs.renameSync(work, packDir);
@@ -400,4 +404,15 @@ async function createPack({ folder, options, publish = () => {}, pdf = renderPdf
   return { ok: true, packDir, packName, hasMarkdown: wantMd, hasPdf: wantPdf };
 }
 
-module.exports = { isPackImage, listPackImages, normalizeOptions, sliceTranscript, buildModel, buildPackMarkdown, buildPackHtml, markdownToHtml, buildMailto, isMailtoUrl, mdText, escapeHtml, folderIo, packDirName, renderPdf, createPack, MAILTO_BODY_MAX };
+/** What "Hide sensitive details" would replace in this pack, without writing anything: counts per kind and a few masked samples. */
+function previewRedaction({ folder, options, io = folderIo(folder), now = Date.now }) {
+  if (!options.redact) return { ok: true, counts: {}, total: 0, samples: [], summary: "Nothing found" };
+  const built = buildModel({ io, options, now });
+  if (!built.ok) return built;
+  const rd = createRedactor(options.redact);
+  redactModel(built.model, rd);
+  rd.text(path.basename(folder));
+  return { ok: true, ...rd.stats() };
+}
+
+module.exports = { previewRedaction,  isPackImage, listPackImages, normalizeOptions, sliceTranscript, buildModel, buildPackMarkdown, buildPackHtml, markdownToHtml, buildMailto, isMailtoUrl, mdText, escapeHtml, folderIo, packDirName, renderPdf, createPack, MAILTO_BODY_MAX };

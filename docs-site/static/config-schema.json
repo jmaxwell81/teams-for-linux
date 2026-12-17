@@ -2076,7 +2076,9 @@
           "enabled": true
         },
         "pack": {
-          "defaultFormat": "both"
+          "defaultFormat": "both",
+          "redact": false,
+          "redactNames": []
         },
         "ocr": {
           "enabled": false,
@@ -2415,6 +2417,18 @@
             "pdf",
             "both"
           ]
+        },
+        {
+          "path": "pack.redact",
+          "type": "boolean",
+          "default": false,
+          "description": "Start Share pack with \"Hide sensitive details\" ticked: emails, phone numbers, secrets and link query strings are replaced with labels like [email] in the copy written into the pack (never in the recording). Default false."
+        },
+        {
+          "path": "pack.redactNames",
+          "type": "array",
+          "default": [],
+          "description": "Names and words Share pack always hides when \"Hide sensitive details\" is on, for example [\"Dana Smith\", \"Project Atlas\"]. Each entry matches as written (whole words, any letter case); add first names as their own entries. Up to 200 entries."
         },
         {
           "path": "search.mode",

@@ -67,7 +67,9 @@ module.exports = {
           "enabled": true
         },
         "pack": {
-          "defaultFormat": "both"
+          "defaultFormat": "both",
+          "redact": false,
+          "redactNames": []
         },
         "ocr": {
           "enabled": false,
@@ -315,6 +317,14 @@ module.exports = {
           ],
           "describe": "What Share pack in the recording viewer creates by default: markdown (a folder with pack.md and the chosen images), pdf (one PDF) or both (default). The pack is saved inside the recording's folder and nothing is uploaded. You can change it in the Share pack dialog."
         },
+        "pack.redact": {
+          "type": "boolean",
+          "describe": "Start Share pack with \"Hide sensitive details\" ticked: emails, phone numbers, secrets and link query strings are replaced with labels like [email] in the copy written into the pack (never in the recording). Default false."
+        },
+        "pack.redactNames": {
+          "type": "array",
+          "describe": "Names and words Share pack always hides when \"Hide sensitive details\" is on, for example [\"Dana Smith\", \"Project Atlas\"]. Each entry matches as written (whole words, any letter case); add first names as their own entries. Up to 200 entries."
+        },
         "search.mode": {
           "type": "string",
           "choices": [
@@ -524,7 +534,9 @@ module.exports = {
           {
             "title": "Meeting pack",
             "fields": [
-              "recorder.pack.defaultFormat"
+              "recorder.pack.defaultFormat",
+              "recorder.pack.redact",
+              "recorder.pack.redactNames"
             ]
           },
           {
@@ -765,6 +777,9 @@ module.exports = {
         ],
         "label": "Meeting pack format"
       },
+      "recorder.pack.redact": {
+        "label": "Hide sensitive details in packs"
+      },
       "recorder.livePanel.enabled": {
         "label": "Live transcript panel"
       },
@@ -845,6 +860,8 @@ module.exports = {
       "recorder.chapters.auto",
       "recorder.vocabulary.enabled",
       "recorder.pack.defaultFormat",
+      "recorder.pack.redact",
+      "recorder.pack.redactNames",
       "recorder.ocr.enabled",
       "recorder.ocr.language",
       "recorder.ocr.maxCharsPerShot",

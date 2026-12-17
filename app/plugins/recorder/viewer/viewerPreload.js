@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   followUpBuild: (style, polish) => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-build", { style: style === "chat" ? "chat" : "email", polish: polish === true }),
   followUpCopy: (text) => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-copy", String(text ?? "")),
   followUpInsert: (text) => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-insert", String(text ?? "")),
+  packRedactPreview: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-redact-preview", req),
+  packEmail: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-email", req),
   actionDone: (id, done, dir) => ipcRenderer.invoke("plugin:recorder:local-viewer-action-done", String(id ?? ""), done === true, dir ? String(dir) : null),
   openItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-open-items"),
   saveActionItems: (format) => ipcRenderer.invoke("plugin:recorder:local-viewer-save-action-items", format === "csv" ? "csv" : "md"),
