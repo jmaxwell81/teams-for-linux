@@ -60,6 +60,18 @@
     <span id="chat-save-out" class="elapsed note" role="status"></span>
     <div id="catch-out" class="catch-out" hidden role="status"></div>
   </section>
+  <section class="actions" id="ask-box" aria-label="Ask" hidden>
+    <form class="row-line ask-form" id="ask-form">
+      <input type="text" id="ask-q" maxlength="500" placeholder="Ask about this meeting…" aria-label="Ask about this meeting">
+      <button type="submit" id="ask-go" class="btn sm primary">Ask</button>
+      <button type="button" id="ask-cancel" class="btn sm" hidden>Cancel</button>
+    </form>
+    <select id="ask-scope" class="ask-scope" aria-label="What to ask about" title="Ask about this meeting only, or all your recordings too">
+      <option value="this" selected>This meeting only</option>
+      <option value="all">All meetings</option>
+    </select>
+    <div id="ask-out" class="catch-out" hidden role="status"></div>
+  </section>
   <section class="actions" id="snap" aria-label="Screenshot" hidden>
     <div class="row-line snap-buttons" role="group" aria-label="Take a screenshot">
       <span class="group-label">Capture</span>

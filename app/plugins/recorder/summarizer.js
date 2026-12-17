@@ -199,6 +199,17 @@ async function complete(prompt, resolved, fetchFn, timeoutMs, signal) {
   return stripThink(json.choices?.[0]?.message?.content ?? "");
 }
 
+/**
+ * One free-form prompt to the configured summary model (same provider, endpoint, model, thinking-off and token cap as the summary).
+ * Used by "Ask your meetings". Throws when the endpoint is invalid, the request fails, the timeout passes or `signal` aborts.
+ * @returns {Promise<string>}
+ */
+async function completeOnce(prompt, cfg, { fetchFn = fetch, timeoutMs = REQUEST_TIMEOUT_MS, signal } = {}) {
+  const resolved = resolveConfig(cfg);
+  if (!resolved) throw new Error("summary endpoint is not a valid http(s) URL");
+  return complete(prompt, resolved, fetchFn, timeoutMs, signal);
+}
+
 const CATCH_UP_MAX_CHARS = 16000;
 
 /**
@@ -329,4 +340,4 @@ async function summarizeMissing(baseDir, cfg, { days = 14, minRows = 5, shouldSt
   return written;
 }
 
-module.exports = { screenshotTextBlock, summarizeMissing, summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, buildReducePrompt, promptHeader, writeActionItems, DEFAULT_ENDPOINTS, catchUp };
+module.exports = { screenshotTextBlock, summarizeMissing, summarizeMeta, summarizeFolder, resolveConfig, chunkByChars, stripThink, buildSummaryPrompt, buildReducePrompt, promptHeader, writeActionItems, DEFAULT_ENDPOINTS, catchUp, completeOnce };

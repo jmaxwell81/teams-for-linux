@@ -334,7 +334,7 @@ describe('pages and channels (source level, no DOM here)', () => {
 		assert.match(js, /corrected by you/);
 		assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML/);
 		assert.match(read('live', 'preload.js'), /edit: \(uid, text\) => ipcRenderer\.invoke\("plugin:recorder:local-live-edit"/);
-		assert.match(read('livePanel.js'), /"plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary"\]/);
+		for (const channel of ['local-live-edit', 'local-live-delete-shot', 'local-live-vocabulary']) assert.match(read('livePanel.js'), new RegExp(`const CHANNELS = \\[[^\\]]*"plugin:recorder:${channel}"`));
 	});
 
 	it('the viewer: same interaction, patches data.meta, refocuses the Edit button, summary hint only with a summary', () => {

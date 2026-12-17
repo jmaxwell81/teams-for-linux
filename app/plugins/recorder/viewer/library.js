@@ -169,10 +169,82 @@
     input.addEventListener("blur", () => finish(true));
   }
 
+  // ── Ask your meetings ─────────────────────────────────────────────────────
+  // Two boxes share this code: the library's (all recordings, ids ask-*) and the open recording's (that recording only, ids rec-ask-*).
+  // The answer is plain text; the numbered list below it opens the recording (or scrolls this transcript) at the cited row.
+  function showAsk(prefix, scope, res) {
+    const answer = $(`${prefix}-answer`);
+    const list = $(`${prefix}-sources`);
+    answer.replaceChildren();
+    list.replaceChildren();
+    $(`${prefix}-result`).hidden = false;
+    answer.classList.toggle("ask-error", !res.ok);
+    if (!res.ok) {
+      answer.textContent = res.error || "Could not answer.";
+      return;
+    }
+    answer.textContent = res.answer;
+    for (const s of res.sources) {
+      const item = el("li", "ask-source");
+      item.value = s.n;
+      item.tabIndex = 0;
+      const where = [s.kind === "chat" ? "chat" : s.source === "summary" || s.source === "notes" || s.source === "ocr" ? s.source : "", s.time].filter(Boolean).join(" ");
+      const head = el("div", "ask-source-head");
+      head.append(el("span", "lib-title", s.title), el("span", "lib-date", [dateLabel(s.date), where].filter(Boolean).join(" · ")));
+      item.append(head, el("div", "lib-sub-line", s.snippet));
+      const open = () => {
+        if (scope === "open") {
+          // This recording is already open: scroll to the row, or show the summary / notes block the text came from.
+          const row = Number.isInteger(s.index) ? window.ViewerCommon.S.entryEls[s.index] : null;
+          if (row) {
+            window.ViewerCommon.fns.setActive(s.index);
+            row.classList.add("flash");
+            row.scrollIntoView({ block: "center" });
+          } else {
+            const block = $(s.source === "notes" ? "notes-block" : "summary-block");
+            if (!block.hidden) (block.open = true), block.scrollIntoView();
+          }
+        } else window.recorderViewer.open(s.dir, s.index ?? undefined);
+      };
+      item.addEventListener("click", open);
+      item.addEventListener("keydown", (e) => e.key === "Enter" && open());
+      list.append(item);
+    }
+  }
+
+  function initAsk(prefix, scope) {
+    const form = $(prefix === "ask" ? "ask" : "rec-ask");
+    const input = $(`${prefix}-input`);
+    const setBusy = (busy) => {
+      $(`${prefix}-go`).disabled = busy;
+      $(`${prefix}-cancel`).hidden = !busy;
+    };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      setBusy(true);
+      $(`${prefix}-sources`).replaceChildren();
+      $(`${prefix}-result`).hidden = false;
+      $(`${prefix}-answer`).classList.remove("ask-error");
+      $(`${prefix}-answer`).textContent = "Searching your recordings and asking the model…";
+      const res = await window.recorderViewer.ask(q, scope).catch(() => ({ ok: false, error: "Could not answer." }));
+      if (res.canceled) return; // a newer question or Cancel took over
+      showAsk(prefix, scope, res);
+      setBusy(false);
+    });
+    $(`${prefix}-cancel`).addEventListener("click", () => {
+      window.recorderViewer.cancelAsk();
+      setBusy(false);
+      $(`${prefix}-answer`).textContent = "Canceled.";
+    });
+  }
+
   async function loadLibrary() {
     const q = $("lib-filter").value.trim();
     const list = $("lib-list");
-    const { items, limit } = await window.recorderViewer.list(q, Number($("lib-count").value));
+    const { items, limit, ask } = await window.recorderViewer.list(q, Number($("lib-count").value));
+    $("ask").hidden = ask !== true;
     list.replaceChildren();
     $("lib-note").textContent = q ? `${items.length} match${items.length === 1 ? "" : "es"} for "${q}"` : `The ${items.length} newest recording${items.length === 1 ? "" : "s"}`;
     if (!items.length) list.append(el("div", "no-hits", q ? "No recordings match." : "No recordings yet. Finish one and it shows up here."));
@@ -191,7 +263,7 @@
         const head = el("div", "lib-head");
         head.append(el("span", "lib-title", hit.title || hit.folder), el("span", "lib-date", dateLabel(hit.date) || hit.folder));
         item.append(head, el("div", "lib-sub-line", hit.line.replace(/\*\*/g, "")));
-        const open = () => window.recorderViewer.open(hit.dir, hit.index);
+        const open = () => window.recorderViewer.open(hit.dir, hit.index ?? undefined);
         item.addEventListener("click", open);
         item.addEventListener("keydown", (e) => e.key === "Enter" && open());
         hitsBox.append(item);
@@ -210,6 +282,7 @@
       libTimer = setTimeout(loadLibrary, 200);
     });
     $("lib-count").addEventListener("change", loadLibrary);
+    initAsk("ask", "all");
     loadLibrary().then((limit) => {
       const sel = $("lib-count");
       if (![...sel.options].some((o) => Number(o.value) === limit)) sel.add(new Option(String(limit), String(limit)), 0);
@@ -224,4 +297,5 @@
     searchTimer = setTimeout(runGlobalSearch, 250);
   });
   fns.initLibrary = initLibrary;
+  fns.initRecordingAsk = () => initAsk("rec-ask", "open");
 })();

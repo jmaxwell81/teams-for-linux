@@ -77,6 +77,17 @@
       <div class="transcript-search">
         <input type="search" id="search-input" placeholder="Search this transcript…" aria-label="Search this transcript">
       </div>
+      <form class="ask ask-panel" id="rec-ask" hidden>
+        <div class="ask-row">
+          <input type="text" id="rec-ask-input" maxlength="500" placeholder="Ask about this recording…" aria-label="Ask about this recording">
+          <button type="submit" class="btn" id="rec-ask-go">Ask</button>
+          <button type="button" class="btn" id="rec-ask-cancel" hidden>Cancel</button>
+        </div>
+        <div class="ask-result" id="rec-ask-result" role="status" aria-live="polite" hidden>
+          <div class="ask-answer" id="rec-ask-answer"></div>
+          <ol class="ask-sources" id="rec-ask-sources"></ol>
+        </div>
+      </form>
       <div class="edit-note" id="edit-note" role="status" hidden>Line corrected. Summary not updated.</div>
       <div class="transcript-list" id="transcript-list"></div>
     </div>
@@ -101,6 +112,17 @@
           </select>
         </label>
       </div>
+      <form class="ask" id="ask" hidden>
+        <div class="ask-row">
+          <input type="text" id="ask-input" maxlength="500" placeholder="Ask your meetings, e.g. what did we decide about the SLA calculation last week?" aria-label="Ask your meetings">
+          <button type="submit" class="btn" id="ask-go">Ask</button>
+          <button type="button" class="btn" id="ask-cancel" hidden>Cancel</button>
+        </div>
+        <div class="ask-result" id="ask-result" role="status" aria-live="polite" hidden>
+          <div class="ask-answer" id="ask-answer"></div>
+          <ol class="ask-sources" id="ask-sources"></ol>
+        </div>
+      </form>
       <div class="lib-note" id="lib-note"></div>
       <div class="maint" id="maint"></div>
       <div class="lib-list" id="lib-list" role="list"></div>

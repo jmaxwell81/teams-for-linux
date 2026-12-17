@@ -88,6 +88,7 @@ exports.activate = (ctx) => {
     readText: (folder, onProgress) => manager.readTextFromScreenshots(folder, onProgress),
     cancelReadText: (folder) => manager.cancelReadText(folder),
     vocabulary: (op, req) => manager.vocabulary(op, req),
+    getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary, fetchFn: manager.llmFetch(1) }),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
     publish: (msg) => manager.publishEvent(msg),
@@ -112,7 +113,7 @@ exports.activate = (ctx) => {
     stateFile: core.stateFile("recorder-live-panel.json"),
     // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
     save: core.saveSettings,
-    openViewer: (folder, opts) => viewer?.open(folder, null, opts),
+    openViewer: (folder, a, b) => (a !== null && typeof a === "object" ? viewer?.open(folder, null, a) : viewer?.open(folder, a, b)), // (folder, { pack }) or (folder, rowIndex)
     onChange: () => ctx.ui.refreshMenu(),
     openSettings: () => core.openSettings("recorder"),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),

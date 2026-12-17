@@ -2061,6 +2061,10 @@
           "model": "",
           "autoTemplate": false
         },
+        "ask": {
+          "enabled": true,
+          "maxChunks": 12
+        },
         "vocabulary": {
           "enabled": true
         },
@@ -2324,6 +2328,18 @@
           "type": "boolean",
           "default": false,
           "description": "Pick the summary template from the meeting name and the number of participants (standup, 1:1, workshop, decision meeting) instead of always using the default. Off by default. A template chosen by hand in the viewer is remembered for that recording."
+        },
+        {
+          "path": "ask.enabled",
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Ask box in the recording viewer's library: type a question and the summary model answers it from your recordings, chat archives, summaries and notes, with clickable sources. Only the best matching excerpts (about 12,000 characters) are sent, to the summary endpoint you set, and only while recorder.summary.enabled is on. Default on."
+        },
+        {
+          "path": "ask.maxChunks",
+          "type": "number",
+          "default": 12,
+          "description": "The most excerpts (about six transcript lines or one summary section each) sent to the model for one question, 1 to 30. Also capped by about 12,000 characters. Default 12."
         },
         {
           "path": "transcribe.endpoint",

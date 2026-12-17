@@ -52,6 +52,10 @@ module.exports = {
           "model": "",
           "autoTemplate": false
         },
+        "ask": {
+          "enabled": true,
+          "maxChunks": 12
+        },
         "vocabulary": {
           "enabled": true
         },
@@ -243,6 +247,14 @@ module.exports = {
         "summary.autoTemplate": {
           "type": "boolean",
           "describe": "Pick the summary template from the meeting name and the number of participants (standup, 1:1, workshop, decision meeting) instead of always using the default. Off by default. A template chosen by hand in the viewer is remembered for that recording."
+        },
+        "ask.enabled": {
+          "type": "boolean",
+          "describe": "Show the Ask box in the recording viewer's library: type a question and the summary model answers it from your recordings, chat archives, summaries and notes, with clickable sources. Only the best matching excerpts (about 12,000 characters) are sent, to the summary endpoint you set, and only while recorder.summary.enabled is on. Default on."
+        },
+        "ask.maxChunks": {
+          "type": "number",
+          "describe": "The most excerpts (about six transcript lines or one summary section each) sent to the model for one question, 1 to 30. Also capped by about 12,000 characters. Default 12."
         },
         "transcribe.endpoint": {
           "type": "string",
@@ -454,7 +466,9 @@ module.exports = {
               "recorder.summary.provider",
               "recorder.summary.endpoint",
               "recorder.summary.model",
-              "recorder.summary.autoTemplate"
+              "recorder.summary.autoTemplate",
+              "recorder.ask.enabled",
+              "recorder.ask.maxChunks"
             ]
           },
           {
@@ -557,6 +571,12 @@ module.exports = {
       "recorder.splitOnNameChange": {
         "label": "Split when the meeting name changes",
         "note": "Reload the Teams page (Ctrl+R) after turning it on."
+      },
+      "recorder.ask.maxChunks": {
+        "label": "Excerpts per question",
+        "min": 1,
+        "max": 30,
+        "integer": true
       },
       "recorder.retention.days": {
         "label": "Prune after (days)",
@@ -699,6 +719,8 @@ module.exports = {
       "recorder.summary.endpoint",
       "recorder.summary.model",
       "recorder.summary.autoTemplate",
+      "recorder.ask.enabled",
+      "recorder.ask.maxChunks",
       "recorder.vocabulary.enabled",
       "recorder.pack.defaultFormat",
       "recorder.ocr.enabled",

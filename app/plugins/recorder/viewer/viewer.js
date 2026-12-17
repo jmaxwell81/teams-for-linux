@@ -32,6 +32,11 @@
     pick.value = S.data.meta.summaryTemplate && (S.data.templates ?? []).some((t) => t.id === S.data.meta.summaryTemplate) ? S.data.meta.summaryTemplate : "default";
     $("btn-summary").textContent = summarizeLabel();
     buildTranscript();
+    // Ask about this recording: only a finished one (a recording still running has no complete file), and only when the summary model is set up.
+    if (S.data.ask && meta.state !== "recording") {
+      $("rec-ask").hidden = false;
+      fns.initRecordingAsk();
+    }
 
     $("transcript-list").addEventListener("click", (e) => {
       const row = e.target.closest(".entry");

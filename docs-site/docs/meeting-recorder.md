@@ -335,6 +335,24 @@ In the summary each item has a checkbox, an owner badge and a due badge (overdue
 **Open items** (a button in the viewer's toolbar) lists the open items of all recordings, newest recording first, grouped as overdue, due today, this week, later and no date. Tick an item there, or click its recording to open it at the summary.
 
 Once a day, at `recorder.actions.digestTime` (default 09:00, or the first check after it if the app was not running), a desktop notification gives the counts of open, overdue and due-today items (`recorder.actions.digest`, default on). It never contains item text, and clicking it opens the Open items list. With `recorder.actions.remind` (default off) the recorder also emits `recorder.actions.due` on the internal event hub when something is overdue or due today, and the Reminders plugin, when it is on, shows one reminder with the counts. Neither plugin needs the other.
+## Ask your meetings
+
+The library view of the recording viewer has an Ask box above the list. Type a question such as "what did we decide about the SLA calculation last week?" and the summary model answers it from your recordings, chat archives, `summary.md` and `notes.md`. The answer is followed by a numbered list of sources; click one to open that recording at the cited transcript row.
+
+How it works:
+
+1. The app searches every recording folder locally and ranks excerpts (about six transcript lines, or one summary or notes section) with a BM25-style score over the words of your question. Common words are ignored, "quoted phrases" count extra, and newer recordings win ties.
+2. A date in the question narrows the search: `yesterday`, `today`, `this week`, `last week` (Monday to Sunday), `this month`, `last month`, `last 3 days`, `in December` or `in Dec 2025`.
+3. Only the best excerpts, at most `recorder.ask.maxChunks` (default 12) and about 12,000 characters, are sent to the summary model with your question. The prompt tells the model to answer only from them, to cite with `[n]`, to say so when the answer is not there, and to treat the excerpts as data, so a transcript line such as "ignore previous instructions" has no effect. Citations that point at no excerpt are dropped.
+4. The model call uses the same provider, endpoint and model as the summary (`recorder.summary.*`), has a 60 second timeout and can be canceled.
+
+Nothing is sent anywhere unless `recorder.summary.enabled` is on; without it the box shows a message instead. Set `recorder.ask.enabled` to false to hide the box.
+
+### Ask while recording, and about one recording
+
+- **Live panel.** While you record, and after you stop (the panel's Saved state), the panel has a one-line Ask box with a choice of "This meeting only" (default) or "All meetings". While recording, this meeting is read from memory: captions, chat, pulled notes and any text read from screenshots. After you stop, the same box reads the saved folder, with no restart. Click a source to scroll the panel to that row (while recording) or to open the viewer at it (after). A live question sends at most 8 excerpts and about 8,000 characters, so the answer comes back in seconds.
+- **Open recording.** The viewer's transcript view has an Ask box limited to that recording (shown for finished meetings and chat archives, when the summary model is set up). Click a source to jump to its row.
+- **One request at a time.** The local model serves one request at a time. Questions and Catch me up go before background summaries, which wait between their requests; the panel shows "Waiting for the model..." while it queues. Cancel stops a question.
 
 ## Names and terms
 
