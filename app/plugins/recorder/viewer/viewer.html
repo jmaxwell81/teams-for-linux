@@ -90,6 +90,17 @@
           </select>
         </label>
       </div>
+      <form class="ask" id="ask" hidden>
+        <div class="ask-row">
+          <input type="text" id="ask-input" maxlength="500" placeholder="Ask your meetings, e.g. what did we decide about the SLA calculation last week?" aria-label="Ask your meetings">
+          <button type="submit" class="btn" id="ask-go">Ask</button>
+          <button type="button" class="btn" id="ask-cancel" hidden>Cancel</button>
+        </div>
+        <div class="ask-result" id="ask-result" role="status" aria-live="polite" hidden>
+          <div class="ask-answer" id="ask-answer"></div>
+          <ol class="ask-sources" id="ask-sources"></ol>
+        </div>
+      </form>
       <div class="lib-note" id="lib-note"></div>
       <div class="maint" id="maint"></div>
       <div class="lib-list" id="lib-list" role="list"></div>

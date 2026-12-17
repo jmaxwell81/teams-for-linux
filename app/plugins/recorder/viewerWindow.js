@@ -10,8 +10,11 @@ const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
+const { askMeetings, MAX_QUESTION_CHARS } = require("./askMeetings");
+const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 
+const ASK_TIMEOUT_MS = 60 * 1000;
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
 /** Everything the viewer page needs, with file:// URLs for the media. */
@@ -65,6 +68,8 @@ class ViewerWindow {
   #vocabulary;
   #getRecentCount;
   #retention;
+  #getAskConfig;
+  #askAbort = null;
   #window = null;
   #folder = null;
   #focusIndex = null;
@@ -77,9 +82,11 @@ class ViewerWindow {
    * @param {(folder: string) => Promise<{ok: boolean, text?: string, error?: string}>} [o.summarize]
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
+   * @param {() => {enabled: boolean, maxChunks?: number, summary?: object}} [o.getAskConfig] - recorder.ask and recorder.summary, read at each question
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
+    this.#getAskConfig = getAskConfig;
     this.#vocabulary = vocabulary;
     this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
@@ -114,11 +121,49 @@ class ViewerWindow {
       return searchRecordings(this.#getSaveDir(), String(query).slice(0, 200));
     });
 
+    // Ask your meetings: answer a question (max 500 characters) from the recordings with the summary model, with clickable sources.
+    // scope "open" limits it to the open recording. Nothing is sent to the model unless recorder.summary is enabled and recorder.ask is on.
+    // A new question cancels the one still running.
+    this.#ipc.handle("plugin:recorder:local-viewer-ask", async (event, question, scope) => {
+      if (!fromViewer(event)) return { ok: false, error: "unavailable" };
+      if (typeof question !== "string" || question.trim().length === 0 || question.length > MAX_QUESTION_CHARS) return { ok: false, error: `Type a question of up to ${MAX_QUESTION_CHARS} characters.` };
+      const cfg = this.#getAskConfig();
+      if (cfg.enabled !== true) return { ok: false, error: "Ask your meetings is switched off (recorder.ask.enabled)." };
+      if (cfg.summary?.enabled !== true) return { ok: false, error: "No summary model is set up. Turn on the summary (recorder.summary.enabled) and point it at a model you run; the question is not sent anywhere until then." };
+      const scopeDir = scope === "open" && this.#folder && isInsideSaveDir(this.#getSaveDir(), this.#folder) ? this.#folder : null;
+      this.#askAbort?.abort();
+      const controller = new AbortController();
+      this.#askAbort = controller;
+      try {
+        return await askMeetings(question, {
+          saveDir: this.#getSaveDir(),
+          scopeDir,
+          maxChunks: cfg.maxChunks,
+          signal: controller.signal,
+          complete: (prompt, signal) => completeOnce(prompt, cfg.summary, { timeoutMs: ASK_TIMEOUT_MS, signal }),
+        });
+      } catch (error) {
+        console.warn("[Recorder] Ask failed", { code: error.code, name: error.name });
+        if (controller.signal.aborted) return { ok: false, canceled: true, error: "Canceled." };
+        if (error.name === "TimeoutError" || error.name === "AbortError") return { ok: false, error: "The model did not answer within 60 seconds." };
+        return { ok: false, error: "The summary model could not be reached. Check recorder.summary.endpoint and that the server is running." };
+      } finally {
+        if (this.#askAbort === controller) this.#askAbort = null;
+      }
+    });
+
+    // Cancel the question that is still being answered.
+    this.#ipc.handle("plugin:recorder:local-viewer-ask-cancel", (event) => {
+      if (!fromViewer(event) || !this.#askAbort) return false;
+      this.#askAbort.abort();
+      return true;
+    });
+
     // The recording list: newest `limit`, or every match of a filter over title, attendees and date.
     this.#ipc.handle("plugin:recorder:local-viewer-list", (event, query, limit) => {
-      if (!fromViewer(event)) return { items: [], limit: 15 };
+      if (!fromViewer(event)) return { items: [], limit: 15, ask: false };
       const fallback = this.#getRecentCount();
-      return { items: listRecordings(this.#getSaveDir(), { query: String(query ?? "").slice(0, 200), limit: Number(limit) || fallback }), limit: Number(limit) || fallback };
+      return { items: listRecordings(this.#getSaveDir(), { query: String(query ?? "").slice(0, 200), limit: Number(limit) || fallback }), limit: Number(limit) || fallback, ask: this.#getAskConfig().enabled === true };
     });
 
     // Back to the recording list.
@@ -262,6 +307,7 @@ class ViewerWindow {
 
   /** Remove the IPC handlers and close the window. */
   dispose() {
+    this.#askAbort?.abort();
     this.#ipc.dispose();
     this.#ipcRegistered = false;
     if (this.#window && !this.#window.isDestroyed()) this.#window.destroy();

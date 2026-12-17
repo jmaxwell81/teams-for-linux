@@ -16,15 +16,82 @@ function readTitleAndDate(dir) {
   }
 }
 
+/** The text of a file, or null when it is missing, unreadable or larger than MAX_FILE_BYTES. */
+function readTextFile(file, fsApi = fs) {
+  try {
+    if (fsApi.statSync(file).size > MAX_FILE_BYTES) return null;
+    return fsApi.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** The folder's date: meta.json recordedAt, else the YYYY-MM-DD the folder name starts with, else "". */
+function folderDate(recordedAt, folderName) {
+  if (recordedAt && !Number.isNaN(Date.parse(recordedAt))) return recordedAt;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(folderName);
+  return m ? `${m[1]}T12:00:00` : "";
+}
+
 /**
- * Case-insensitive search of transcript.md in every recording folder under
+ * Every recording folder as plain data for "Ask your meetings": title, date, kind (meeting or chat), the transcript rows
+ * (index = the ordinal the viewer scrolls to, time = the [mm:ss] label, continuation lines joined on), and the text of
+ * summary.md and notes.md. Newest first. `fsApi` is injectable for tests.
+ *
+ * @param {string} saveDir
+ * @param {{fsApi?: object}} [opts]
+ * @returns {Array<{dir: string, folder: string, title: string, date: string, kind: string, rows: Array<{index: number, time: string, text: string}>, summary: string, notes: string}>}
+ */
+function loadCorpus(saveDir, { fsApi = fs } = {}) {
+  let folders;
+  try {
+    folders = fsApi.readdirSync(saveDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  } catch {
+    return [];
+  }
+  folders.sort((a, b) => b.name.localeCompare(a.name));
+  const docs = [];
+  for (const folder of folders) {
+    const dir = path.join(saveDir, folder.name);
+    const transcript = readTextFile(path.join(dir, "transcript.md"), fsApi);
+    const summary = readTextFile(path.join(dir, "summary.md"), fsApi);
+    const notes = readTextFile(path.join(dir, "notes.md"), fsApi);
+    if (transcript === null && summary === null && notes === null) continue;
+    let meta = {};
+    try {
+      meta = JSON.parse(fsApi.readFileSync(path.join(dir, "meta.json"), "utf8"));
+    } catch {
+      // a folder without meta.json is still readable
+    }
+    const rows = [];
+    for (const line of (transcript ?? "").split("\n")) {
+      const m = /^\*\*\[([^\]]*)\]\*\*\s*(.*)$/.exec(line);
+      if (m) rows.push({ index: rows.length, time: m[1], text: m[2].replaceAll("**", "") });
+      else if (rows.length > 0 && line.trim()) rows.at(-1).text += ` ${line.trim()}`;
+    }
+    docs.push({
+      dir,
+      folder: folder.name,
+      title: meta.title || folder.name,
+      date: folderDate(meta.recordedAt, folder.name),
+      kind: /\bchat\b/i.test(folder.name) ? "chat" : "meeting",
+      rows,
+      summary: summary ?? "",
+      notes: (notes ?? "").replace(/^# [^\n]*\n+/, ""),
+    });
+  }
+  return docs;
+}
+
+/**
+ * Case-insensitive search of transcript.md, summary.md and notes.md in every recording folder under
  * saveDir. Each hit carries the folder, meeting title/date, and `index`: the
  * ordinal of the transcript row (rows start with "**[mm:ss]**") that the viewer
- * can scroll to.
+ * can scroll to (null for a summary.md or notes.md line); `source` says which file matched.
  *
  * @param {string} saveDir
  * @param {string} query
- * @returns {Array<{dir: string, folder: string, title: string, date: string, index: number, line: string}>}
+ * @returns {Array<{dir: string, folder: string, title: string, date: string, index: number|null, source: string, line: string}>}
  */
 function searchRecordings(saveDir, query) {
   const needle = String(query ?? "").trim().toLowerCase();
@@ -40,23 +107,23 @@ function searchRecordings(saveDir, query) {
   const hits = [];
   for (const folder of folders) {
     const dir = path.join(saveDir, folder.name);
-    const file = path.join(dir, "transcript.md");
-    let text;
-    try {
-      if (fs.statSync(file).size > MAX_FILE_BYTES) continue;
-      text = fs.readFileSync(file, "utf8");
-    } catch {
-      continue; // not a recording folder
-    }
     let info = null;
-    let row = -1;
-    for (const line of text.split("\n")) {
-      if (/^\*\*\[/.test(line)) row++;
-      if (row < 0 || !line.toLowerCase().includes(needle)) continue;
-      info ??= readTitleAndDate(dir);
-      hits.push({ dir, folder: folder.name, ...info, index: row, line: line.slice(0, 300) });
-      if (hits.length >= MAX_HITS) return hits;
+    let found = false;
+    // transcript.md rows count from the first "**[" line; summary.md and notes.md are searched line by line and open the recording at its top.
+    for (const [name, source] of [["transcript.md", "transcript"], ["summary.md", "summary"], ["notes.md", "notes"]]) {
+      const text = readTextFile(path.join(dir, name));
+      if (text === null) continue;
+      found = true;
+      let row = -1;
+      for (const line of text.split("\n")) {
+        if (source === "transcript" && /^\*\*\[/.test(line)) row++;
+        if ((source === "transcript" && row < 0) || !line.toLowerCase().includes(needle)) continue;
+        info ??= readTitleAndDate(dir);
+        hits.push({ dir, folder: folder.name, ...info, index: source === "transcript" ? row : null, source, line: line.slice(0, 300) });
+        if (hits.length >= MAX_HITS) return hits;
+      }
     }
+    if (!found) continue; // not a recording folder
   }
   return hits;
 }
@@ -119,4 +186,4 @@ function isInsideSaveDir(saveDir, candidate) {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-module.exports = { listRecordings, searchRecordings, isInsideSaveDir };
+module.exports = { loadCorpus, listRecordings, searchRecordings, isInsideSaveDir };

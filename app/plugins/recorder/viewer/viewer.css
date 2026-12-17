@@ -136,3 +136,15 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .autolink { color: var(--accent, #7b83eb); text-decoration: underline; cursor: pointer; }
 
 .notes-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; padding-top: 6px; user-select: text; }
+
+/* Ask your meetings (library) */
+.ask { margin: 0 0 12px; }
+.ask-row { display: flex; gap: 8px; }
+.ask-row input { flex: 1; min-width: 0; padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 12px; }
+.ask-result { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border, #444); border-radius: 6px; }
+.ask-answer { white-space: pre-wrap; line-height: 1.45; }
+.ask-answer.ask-error { color: #e06c75; }
+.ask-sources { margin: 10px 0 0; padding-left: 28px; }
+.ask-source { cursor: pointer; padding: 4px 0; }
+.ask-source:hover, .ask-source:focus { outline: none; background: rgba(127, 127, 127, 0.15); }
+.ask-source-head { display: flex; gap: 8px; justify-content: space-between; }

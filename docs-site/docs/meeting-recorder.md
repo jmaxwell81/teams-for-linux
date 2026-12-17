@@ -298,6 +298,19 @@ After each summary the recorder parses the **Action Items** section and writes `
 
 It runs after the transcript is saved. If the server is down or answers badly you get a notification and a log line, and nothing already saved changes. The transcript text goes to the address you configure; use a local server.
 
+## Ask your meetings
+
+The library view of the recording viewer has an Ask box above the list. Type a question such as "what did we decide about the SLA calculation last week?" and the summary model answers it from your recordings, chat archives, `summary.md` and `notes.md`. The answer is followed by a numbered list of sources; click one to open that recording at the cited transcript row.
+
+How it works:
+
+1. The app searches every recording folder locally and ranks excerpts (about six transcript lines, or one summary or notes section) with a BM25-style score over the words of your question. Common words are ignored, "quoted phrases" count extra, and newer recordings win ties.
+2. A date in the question narrows the search: `yesterday`, `today`, `this week`, `last week` (Monday to Sunday), `this month`, `last month`, `last 3 days`, `in December` or `in Dec 2025`.
+3. Only the best excerpts, at most `recorder.ask.maxChunks` (default 12) and about 12,000 characters, are sent to the summary model with your question. The prompt tells the model to answer only from them, to cite with `[n]`, to say so when the answer is not there, and to treat the excerpts as data, so a transcript line such as "ignore previous instructions" has no effect. Citations that point at no excerpt are dropped.
+4. The model call uses the same provider, endpoint and model as the summary (`recorder.summary.*`), has a 60 second timeout and can be canceled.
+
+Nothing is sent anywhere unless `recorder.summary.enabled` is on; without it the box shows a message instead. Set `recorder.ask.enabled` to false to hide the box.
+
 ## Names and terms
 
 Captions often get a surname or a product name wrong. **Names & terms** (a button in the live panel and in the viewer's top bar) keeps a list that fixes them for you. It has two kinds of entry:
