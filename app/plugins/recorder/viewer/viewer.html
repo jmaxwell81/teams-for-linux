@@ -22,6 +22,7 @@
     </div>
     <div class="actions">
       <button type="button" class="btn" id="btn-library" hidden>All recordings</button>
+      <button type="button" class="btn" id="btn-open-items" hidden title="Action items from your summaries that are not ticked off yet">Open items</button>
       <button type="button" class="btn" id="btn-rename" hidden>Rename</button>
       <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
       <select class="btn" id="summary-template" hidden aria-label="Summary template" title="Template used when you press Summarize"></select>
@@ -78,6 +79,14 @@
       <div class="transcript-list" id="transcript-list"></div>
     </div>
 
+    <section class="library" id="open-items" aria-label="Open action items" hidden>
+      <div class="lib-bar">
+        <button type="button" class="btn" id="btn-open-items-back">All recordings</button>
+        <h2 class="ai-heading">Open action items</h2>
+      </div>
+      <div id="open-items-body"></div>
+    </section>
+
     <section class="library" id="empty" aria-label="Recordings">
       <div class="lib-bar">
         <input type="search" id="lib-filter" placeholder="Filter by meeting, attendee or date (e.g. stand-up, Don, 2026-12-07)…" aria-label="Filter recordings">
@@ -112,6 +121,7 @@
   <script src="transcript.js"></script>
   <script src="player.js"></script>
   <script src="summary.js"></script>
+  <script src="actions.js"></script>
   <script src="library.js"></script>
   <script src="viewer.js"></script>
 </body>

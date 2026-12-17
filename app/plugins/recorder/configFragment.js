@@ -32,6 +32,11 @@ module.exports = {
           "keepStarred": true,
           "auto": false
         },
+        "actions": {
+          "digest": true,
+          "digestTime": "09:00",
+          "remind": false
+        },
         "endGraceSec": 20,
         "captionWatchdog": {
           "minutes": 3
@@ -162,6 +167,18 @@ module.exports = {
         "retention.auto": {
           "type": "boolean",
           "describe": "Prune old recordings by itself, at start and then daily, without asking. Off by default (dry run: the viewer lists what would go and Prune now asks you to confirm)."
+        },
+        "actions.digest": {
+          "type": "boolean",
+          "describe": "Once a day, at actions.digestTime, show a desktop notification with how many action items from your meeting summaries are still open and how many are overdue or due today (counts only; clicking it opens the Open items list in the recording viewer). Nothing is shown when none are open. Items are ticked off in the viewer. Default on."
+        },
+        "actions.digestTime": {
+          "type": "string",
+          "describe": "When the daily action item digest runs, as HH:MM in 24-hour local time (for example 09:00). If the app is not running then, it runs at the first check after that time, and never more than once a day. An invalid value counts as 09:00. Default 09:00."
+        },
+        "actions.remind": {
+          "type": "boolean",
+          "describe": "Also raise a reminder (through the Reminders plugin, when it is on) at the same time of day when action items are overdue or due today. The reminder shows counts only. Off by default."
         },
         "weekStart": {
           "type": "number",
@@ -321,6 +338,14 @@ module.exports = {
               "recorder.recentRecordings",
               "recorder.consentReminder",
               "recorder.splitOnNameChange"
+            ]
+          },
+          {
+            "title": "Action items",
+            "fields": [
+              "recorder.actions.digest",
+              "recorder.actions.digestTime",
+              "recorder.actions.remind"
             ]
           },
           {
@@ -514,6 +539,16 @@ module.exports = {
         "max": 120,
         "integer": true
       },
+      "recorder.actions.digest": {
+        "label": "Daily digest of open action items"
+      },
+      "recorder.actions.digestTime": {
+        "label": "Digest time (HH:MM)",
+        "allowEmpty": false
+      },
+      "recorder.actions.remind": {
+        "label": "Remind me of overdue and due-today items"
+      },
       "recorder.recentRecordings": {
         "label": "Recordings shown in the list",
         "min": 1,
@@ -601,6 +636,9 @@ module.exports = {
       "recorder.captureMeetingChat",
       "recorder.consentReminder",
       "recorder.splitOnNameChange",
+      "recorder.actions.digest",
+      "recorder.actions.digestTime",
+      "recorder.actions.remind",
       "recorder.retention.days",
       "recorder.retention.scope",
       "recorder.retention.keepAudio",

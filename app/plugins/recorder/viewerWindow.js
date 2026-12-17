@@ -5,7 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { buildShotsZip } = require("./shotsExport");
-const { parseActionItems, toMarkdown, toCsv } = require("./actionItems");
+const { toMarkdown, toCsv } = require("./actionItems");
+const { loadItems, setItemState } = require("./actionState");
+const { listOpenItems, groupOpenItems, countOpenItems } = require("./openItems");
 const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
@@ -68,6 +70,8 @@ class ViewerWindow {
   #window = null;
   #folder = null;
   #focusIndex = null;
+  #focus = null; // "summary": scroll to the summary when the recording opens
+  #view = null; // "open-items": the library opens on the open items list
   #ipcRegistered = false;
   #ipc = createIpcScope();
 
@@ -99,9 +103,10 @@ class ViewerWindow {
 
     // The viewer page asks for the folder it was opened on.
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
-      if (!fromViewer(event) || !this.#folder) return null;
+      if (!fromViewer(event)) return null;
+      if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, view: this.#view, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -128,10 +133,10 @@ class ViewerWindow {
       return true;
     });
 
-    // Open another recording (a search hit) at a transcript row.
-    this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index) => {
+    // Open another recording (a search hit) at a transcript row, or (focus "summary") at its summary.
+    this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index, focus) => {
       if (!fromViewer(event) || !isInsideSaveDir(this.#getSaveDir(), folder)) return false;
-      this.open(folder, Number.isInteger(index) ? index : null);
+      this.open(folder, Number.isInteger(index) ? index : null, { focus: focus === "summary" ? "summary" : null });
       return true;
     });
 
@@ -228,6 +233,22 @@ class ViewerWindow {
       return this.#actionItems(this.#folder);
     });
 
+    // Tick an action item off (or back on). The item is one of the open recording's, or of the recording `dir` named by the open items
+    // list; the main process checks the folder is inside the save folder and the id is an item of that summary before it writes actions.json.
+    this.#ipc.handle("plugin:recorder:local-viewer-action-done", (event, id, done, dir) => {
+      if (!fromViewer(event) || typeof done !== "boolean") return { ok: false, error: "unavailable" };
+      const folder = typeof dir === "string" && dir ? dir : this.#folder;
+      if (!folder) return { ok: false, error: "unavailable" };
+      return setItemState(this.#getSaveDir(), folder, id, { done });
+    });
+
+    // Every open action item across all recordings, grouped by due date (overdue, today, this week, later, no date), with counts.
+    this.#ipc.handle("plugin:recorder:local-viewer-open-items", (event) => {
+      if (!fromViewer(event)) return { ok: false, groups: [], counts: { open: 0, overdue: 0, today: 0 } };
+      const items = listOpenItems({ saveDir: this.#getSaveDir() });
+      return { ok: true, groups: groupOpenItems(items), counts: countOpenItems(items) };
+    });
+
     // Save the action items as .md or .csv through a save dialog (the main process writes the file; the page never names a path).
     this.#ipc.handle("plugin:recorder:local-viewer-save-action-items", async (event, format) => {
       if (!fromViewer(event) || !this.#folder) return { ok: false, error: "unavailable" };
@@ -253,7 +274,7 @@ class ViewerWindow {
 
   #actionItems(folder) {
     try {
-      const items = parseActionItems(fs.readFileSync(path.join(folder, "summary.md"), "utf8"));
+      const items = loadItems(folder);
       return { ok: true, items, markdown: toMarkdown(items), csv: toCsv(items) };
     } catch {
       return { ok: false, error: "There is no summary yet." };
@@ -285,10 +306,17 @@ class ViewerWindow {
     this.#window.webContents.send("plugin:recorder:local-viewer-summary", { status: this.#getSummaryStatus(folder), summary });
   }
 
-  /** Open (or re-point) the viewer. `folder` null opens search-only. */
-  open(folder = null, focusIndex = null) {
+  /** Open the viewer on the open action items list (the digest notification's click). */
+  openItems() {
+    this.open(null, null, { view: "open-items" });
+  }
+
+  /** Open (or re-point) the viewer. `folder` null opens search-only; `focus` "summary" scrolls to the summary; `view` "open-items" starts on that list. */
+  open(folder = null, focusIndex = null, { focus = null, view = null } = {}) {
     this.#folder = folder;
     this.#focusIndex = focusIndex;
+    this.#focus = focus;
+    this.#view = view;
     if (this.#window && !this.#window.isDestroyed()) {
       this.#window.webContents.reload();
       this.#window.show();

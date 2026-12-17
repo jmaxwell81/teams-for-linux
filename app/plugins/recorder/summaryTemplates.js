@@ -5,7 +5,7 @@ const fs = require("node:fs");
 // Summary templates: the instruction line and the markdown sections the model must fill in. Every template ends with an
 // "Action Items" section (added when a user template leaves it out) so the action-item export always has something to read.
 // `default` reproduces the format the summarizer always used.
-const ACTION_LINE = "- [Owner]: [task] (due: [date, only if one was stated])";
+const ACTION_LINE = "- [ ] [task] (Owner: [name, or Unassigned], due: [yyyy-mm-dd, only if a date was stated])";
 const ACTION_SECTION = { title: "Action Items", line: ACTION_LINE };
 
 const BUILTIN = [
@@ -67,7 +67,7 @@ const BUILTIN = [
   },
 ];
 
-const TAIL = `Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named and leave out the due part when no date was stated. If a section has nothing, write "- None".`;
+const TAIL = `Be concise. Only include items explicitly mentioned. Write "Unassigned" when no owner was named, and leave out the due part when no date was stated. Write each due date as yyyy-mm-dd, working out words like "Friday" or "next week" from the meeting DATE above. If a section has nothing, write "- None".`;
 
 /** Turn a user entry ({name, instruction, sections: ["Title" | {title, hint}]}) into a template, or null when unusable. */
 function normalizeUserTemplate(raw) {

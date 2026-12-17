@@ -9,9 +9,12 @@
     const body = $("summary-body");
     body.replaceChildren();
     let ul = null;
+    let inActions = false; // the Action Items bullets are drawn as a checklist (actions.js), not as plain bullets
+    let actionsBox = null;
     for (const raw of String(text || "").split("\n")) {
       const line = raw.trimEnd();
       const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+      if (inActions && !/^#{1,4}\s+/.test(line)) continue;
       if (bullet) {
         ul ??= body.appendChild(el("ul"));
         ul.append(el("li", null, bullet[1]));
@@ -19,9 +22,15 @@
       }
       ul = null;
       const heading = /^#{1,4}\s+(.*)$/.exec(line);
-      if (heading) body.append(el("h3", null, heading[1]));
+      inActions = false;
+      if (heading && /^action\s+items?\s*:?$/i.test(heading[1].trim()) && fns.renderActionList) {
+        body.append(el("h3", null, heading[1]));
+        actionsBox = body.appendChild(el("div", "ai-box"));
+        inActions = true;
+      } else if (heading) body.append(el("h3", null, heading[1]));
       else if (line.trim()) body.append(el("p", null, line));
     }
+    if (actionsBox) fns.renderActionList(actionsBox);
     summaryHasText = body.childNodes.length > 0;
     $("summary-actions").hidden = !/^#{1,6}\s*action\s+items?/im.test(String(text || ""));
     syncSummaryBlock();

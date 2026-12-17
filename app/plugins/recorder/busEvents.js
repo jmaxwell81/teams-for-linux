@@ -2,33 +2,18 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { extractItems } = require("./actionItems");
 
 // Payloads the recorder publishes on AppBus (spec: docs-site/docs/development/appbus-spec.md, "Recorder events").
 // Only names and titles that the user's own apps already hold; never transcript text.
 
 const cut = (v, n) => String(v ?? "").slice(0, n);
 
-/** Action items from the "## Action Items" section of a summary.md: "- [Owner]: [task] (due: [date])". */
-function parseActionItems(markdown) {
-  const m = /^##\s+Action Items\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(String(markdown ?? ""));
-  if (!m) return [];
-  const items = [];
-  for (const line of m[1].split("\n")) {
-    const b = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
-    if (!b || /^none\.?$/i.test(b[1])) continue;
-    let text = b[1];
-    let due = "";
-    const d = /\s*\((?:due|by)\s*:?\s*([^)]+)\)\s*\.?$/i.exec(text);
-    if (d) {
-      due = d[1].trim();
-      text = text.slice(0, d.index).trim();
-    }
-    const o = /^\**([^:*]{1,80}?)\**:\s+(.+)$/.exec(text);
-    const owner = o && !/^unassigned$/i.test(o[1].trim()) ? o[1].trim() : "";
-    items.push({ owner: cut(owner, 100), task: cut(o ? o[2] : text, 500), due: cut(due, 100) });
-    if (items.length >= 50) break;
-  }
-  return items;
+/** Action items from the "## Action Items" section of a summary.md (see actionItems.js); owner "" when unassigned, due as an ISO date when one could be worked out. */
+function parseActionItems(markdown, recordedAt = null) {
+  return extractItems(markdown, { recordedAt })
+    .slice(0, 50)
+    .map((i) => ({ owner: cut(i.owner, 100), task: cut(i.task, 500), due: cut(i.due || i.dueText, 100) }));
 }
 
 const readJson = (file) => {
@@ -69,7 +54,7 @@ function summaryReady(folder) {
   }
   const meta = readJson(path.join(String(folder ?? ""), "meta.json"));
   const data = { folder: base(folder), title: cut(meta?.title, 200), summaryPath: file };
-  const actionItems = parseActionItems(text);
+  const actionItems = parseActionItems(text, meta?.recordedAt);
   if (actionItems.length > 0) data.actionItems = actionItems;
   return { type: "recorder.summary.ready", data };
 }
