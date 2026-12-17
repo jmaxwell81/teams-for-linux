@@ -71,6 +71,12 @@
     window.Linkify.fill($("notes-body"), S.data.notes || "");
     if (S.data.summary) $("summary-block").open = true; // the summary and action items are what you came for: always shown open
     setSummaryStatus(S.data.summaryStatus);
+    // A summary, action item or notes hit opens its section and scrolls to it.
+    const block = S.data.focusBlock ? $(`${S.data.focusBlock}-block`) : null;
+    if (block && !block.hidden) {
+      block.open = true;
+      block.scrollIntoView({ block: "start" });
+    }
     if (Number.isInteger(S.data.focusIndex) && S.entryEls[S.data.focusIndex]) {
       const row = S.entryEls[S.data.focusIndex];
       setActive(S.data.focusIndex);
@@ -128,6 +134,7 @@
     input.addEventListener("blur", () => finish(true));
   });
 
+  fns.meaning.init();
   window.recorderViewer.load().then((loaded) => {
     S.data = loaded;
     if (S.data && S.data.meta) init();

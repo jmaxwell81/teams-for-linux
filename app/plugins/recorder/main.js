@@ -66,6 +66,7 @@ exports.activate = (ctx) => {
     summaryTemplatesFile: core.stateFile("recorder-summary-templates.json"),
     summaryHistoryFile: core.stateFile("recorder-summary-times.json"),
     vocabularyFile: core.stateFile("recorder-vocabulary.json"),
+    searchIndexDir: core.stateFile("recorder-search-index"),
     onShotAdded: (folder) => viewer?.reloadIfShowing(folder),
     // Interval screenshots of a saved region: one silent native-resolution grab of a monitor, the same backends as the manual Region.
     grabDisplay: (spec, opts) => snap.grabDisplay(spec, opts),
@@ -81,6 +82,7 @@ exports.activate = (ctx) => {
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
     vocabulary: (op, req) => manager.vocabulary(op, req),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
+    search: manager.searchIndex,
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({

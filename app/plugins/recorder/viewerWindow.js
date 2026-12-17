@@ -11,6 +11,7 @@ const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search"
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
+const { registerSearchIpc, FOCUS_BLOCKS } = require("./viewerSearchIpc");
 
 const VIEWER_DIR = path.join(__dirname, "viewer");
 
@@ -65,6 +66,8 @@ class ViewerWindow {
   #vocabulary;
   #getRecentCount;
   #retention;
+  #search;
+  #focusBlock = null;
   #window = null;
   #folder = null;
   #focusIndex = null;
@@ -78,8 +81,10 @@ class ViewerWindow {
    * @param {(folder: string, bytes: Uint8Array) => {ok: boolean, error?: string}} [o.addImage] - add an image to a recording (RecorderManager.addManualShot)
    * @param {(folder: string, req: object) => {ok: boolean, entry?: object, error?: string}} [o.editEntry] - replace a row's text (RecorderManager.editEntry)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
+   * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) } }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, vocabulary = null, retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, search = null }) {
+    this.#search = search;
     this.#vocabulary = vocabulary;
     this.#retention = retention;
     this.#getSummaryStatus = getSummaryStatus;
@@ -101,7 +106,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-load", (event) => {
       if (!fromViewer(event) || !this.#folder) return null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focusBlock: this.#focusBlock, canSummarize: this.#summarize !== null, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -129,9 +134,10 @@ class ViewerWindow {
     });
 
     // Open another recording (a search hit) at a transcript row.
-    this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index) => {
+    // `block` (summary or notes) opens that section instead of a row.
+    this.#ipc.handle("plugin:recorder:local-viewer-open", (event, folder, index, block) => {
       if (!fromViewer(event) || !isInsideSaveDir(this.#getSaveDir(), folder)) return false;
-      this.open(folder, Number.isInteger(index) ? index : null);
+      this.open(folder, Number.isInteger(index) && index >= 0 ? index : null, FOCUS_BLOCKS.has(block) ? block : null);
       return true;
     });
 
@@ -247,6 +253,9 @@ class ViewerWindow {
     // Stop the open recording's summary (running or waiting); no automatic retry follows.
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
 
+    // Meaning search, index status and rebuild (viewerSearchIpc.js).
+    registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
+
     // Disk use, star, retention prune and Clean up names (viewerMaintenance.js).
     registerMaintenanceIpc({ ipc: this.#ipc, fromViewer, getWindow: () => this.#window, getSaveDir: this.#getSaveDir, retention: this.#retention });
   }
@@ -285,10 +294,11 @@ class ViewerWindow {
     this.#window.webContents.send("plugin:recorder:local-viewer-summary", { status: this.#getSummaryStatus(folder), summary });
   }
 
-  /** Open (or re-point) the viewer. `folder` null opens search-only. */
-  open(folder = null, focusIndex = null) {
+  /** Open (or re-point) the viewer. `folder` null opens search-only; `focusBlock` is "summary" or "notes" to open that section. */
+  open(folder = null, focusIndex = null, focusBlock = null) {
     this.#folder = folder;
     this.#focusIndex = focusIndex;
+    this.#focusBlock = focusBlock;
     if (this.#window && !this.#window.isDestroyed()) {
       this.#window.webContents.reload();
       this.#window.show();

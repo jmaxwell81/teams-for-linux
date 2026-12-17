@@ -2059,6 +2059,14 @@
         "vocabulary": {
           "enabled": true
         },
+        "search": {
+          "mode": "local",
+          "embeddings": {
+            "endpoint": "",
+            "model": "",
+            "apiKey": ""
+          }
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -2303,6 +2311,35 @@
           "type": "boolean",
           "default": true,
           "description": "Use your saved names and terms (Names & terms in the live panel and the viewer): replacement rules and very safe one-letter spelling fixes of saved names are applied to captions and speech-to-text as they are recorded, the editor offers to save a word you corrected, and the summary prompt lists them. On by default; the list itself is kept in recorder-vocabulary.json in the app data folder."
+        },
+        {
+          "path": "search.mode",
+          "type": "string",
+          "default": "local",
+          "description": "Meaning search in the recordings viewer: an index of every transcript, summary, action item, note, chat archive and screenshot text, kept in recorder-search-index in the app data folder (never in a recording folder) and refreshed quietly in the background. local (default) works offline with nothing to install, but it is fuzzy wording, not real meaning: it finds typos, plurals and word endings, not synonyms. endpoint uses an embedding server you run (recorder.search.embeddings.*) for real semantic search. off builds no index.",
+          "choices": [
+            "off",
+            "local",
+            "endpoint"
+          ]
+        },
+        {
+          "path": "search.embeddings.endpoint",
+          "type": "string",
+          "default": "",
+          "description": "Base URL of an OpenAI-compatible embeddings server for search.mode endpoint, e.g. http://127.0.0.1:11434 (Ollama) or a llama-server started with --embeddings. The app calls POST /v1/embeddings. Every passage of every recording is sent there to be indexed, so use a server on this machine; a server on another machine receives your meeting text, and the viewer says so."
+        },
+        {
+          "path": "search.embeddings.model",
+          "type": "string",
+          "default": "",
+          "description": "Embedding model name sent to the server, e.g. bge-m3 (Ollama) or nomic-embed-text. Changing it re-indexes everything."
+        },
+        {
+          "path": "search.embeddings.apiKey",
+          "type": "string",
+          "default": "",
+          "description": "Bearer key for the embeddings server, if it needs one. Stored in config.json as plain text, so leave it empty for a server on this machine. Never sent over plain http to another machine."
         },
         {
           "path": "livePanel.enabled",

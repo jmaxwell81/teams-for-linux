@@ -6,15 +6,11 @@
   const { $, el, fns } = window.ViewerCommon;
   // ── Search across recordings ──────────────────────────────────────────────
   let searchTimer = null;
-  function runGlobalSearch() {
-    const box = $("global-results");
-    const q = $("global-search").value.trim();
-    if (q.length < 2) {
-      box.hidden = true;
-      return;
-    }
+  // Text search: the titles, attendees and dates of recordings plus every transcript line that contains the words.
+  function runTextSearch(box, q, note) {
     Promise.all([window.recorderViewer.list(q, 0), window.recorderViewer.search(q)]).then(([listed, found]) => {
       box.replaceChildren();
+      if (note) box.append(el("div", "note", note));
       const hits = [
         ...listed.items.map((r) => ({ dir: r.dir, folder: r.folder, title: r.title, date: r.date, index: null, line: [r.participants.slice(0, 6).join(", "), `${r.minutes} min`].filter(Boolean).join(" · ") })),
         ...found,
@@ -33,6 +29,22 @@
       }
       box.hidden = false;
     });
+  }
+
+  async function runGlobalSearch() {
+    const box = $("global-results");
+    const q = $("global-search").value.trim();
+    if (q.length < 2) {
+      box.hidden = true;
+      return;
+    }
+    if (fns.meaning.mode() === "meaning") {
+      const res = await fns.meaning.run(box, q);
+      if (res.ok) return;
+      runTextSearch(box, q, res.note);
+      return;
+    }
+    runTextSearch(box, q);
   }
 
   // ── Recording list (shown when no recording is open) ──────────────────────
