@@ -106,8 +106,8 @@ function buildModel({ io, options, now = Date.now }) {
   const notes = options.notes ? text(io.read("notes.md")).replace(/^# [^\n]*\n+/, "").trim() : "";
   const transcript = options.transcript
     ? sliceTranscript(meta.transcript, options.fromMs, options.toMs)
-        .filter((r) => r && r.source !== "shot" && text(r.text).trim())
-        .map((r) => ({ elapsed: text(r.elapsed) || msToTimestamp(num(r.timestamp) ?? 0), author: text(r.author), text: text(r.text) }))
+        .filter((r) => r && r.source !== "shot" && (r.source === "mark" || text(r.text).trim()))
+        .map((r) => ({ elapsed: text(r.elapsed) || msToTimestamp(num(r.timestamp) ?? 0), author: text(r.author), text: text(r.text) || (r.source === "mark" ? "(flagged this moment)" : "") }))
     : [];
   const byName = new Map(listPackImages(meta).map((i) => [i.file, i]));
   const images = options.images.map((f) => byName.get(f)).filter((i) => i && io.imagePath(i.file));

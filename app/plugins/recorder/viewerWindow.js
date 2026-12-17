@@ -71,6 +71,7 @@ class ViewerWindow {
   #readText;
   #cancelReadText;
   #editEntry;
+  #bookmarks;
   #vocabulary;
   #getRecentCount;
   #retention;
@@ -97,12 +98,13 @@ class ViewerWindow {
    * @param {(folder: string, onProgress: (p: object) => void) => Promise<object>} [o.readText] - read the text on the recording's screenshots (RecorderManager.readTextFromScreenshots); null when unavailable
    * @param {(folder: string) => boolean} [o.cancelReadText] - stop that run (RecorderManager.cancelReadText)
    * @param {() => {enabled: boolean, maxChunks?: number, summary?: object}} [o.getAskConfig] - recorder.ask and recorder.summary, read at each question
+   * @param {{add: (folder: string, timestamp: number, label: string) => object, remove: (folder: string, uid: string) => object}} [o.bookmarks] - add and delete bookmarks of the open recording (RecorderManager.addBookmark / deleteBookmark)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
     this.#getPackFormat = getPackFormat;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
@@ -113,6 +115,7 @@ class ViewerWindow {
     this.#cancelSummary = cancelSummary;
     this.#addImage = addImage;
     this.#editEntry = editEntry;
+    this.#bookmarks = bookmarks;
     this.#readText = readText;
     this.#cancelReadText = cancelReadText;
     this.#getSaveDir = getSaveDir;
@@ -272,6 +275,21 @@ class ViewerWindow {
       const expected = typeof req.expected === "string" ? req.expected : undefined;
       const done = this.#editEntry(this.#folder, { uid, index, expected, text: req.text });
       return done.ok ? { ok: true, entry: { uid: done.entry.uid, text: done.entry.text, corrected: true }, suggestions: done.suggestions ?? [] } : { ok: false, error: String(done.error ?? "failed") };
+    });
+
+    // Drop a bookmark into the open recording at the playhead (ms into the recording) with an optional label. The folder is the one this
+    // window was opened on, never a path from the page.
+    this.#ipc.handle("plugin:recorder:local-viewer-add-bookmark", (event, ms, label) => {
+      if (!fromViewer(event) || !this.#folder || !this.#bookmarks || !isInsideSaveDir(this.#getSaveDir(), this.#folder) || !Number.isFinite(ms)) return { ok: false, error: "unavailable" };
+      const done = this.#bookmarks.add(this.#folder, Math.max(0, ms), String(label ?? "").slice(0, 500));
+      return done.ok ? { ok: true, entry: done.entry } : { ok: false, error: String(done.error ?? "failed") };
+    });
+
+    // Delete one bookmark (by uid) of the open recording.
+    this.#ipc.handle("plugin:recorder:local-viewer-delete-bookmark", (event, uid) => {
+      if (!fromViewer(event) || !this.#folder || !this.#bookmarks || !isInsideSaveDir(this.#getSaveDir(), this.#folder) || typeof uid !== "string" || uid.length === 0 || uid.length > 64) return { ok: false, error: "unavailable" };
+      const done = this.#bookmarks.remove(this.#folder, uid);
+      return done.ok ? { ok: true } : { ok: false, error: String(done.error ?? "failed") };
     });
 
     // Read the text on the open recording's screenshots that have none yet (tesseract; see ocrBatch.js). The folder is the one this

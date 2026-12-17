@@ -11,6 +11,7 @@ const { shotEntry, autoShotEntry, nextManualName } = require("./snap/entry");
 const { newUid, cleanEditText, findEntry } = require("./edit");
 const { deriveTitle } = require("./naming");
 const { cleanOcrText } = require("./ocr");
+const { markEntry, bookmarksOf } = require("./bookmarks");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -79,6 +80,7 @@ class RecorderSession {
   #transcript = [];
   #asr = []; // speech-to-text rows, kept apart so renderer indices stay valid
   #manual = []; // images the user added by hand (source "shot"), kept apart for the same reason
+  #marks = []; // bookmarks (source "mark"), kept apart like the images so renderer indices stay valid
   #shots = [];
   #shotDigests = new Set();
   #endTime = null;
@@ -210,7 +212,7 @@ class RecorderSession {
     const found = findEntry(rows, req);
     if (!found.ok) return found;
     const entry = rows[found.index];
-    const clean = cleanEditText(req?.text, { shot: entry.source === "shot" });
+    const clean = cleanEditText(req?.text, { shot: entry.source === "shot" || entry.source === "mark" });
     if (!clean.ok) return clean;
     const before = entry.text;
     entry.text = clean.text;
@@ -256,6 +258,25 @@ class RecorderSession {
   }
 
   /**
+   * Drop a bookmark at `timestamp` ms into the meeting (default: now) with an optional one-line label. Kept out of #transcript
+   * like the images; the label can be edited later through editEntry.
+   * @returns {object} the transcript row
+   */
+  addBookmark({ label = "", timestamp = Date.now() - this.#startTime } = {}) {
+    const entry = markEntry({ label, timestamp });
+    this.#marks.push(entry);
+    return entry;
+  }
+
+  /** Delete one bookmark (by uid) of the running recording. @returns {{ok: true} | {ok: false, error: string}} */
+  removeBookmark(uid) {
+    const at = typeof uid === "string" && uid ? this.#marks.findIndex((e) => e.uid === uid) : -1;
+    if (at < 0) return { ok: false, error: "That bookmark is no longer in the recording." };
+    this.#marks.splice(at, 1);
+    return { ok: true };
+  }
+
+  /**
    * Attach the text read from a screenshot (ocr.js) to its row, by image file name. The text is tidied and capped again here
    * (never trusted); "" records that the image was read and held nothing, so it is not read twice. A row that was deleted
    * meanwhile is simply not found. A timed screenshot has a row only with recorder.screenshotsInline.
@@ -270,7 +291,7 @@ class RecorderSession {
 
   /** Captions, chat, speech-to-text and manual image rows in time order, as written to disk. */
   merged() {
-    return [...this.#transcript, ...this.#asr, ...this.#manual].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    return [...this.#transcript, ...this.#asr, ...this.#manual, ...this.#marks].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
   /**
@@ -337,6 +358,7 @@ class RecorderSession {
       settings: this.#settings,
       participants,
       shots: this.#shots,
+      bookmarks: bookmarksOf(this.#marks),
       hasAudio: this.#hasAudio,
       hasNotes: this.#notes !== "",
       audioOffsetMs: this.#audioOffsetMs,
@@ -359,7 +381,7 @@ class RecorderSession {
   }
 
   checkpoint() {
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#shots.length === 0) return;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
     if (this.#notes) writeFileAtomic(path.join(this.#dir, "notes.md"), `# Meeting notes\n\n${this.#notes}\n`);
@@ -408,7 +430,7 @@ class RecorderSession {
     this.#nameFromParticipants(selfName);
     this.#state = "complete";
     this.#renameForLateTitle();
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#shots.length === 0) return null;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#shots.length === 0) return null;
     this.checkpoint();
     return this.#dir;
   }

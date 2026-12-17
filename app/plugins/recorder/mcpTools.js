@@ -45,6 +45,12 @@ const TOOLS = [
     description: "Summarize (or re-summarize) a finished recording through the recorder's summary queue. Returns at once with the status; poll recorder_get_summary for the result. Needs recorder.summary.enabled. Optional template id (see the error text for the valid ids).",
     inputSchema: obj({ folder: FOLDER, template: str("Summary template id, e.g. default, standup, one-on-one.", { maxLength: 60 }) }, ["folder"]),
   },
+  {
+    name: "recorder_get_bookmarks",
+    write: false,
+    description: "The moments the user flagged with a bookmark while the meeting ran: elapsed time, timestamp in ms and the label (may be empty). Use them to see what mattered to the user.",
+    inputSchema: obj({ folder: FOLDER }, ["folder"]),
+  },
   { name: "recorder_list_vocabulary", write: false, description: "The recorder's names and terms list: replacement rules (from -> to) and plain known-good terms, applied to captions and given to the summary.", inputSchema: obj({}) },
   {
     name: "recorder_add_vocabulary",
@@ -226,6 +232,16 @@ function createRecorderTools({ manager, saveDir }) {
       if (r.error) return fail(r.error);
       const f = readInside(r.real, "notes.md");
       return f ? textResult({ ok: true, folder: a.folder }, f.text, f.cut) : { ok: true, folder: a.folder, text: null, note: "this recording has no notes" };
+    },
+
+    recorder_get_bookmarks(a) {
+      const r = resolveFolder(dirOf(), a.folder);
+      if (r.error) return fail(r.error);
+      const meta = readMeta(r.real);
+      if (!meta) return fail("recording not found");
+      const rows = Array.isArray(meta.transcript) ? meta.transcript : [];
+      const bookmarks = rows.filter((e) => e?.source === "mark").slice(0, 200).map((e) => ({ elapsed: String(e.elapsed ?? ""), timestampMs: Number(e.timestamp) || 0, label: clip(String(e.text ?? ""), 500) }));
+      return fit({ ok: true, folder: a.folder, bookmarks }, "bookmarks");
     },
 
     recorder_search(a) {

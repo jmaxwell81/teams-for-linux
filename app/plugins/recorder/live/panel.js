@@ -120,8 +120,9 @@
   const ARM_MS = 4000;
   function paintDelete(b, uid, elapsed) {
     const on = armed?.uid === uid;
+    const what = b.dataset.kind === "mark" ? "bookmark" : "screenshot";
     b.textContent = on ? "Delete?" : "Delete";
-    b.setAttribute("aria-label", on ? `Press again to delete the screenshot at ${elapsed}` : `Delete the screenshot at ${elapsed}`);
+    b.setAttribute("aria-label", on ? `Press again to delete the ${what} at ${elapsed}` : `Delete the ${what} at ${elapsed}`);
     b.classList.toggle("armed", on);
   }
   function disarm() {
@@ -134,7 +135,8 @@
   function deleteButton(r) {
     const b = el("button", "edit-btn del-btn", "Delete");
     b.type = "button";
-    b.title = "Delete this screenshot";
+    b.dataset.kind = r.source;
+    b.title = r.source === "mark" ? "Delete this bookmark" : "Delete this screenshot";
     paintDelete(b, r.uid, r.elapsed);
     b.addEventListener("click", async (event) => {
       event.stopPropagation();
@@ -149,7 +151,7 @@
       b.disabled = true;
       let res;
       try {
-        res = await api.deleteShot(r.uid);
+        res = await (r.source === "mark" ? api.deleteBookmark(r.uid) : api.deleteShot(r.uid));
       } catch {
         res = { ok: false, error: "Could not delete." };
       }
@@ -163,10 +165,10 @@
   }
 
   function row(r) {
-    const e = el("div", `row ${r.source}${r.auto ? " auto" : ""}`);
+    const e = el("div", `row ${r.source === "mark" ? "bookmark" : r.source}${r.auto ? " auto" : ""}`);
     if (r.uid) e.dataset.uid = r.uid;
     const head = el("div", "row-head");
-    head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.author || "Unknown"), el("span", "time", r.elapsed));
+    head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.source === "mark" ? "\u{1F516} Bookmark" : r.author || "Unknown"), el("span", "time", r.elapsed));
     if (r.corrected) {
       const mark = el("span", "mark", "\u270E");
       mark.title = "corrected by you";
@@ -176,12 +178,12 @@
     }
     if (r.source === "chat") head.append(el("span", "tag", r.sentAt ? `chat ${new Date(r.sentAt).toTimeString().slice(0, 5)}` : "chat"));
     else if (r.source === "asr") head.append(el("span", "tag", "speech-to-text"));
-    if (r.uid && r.source === "shot") head.append(deleteButton(r));
+    if (r.uid && (r.source === "shot" || r.source === "mark")) head.append(deleteButton(r));
     if (r.uid && !r.cut) {
       const pencil = el("button", "edit-btn", "Edit");
       pencil.type = "button";
       pencil.title = "Edit this line (or double-click it)";
-      pencil.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}`);
+      pencil.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}`);
       head.append(pencil);
     }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
@@ -257,7 +259,7 @@
     const ta = el("textarea", "edit-box");
     ta.value = r.text;
     ta.rows = 1;
-    ta.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    ta.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
     const err = el("div", "edit-err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -503,6 +505,7 @@
     if ($("pull-out").textContent !== "Reading the chat...") $("btn-pull").disabled = !live.recording;
     if ($("pull-out").textContent !== "Reading the notes...") $("btn-notes").disabled = !live.recording;
     if (!clearBusy) $("btn-clear").disabled = !live.recording;
+    $("btn-mark").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("btn-pause").hidden = !live.recording;
@@ -650,6 +653,50 @@
     }
   });
   $("btn-pause").addEventListener("click", () => api.pause());
+  // Mark: flags this moment at once; a small box then takes an optional label, saved onto the same row through the edit path.
+  let markUid = null;
+  const markBox = $("mark-label");
+  async function saveMarkLabel() {
+    const uid = markUid;
+    const label = markBox.value.trim();
+    markUid = null;
+    markBox.hidden = true;
+    markBox.value = "";
+    if (uid && label) {
+      const res = await api.edit(uid, label).catch(() => null);
+      if (!res?.ok) $("pull-out").textContent = "Could not save the label.";
+    }
+  }
+  $("btn-mark").addEventListener("click", async () => {
+    if (markUid) await saveMarkLabel(); // text typed for the last one goes to it first
+    let res;
+    try {
+      res = await api.addBookmark("");
+    } catch {
+      res = null;
+    }
+    $("pull-out").textContent = res?.ok ? `Bookmark added at ${res.elapsed}.` : String(res?.error || "Could not add the bookmark.");
+    if (!res?.ok) return;
+    markUid = res.uid;
+    markBox.hidden = false;
+    markBox.focus();
+  });
+  markBox.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveMarkLabel();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation(); // dismisses the box, not the panel
+      markUid = null;
+      markBox.hidden = true;
+      markBox.value = "";
+    }
+  });
+  markBox.addEventListener("blur", () => {
+    if (markUid) saveMarkLabel();
+  });
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");
     const out = $("pull-out");

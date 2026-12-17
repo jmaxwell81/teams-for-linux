@@ -9,6 +9,7 @@ const { checkImage } = require("./image");
 const { shotEntry, nextManualName, SHOT_FILE } = require("./entry");
 const { newUid, cleanEditText, findEntry } = require("../edit");
 const { cleanOcrText } = require("../ocr");
+const { markEntry, bookmarksOf } = require("../bookmarks");
 
 function insideReal(saveDir, folder) {
   try {
@@ -26,7 +27,7 @@ function writeTranscript(folder, meta, transcript, start) {
   } catch {
     // none pulled
   }
-  writeFileAtomic(path.join(folder, "meta.json"), JSON.stringify({ ...meta, transcript }, null, 2));
+  writeFileAtomic(path.join(folder, "meta.json"), JSON.stringify({ ...meta, bookmarks: bookmarksOf(transcript), transcript }, null, 2));
   writeFileAtomic(
     path.join(folder, "transcript.md"),
     buildMarkdown({
@@ -68,7 +69,7 @@ function editInFinishedRecording({ folder, saveDir, uid, index, expected, text }
     const found = findEntry(meta.transcript, { uid, index, expected });
     if (!found.ok) return found;
     const entry = meta.transcript[found.index];
-    const clean = cleanEditText(text, { shot: entry.source === "shot" });
+    const clean = cleanEditText(text, { shot: entry.source === "shot" || entry.source === "mark" });
     if (!clean.ok) return clean;
     const before = entry.text;
     entry.text = clean.text;
@@ -143,6 +144,40 @@ function removeShotFromFinishedRecording({ folder, saveDir, uid }) {
   }
 }
 
+/**
+ * Add a bookmark to a FINISHED recording at `timestamp` ms into it (the viewer passes the playhead); rows stay in time order.
+ * Same folder rules as the other edits. @returns {{ok: true, entry: object, transcript: object[]} | {ok: false, error: string}}
+ */
+function addBookmarkToFinishedRecording({ folder, saveDir, label = "", timestamp = 0 }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const { meta } = got;
+    const entry = markEntry({ label, timestamp });
+    const transcript = [...meta.transcript, entry].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    writeTranscript(folder, meta, transcript, Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt));
+    return { ok: true, entry, transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+/** Remove one bookmark (by uid) of a FINISHED recording. @returns {{ok: true, transcript: object[]} | {ok: false, error: string}} */
+function removeBookmarkFromFinishedRecording({ folder, saveDir, uid }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const { meta } = got;
+    const at = typeof uid === "string" && uid ? meta.transcript.findIndex((e) => e?.uid === uid && e.source === "mark") : -1;
+    if (at < 0) return { ok: false, error: "That bookmark is no longer in the recording." };
+    const transcript = meta.transcript.filter((_, i) => i !== at);
+    writeTranscript(folder, meta, transcript, Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt));
+    return { ok: true, transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 /** meta.json of a FINISHED meeting recording inside the save dir (also through a link), or why not. Used by the OCR functions below. */
 function readFinishedMeta({ folder, saveDir }) {
   if (!isInsideSaveDir(saveDir, folder) || !insideReal(saveDir, folder)) return { ok: false, error: "That recording is not in the recordings folder." };
@@ -203,4 +238,4 @@ function setOcrInFinishedRecording({ folder, saveDir, results, maxChars }) {
   }
 }
 
-module.exports = { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };
+module.exports = { addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };

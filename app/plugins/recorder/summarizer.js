@@ -5,6 +5,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./session");
 const templates = require("./summaryTemplates");
 const { parseActionItems } = require("./actionItems");
+const { bookmarkHintBlock } = require("./bookmarks");
 
 // Ported from the Teams Meeting Documenter's llm.js (prompts and the
 // chunk/map/reduce flow). Only local servers are supported here: Ollama and any
@@ -18,6 +19,7 @@ const MAX_ANSWER_TOKENS = 4096;
 /** One prompt line; chat rows are tagged and carry their attachment names so the summary can mention them. */
 function promptLine(e) {
   // An image the user added by hand: the model cannot see it, but the caption says what was on screen.
+  if (e.source === "mark") return `[${e.elapsed || ""}] (the user flagged this moment${e.text ? `: ${e.text}` : ""})`;
   if (e.source === "shot") return `[${e.elapsed || ""}] (screenshot${e.text ? `: ${e.text}` : ""})`;
   const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? ` [attached: ${e.attachments.join(", ")}]` : "";
   return `[${e.elapsed || ""}] ${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}: ${e.text || ""}${files}`;
@@ -59,7 +61,7 @@ SCREENSHOT_TEXT>>>
 }
 
 function participantsOf(meta) {
-  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot").map((e) => e.author).filter(Boolean))];
+  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot" && e.source !== "mark").map((e) => e.author).filter(Boolean))];
 }
 
 /** The opening line(s) of each analyst prompt, the one place the role and the template's instruction are composed. */
@@ -254,7 +256,7 @@ async function summarizeMeta(meta, cfg, { fetchFn = fetch, timeoutMs = REQUEST_T
   const full = lines.join("\n");
   const call = (prompt) => complete(withVocabulary(prompt, vocabulary), resolved, fetchFn, timeoutMs, signal);
 
-  const shotText = screenshotTextBlock(meta);
+  const shotText = screenshotTextBlock(meta) + bookmarkHintBlock(meta); // both go with the final prompt (the whole summary, or the merge of the parts)
   if (full.length <= chunkChars) return call(buildSummaryPrompt(meta, full, template, shotText));
 
   const chunks = chunkByChars(lines, chunkChars);

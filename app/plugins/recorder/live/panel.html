@@ -46,10 +46,12 @@
         <option value="90">90 sec</option>
         <option value="120">2 min</option>
       </select>
+      <button type="button" id="btn-mark" class="btn sm" title="Flag this moment of the meeting (a bookmark); you can type a short label for it afterwards. The global shortcut does the same without a label.">&#128278; Mark</button>
       <button type="button" id="btn-pull" class="btn sm" title="Read the open meeting chat now and add it to this recording">Pull chat</button>
       <button type="button" id="btn-notes" class="btn sm" title="Read the meeting's Notes tab (open it first) and save it with this recording">Pull notes</button>
       <button type="button" id="btn-clear" class="btn sm" title="Throw away everything recorded so far and start again from now">Start over</button>
     </div>
+    <input type="text" id="mark-label" maxlength="500" hidden placeholder="Label for the bookmark (Enter saves, Esc skips)" aria-label="Label for the bookmark just added">
     <span id="pull-out" class="elapsed note" role="status"></span>
     <div class="row-line chat-save" id="chat-save">
       <select id="chat-range" aria-label="How far back to record the chat" title="How far back Record this chat goes">
