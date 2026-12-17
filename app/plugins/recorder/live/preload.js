@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   onAskStatus: (callback) => ipcRenderer.on("plugin:recorder:local-live-ask-status", (_event, status) => callback(status)),
   pullChat: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-chat"),
   archiveChat: (range) => ipcRenderer.invoke("plugin:recorder:local-live-archive-chat", String(range)),
+  pause: () => ipcRenderer.invoke("plugin:recorder:local-live-pause"),
   clearRecording: () => ipcRenderer.invoke("plugin:recorder:local-live-clear"),
   pullNotes: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-notes"),
   openPack: () => ipcRenderer.invoke("plugin:recorder:local-live-open-pack"),

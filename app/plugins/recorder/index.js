@@ -59,6 +59,7 @@ class RecorderManager {
   #stageRect = null;
   #checkpointTimer = null;
   #stopping = false;
+  #paused = false; // pause(): nothing is recorded (captions, chat, audio, timed screenshots) until resume()
   #asrQueue = null;
   #merger = new CaptionMerger();
   #vocab = null; // the saved names and terms (vocabulary.js), created with the first use
@@ -394,6 +395,7 @@ class RecorderManager {
     options.captionWarning = this.isRecording() ? this.#watchdog.warning : "";
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
     options.consentReminder = Boolean(s) && this.#consentReminder;
+    options.paused = Boolean(s) && this.#paused;
     if (s) {
       return { recording: true, title: s.title, startTime: s.startTime, elapsed: Date.now() - s.startTime, rows: withShotSrc(windowRows(s.merged()), s.dir), folder: s.dir, ...options };
     }
@@ -645,6 +647,7 @@ class RecorderManager {
   // Screenshots, their source, interval and audio take effect in the recording that is running, not at the next one.
   // Audio needs the page to have loaded with recorder.audio on (the page only taps media then).
   #applyLiveOptions() {
+    if (this.#paused) return; // resume() applies the options again
     const shots = this.#config.screenshots === true;
     const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
     if (!shots) {
@@ -723,6 +726,7 @@ class RecorderManager {
       hooks: this.#hooks,
       tracker: this.#tracker,
       isRecording: () => this.isRecording(),
+      isPaused: () => this.#paused,
       getSession: () => this.#session,
       getMerger: () => this.#merger,
       getAsrQueue: () => this.#asrQueue,
@@ -926,6 +930,7 @@ class RecorderManager {
   start({ auto = false, continued = false } = {}) {
     if (this.#stopping) return this.#queueStart(auto);
     if (!this.isEnabled() || this.isRecording()) return false;
+    this.#paused = false;
     const interval = Math.max(1, Number(this.#config.screenshotIntervalSec) || 5);
     this.#selfName = "";
     this.#session = new RecorderSession({
@@ -961,6 +966,36 @@ class RecorderManager {
         ? "Audio is being recorded. Make sure Live Captions are on if you want a transcript."
         : "Make sure Live Captions are on in the meeting.",
     );
+    return true;
+  }
+
+  isPaused() {
+    return this.isRecording() && this.#paused;
+  }
+
+  /** Pause the recording in progress: no captions, chat, audio or timed screenshots until resume() (by-hand shots still work). */
+  pause() {
+    if (!this.isRecording() || this.#paused || this.#stopping) return false;
+    this.#paused = true;
+    this.#shots.stop();
+    this.#watchdog.stop();
+    if (this.#applied.audio) this.#broadcast({ action: "audio", audio: false });
+    this.#callEvents.push({ at: new Date().toISOString(), event: "recording-paused" });
+    this.#session.checkpoint();
+    this.#hooks.setTrayStatus?.("Recording paused", "recorder");
+    this.#notifyLive.flush();
+    return true;
+  }
+
+  resume() {
+    if (!this.isRecording() || !this.#paused) return false;
+    this.#paused = false;
+    this.#callEvents.push({ at: new Date().toISOString(), event: "recording-resumed" });
+    this.#watchdog.reset();
+    this.#applied = { ...this.#applied, audio: false }; // so #applyLiveOptions starts the audio again when it is on
+    this.#applyLiveOptions();
+    this.#hooks.setTrayStatus?.(this.#recordingLine(), "recorder");
+    this.#notifyLive.flush();
     return true;
   }
 
@@ -1024,6 +1059,7 @@ class RecorderManager {
     const ended = this.#session;
     this.#finished = { title: ended.title, startTime: ended.startTime, elapsed: Date.now() - ended.startTime, rows: windowRows(ended.merged()) };
     this.#session = null;
+    this.#paused = false;
     this.#stopping = false;
     this.#setState("idle");
     if (folder) this.#lastFolder = folder;

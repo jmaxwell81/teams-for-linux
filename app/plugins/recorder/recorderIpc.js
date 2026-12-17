@@ -18,6 +18,7 @@ const validRect = (r) => {
  * @param {object} h.hooks - getMainWebContents
  * @param {object} h.tracker - the CallTracker
  * @param {() => boolean} h.isRecording
+ * @param {() => boolean} h.isPaused - recording is paused: captions, chat, audio and speech-to-text are dropped
  * @param {() => object | null} h.getSession
  * @param {() => object} h.getMerger
  * @param {() => object | null} h.getAsrQueue
@@ -51,7 +52,7 @@ function registerRecorderIpc(ipc, h) {
   // windows at once collapse into one line.
   ipc.on("plugin:recorder:captions", (event, payload) => {
     const session = h.getSession();
-    if (!h.isRecording() || !session || !Array.isArray(payload?.rows)) return;
+    if (!h.isRecording() || h.isPaused() || !session || !Array.isArray(payload?.rows)) return;
     h.setActiveSender(event.sender);
     const rows = payload.rows.slice(0, 200).filter((r) => typeof r?.author === "string" && typeof r?.text === "string");
     if (payload.seed === true) {
@@ -79,7 +80,7 @@ function registerRecorderIpc(ipc, h) {
   // A pulled batch (the panel's "Pull chat") is wanted even with automatic chat capture off.
   ipc.on("plugin:recorder:chat", (event, payload) => {
     const pulled = payload?.pulled === true;
-    if (!h.isRecording() || !h.getSession() || (!pulled && h.config.captureMeetingChat === false)) return;
+    if (!h.isRecording() || (h.isPaused() && !pulled) || !h.getSession() || (!pulled && h.config.captureMeetingChat === false)) return;
     h.setActiveSender(event.sender);
     for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) h.ingestChat(m, payload.threadId, pulled);
   });
@@ -130,7 +131,7 @@ function registerRecorderIpc(ipc, h) {
   // A 5-second slice of the mixed meeting audio (recorder.audio), appended to audio.webm.
   ipc.on("plugin:recorder:audio-chunk", (event, payload) => {
     const session = h.getSession();
-    if (!h.isRecording() || !session || h.config.audio !== true) return;
+    if (!h.isRecording() || h.isPaused() || !session || h.config.audio !== true) return;
     const data = payload?.data;
     if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;
     try {
@@ -145,7 +146,7 @@ function registerRecorderIpc(ipc, h) {
   ipc.on("plugin:recorder:asr-chunk", (event, payload) => {
     const session = h.getSession();
     const queue = h.getAsrQueue();
-    if (!h.isRecording() || !session || !queue) return;
+    if (!h.isRecording() || h.isPaused() || !session || !queue) return;
     const data = payload?.data;
     if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_AUDIO_CHUNK_BYTES) return;
     const t0 = session.startTime;

@@ -492,7 +492,7 @@
     $("btn-pin").setAttribute("aria-pressed", String(state.pinned));
     $("btn-pin").title = state.pinned ? "Unpin the panel" : "Pin the panel";
     const saved = !live.recording && live.rows.length > 0 && Boolean(live.folder);
-    $("state").textContent = live.recording ? "Recording" : saved ? "Saved" : "Idle";
+    $("state").textContent = live.recording ? (live.paused ? "Paused" : "Recording") : saved ? "Saved" : "Idle";
     $("state").dataset.state = live.recording ? "recording" : saved ? "saved" : "idle";
     // Outside a call the main button saves the open chat (with its pictures and files); in a call it records the meeting.
     const chatMode = !live.recording && !live.inCall;
@@ -505,6 +505,9 @@
     if (!clearBusy) $("btn-clear").disabled = !live.recording;
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
+    $("btn-pause").hidden = !live.recording;
+    $("btn-pause").textContent = live.paused ? "Resume" : "Pause";
+    $("btn-pause").dataset.paused = String(live.paused === true);
     $("chat-save").hidden = !chatMode;
     $("live-tools").hidden = !live.recording; // Catch me up and the pulls only mean something during a recording
     $("title").textContent = live.title;
@@ -646,6 +649,7 @@
       button.disabled = !state?.live.recording;
     }
   });
+  $("btn-pause").addEventListener("click", () => api.pause());
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");
     const out = $("pull-out");
