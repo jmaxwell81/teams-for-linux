@@ -124,3 +124,4 @@ select { font: inherit; font-size: 12px; color: var(--text); background: var(--s
 .controls .buttons .btn { flex: 1; padding: 3px 6px; font-size: 12px; white-space: nowrap; }
 .group-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .empty { font-size: 12px; }
+.row .del-btn.armed { opacity: 1; color: var(--critical); border-color: var(--critical); }

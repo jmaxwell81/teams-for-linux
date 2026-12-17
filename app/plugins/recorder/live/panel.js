@@ -114,26 +114,38 @@
     return b;
   }
 
-  // Two clicks: the first asks "Delete?", the second (within 3 seconds) removes the screenshot and its file.
+  // Two clicks: the first asks "Delete?", the second (within 4 seconds) removes the screenshot and its file. The armed row is
+  // remembered here, not in the button: the rows are redrawn every second while recording, which replaces the button.
+  let armed = null; // { uid, timer }
+  const ARM_MS = 4000;
+  function paintDelete(b, uid, elapsed) {
+    const on = armed?.uid === uid;
+    b.textContent = on ? "Delete?" : "Delete";
+    b.setAttribute("aria-label", on ? `Press again to delete the screenshot at ${elapsed}` : `Delete the screenshot at ${elapsed}`);
+    b.classList.toggle("armed", on);
+  }
+  function disarm() {
+    if (!armed) return;
+    clearTimeout(armed.timer);
+    const uid = armed.uid;
+    armed = null;
+    for (const node of document.querySelectorAll(".del-btn")) if (node.closest(".row")?.dataset.uid === uid) paintDelete(node, uid, node.closest(".row")?.querySelector(".time")?.textContent ?? "");
+  }
   function deleteButton(r) {
     const b = el("button", "edit-btn del-btn", "Delete");
     b.type = "button";
     b.title = "Delete this screenshot";
-    b.setAttribute("aria-label", `Delete the screenshot at ${r.elapsed}`);
-    let timer = null;
+    paintDelete(b, r.uid, r.elapsed);
     b.addEventListener("click", async (event) => {
       event.stopPropagation();
-      if (!timer) {
-        b.textContent = "Delete?";
-        b.setAttribute("aria-label", `Press again to delete the screenshot at ${r.elapsed}`);
-        timer = setTimeout(() => {
-          timer = null;
-          b.textContent = "Delete";
-          b.setAttribute("aria-label", `Delete the screenshot at ${r.elapsed}`);
-        }, 3000);
+      if (armed?.uid !== r.uid) {
+        disarm();
+        armed = { uid: r.uid, timer: setTimeout(disarm, ARM_MS) };
+        paintDelete(b, r.uid, r.elapsed);
         return;
       }
-      clearTimeout(timer);
+      clearTimeout(armed.timer);
+      armed = null;
       b.disabled = true;
       let res;
       try {
@@ -142,9 +154,8 @@
         res = { ok: false, error: "Could not delete." };
       }
       if (res?.ok === false) {
-        timer = null;
         b.disabled = false;
-        b.textContent = "Delete";
+        paintDelete(b, r.uid, r.elapsed);
         b.title = String(res.error || "Could not delete.");
       }
     });
