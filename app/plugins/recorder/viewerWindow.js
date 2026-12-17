@@ -385,12 +385,11 @@ class ViewerWindow {
     // Stop the open recording's summary (running or waiting); no automatic retry follows.
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
 
-    // The Share pack dialog's calls (meetingPack.js).
-    registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
     // Chapters: make with the model, save the user's edits (viewerChapters.js).
     registerChaptersIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, make: this.#makeChapters });
     // The Follow-up dialog's calls (followUp.js).
     registerFollowUpIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), insert: this.#insertCompose });
+    // The Share pack dialog's calls (meetingPack.js).
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, getRedact: this.#getPackRedact, publish: this.#publish });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
