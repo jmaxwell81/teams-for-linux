@@ -168,7 +168,8 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .ask-row { display: flex; gap: 8px; }
 .ask-row input { flex: 1; min-width: 0; padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 12px; }
 .ask-result { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border, #444); border-radius: 6px; }
-.ask-answer { white-space: pre-wrap; line-height: 1.45; }
+.ask-answer { line-height: 1.45; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .ask-answer.ask-error { color: #e06c75; }
 .ask-sources { margin: 10px 0 0; padding-left: 28px; }
 .ask-source { cursor: pointer; padding: 4px 0; }
@@ -191,3 +192,11 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .results .note { padding: 6px 10px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); }
 .index-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; opacity: 0.85; margin: 4px 0; }
 .index-status .warn { color: var(--critical, #c4372b); }
+
+.ask-answer p, .ask-answer ul, .ask-answer ol, .ask-answer pre, .ask-answer blockquote { margin: 0 0 8px; }
+.ask-answer ul, .ask-answer ol { padding-left: 22px; }
+.ask-answer h3, .ask-answer h4, .ask-answer h5, .ask-answer h6 { margin: 10px 0 4px; font-size: 14px; color: var(--head); }
+.ask-answer code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--surface); padding: 1px 4px; border-radius: 4px; }
+.ask-answer pre { background: var(--surface); padding: 8px; border-radius: 6px; overflow-x: auto; }
+.ask-answer pre code { padding: 0; background: none; }
+.ask-answer blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }

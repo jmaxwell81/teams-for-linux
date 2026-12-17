@@ -434,7 +434,8 @@
       out.textContent = res.error || "Could not answer.";
       return;
     }
-    out.append(el("div", "catch-line", res.answer));
+    const body = out.appendChild(el("div", "catch-line md"));
+    window.MiniMarkdown.render(body, res.answer);
     if (res.sources.length === 0) return;
     const list = el("ol", "ask-src");
     for (const s of res.sources) {

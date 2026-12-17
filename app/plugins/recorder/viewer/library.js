@@ -183,7 +183,7 @@
 
   // ── Ask your meetings ─────────────────────────────────────────────────────
   // Two boxes share this code: the library's (all recordings, ids ask-*) and the open recording's (that recording only, ids rec-ask-*).
-  // The answer is plain text; the numbered list below it opens the recording (or scrolls this transcript) at the cited row.
+  // The answer is markdown; the numbered list below it opens the recording (or scrolls this transcript) at the cited row.
   function showAsk(prefix, scope, res) {
     const answer = $(`${prefix}-answer`);
     const list = $(`${prefix}-sources`);
@@ -195,7 +195,7 @@
       answer.textContent = res.error || "Could not answer.";
       return;
     }
-    answer.textContent = res.answer;
+    window.MiniMarkdown.render(answer, res.answer);
     for (const s of res.sources) {
       const item = el("li", "ask-source");
       item.value = s.n;
