@@ -50,6 +50,9 @@ module.exports = {
         "vocabulary": {
           "enabled": true
         },
+        "pack": {
+          "defaultFormat": "both"
+        },
         "livePanel": {
           "enabled": true,
           "autoShow": true,
@@ -227,6 +230,15 @@ module.exports = {
           "type": "boolean",
           "describe": "Use your saved names and terms (Names & terms in the live panel and the viewer): replacement rules and very safe one-letter spelling fixes of saved names are applied to captions and speech-to-text as they are recorded, the editor offers to save a word you corrected, and the summary prompt lists them. On by default; the list itself is kept in recorder-vocabulary.json in the app data folder."
         },
+        "pack.defaultFormat": {
+          "type": "string",
+          "choices": [
+            "markdown",
+            "pdf",
+            "both"
+          ],
+          "describe": "What Share pack in the recording viewer creates by default: markdown (a folder with pack.md and the chosen images), pdf (one PDF) or both (default). The pack is saved inside the recording's folder and nothing is uploaded. You can change it in the Share pack dialog."
+        },
         "livePanel.enabled": {
           "type": "boolean",
           "describe": "Show the live transcript in a side panel docked on the right edge of the Teams window while you record, with switches for screenshots, audio and meeting chat. On by default; needs recorder.enabled."
@@ -380,6 +392,12 @@ module.exports = {
             ]
           },
           {
+            "title": "Meeting pack",
+            "fields": [
+              "recorder.pack.defaultFormat"
+            ]
+          },
+          {
             "title": "Summary",
             "fields": [
               "recorder.summary.enabled",
@@ -523,6 +541,20 @@ module.exports = {
       "recorder.vocabulary.enabled": {
         "label": "Use saved names and terms"
       },
+      "recorder.pack.defaultFormat": {
+        "widget": "select",
+        "choices": [
+          "markdown",
+          "pdf",
+          "both"
+        ],
+        "choiceLabels": [
+          "Markdown folder",
+          "PDF",
+          "Both"
+        ],
+        "label": "Meeting pack format"
+      },
       "recorder.livePanel.enabled": {
         "label": "Live transcript panel"
       },
@@ -595,6 +627,7 @@ module.exports = {
       "recorder.summary.model",
       "recorder.summary.autoTemplate",
       "recorder.vocabulary.enabled",
+      "recorder.pack.defaultFormat",
       "recorder.livePanel.enabled",
       "recorder.livePanel.autoShow",
       "recorder.livePanel.handle",

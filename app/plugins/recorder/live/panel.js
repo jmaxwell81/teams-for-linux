@@ -603,6 +603,7 @@
   }
   $("btn-viewer").addEventListener("click", () => api.openTranscript());
   $("btn-transcript").addEventListener("click", () => api.openTranscript());
+  $("btn-pack").addEventListener("click", () => api.openPack());
   // Catch me up: the last N seconds of this recording, summarized by the configured model.
   $("btn-catchup").addEventListener("click", async () => {
     const out = $("catch-out");

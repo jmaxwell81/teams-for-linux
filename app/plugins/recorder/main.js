@@ -84,6 +84,8 @@ exports.activate = (ctx) => {
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
     vocabulary: (op, req) => manager.vocabulary(op, req),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
+    getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
+    publish: (msg) => manager.publishEvent(msg),
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({
@@ -105,7 +107,7 @@ exports.activate = (ctx) => {
     stateFile: core.stateFile("recorder-live-panel.json"),
     // Same validate, write and live-apply path as the Settings window, so config.json stays the one source.
     save: core.saveSettings,
-    openViewer: (folder) => viewer?.open(folder),
+    openViewer: (folder, opts) => viewer?.open(folder, null, opts),
     onChange: () => ctx.ui.refreshMenu(),
     openSettings: () => core.openSettings("recorder"),
     reservedShortcuts: () => [...core.reservedShortcuts(), config.recorder?.shortcut].filter(Boolean),
@@ -126,6 +128,7 @@ exports.activate = (ctx) => {
   // Plugins > Meeting recorder
   ctx.ui.menuItem({ label: () => (manager.isRecording() ? "Stop meeting recording" : "Start meeting recording"), click: () => manager.toggle() });
   ctx.ui.menuItem({ label: "Start a new recording (save this one)", visible: () => manager.isRecording(), click: () => manager.startNew() });
+  ctx.ui.menuItem({ label: "Share pack for the last recording...", visible: () => !manager.isRecording() && manager.getLastFolder() !== null, click: () => viewer.open(manager.getLastFolder(), null, { pack: true }) });
   ctx.ui.menuItem({ label: "Live transcript panel", type: "checkbox", visible: () => live.isEnabled(), checked: () => live.isVisible(), click: () => live.toggle() });
   ctx.ui.menuItem({
     label: "Screenshot",

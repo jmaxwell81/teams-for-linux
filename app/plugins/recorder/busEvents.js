@@ -76,4 +76,7 @@ function summaryReady(folder) {
 
 const summaryFailed = (folder, error) => ({ type: "recorder.summary.failed", data: { folder: base(folder), error: cut(error, 200) } });
 
-module.exports = { parseActionItems, recordingStarted, recordingEnded, summaryReady, summaryFailed };
+/** A meeting pack was written inside the recording's folder (meetingPack.js). `folder` is the recording folder's name, never a path. */
+const packReady = ({ title, folder, hasPdf }) => ({ type: "recorder.pack.ready", data: { title: cut(title, 200), folder: base(folder), hasPdf: hasPdf === true } });
+
+module.exports = { parseActionItems, recordingStarted, recordingEnded, summaryReady, summaryFailed, packReady };

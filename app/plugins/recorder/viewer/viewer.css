@@ -136,3 +136,12 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .autolink { color: var(--accent, #7b83eb); text-decoration: underline; cursor: pointer; }
 
 .notes-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; padding-top: 6px; user-select: text; }
+
+.pk-box { width: min(620px, 94vw); }
+.pk-set { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px 8px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.pk-set legend { font-size: 11px; color: var(--muted); padding: 0 4px; }
+.pk-row { margin: 4px 0; }
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; max-height: 220px; overflow-y: auto; }
+.pk-shot { position: relative; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.pk-shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border: 1px solid var(--border); border-radius: 4px; }
+.pk-shot input { position: absolute; top: 4px; left: 4px; z-index: 1; }

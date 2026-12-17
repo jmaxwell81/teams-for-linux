@@ -59,6 +59,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.endpoint` | `string` | provider default | `http://localhost:11434` for Ollama, `http://localhost:8082` for `openai` |
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
 | `recorder.summary.autoTemplate` | `boolean` | `false` | Pick the summary template from the meeting name and participant count (see [Summary templates](#summary-templates)) |
+| `recorder.pack.defaultFormat` | `string` | `both` | Format Share pack starts with: `markdown`, `pdf` or `both` (see [Meeting pack](#meeting-pack)) |
 | `recorder.vocabulary.enabled` | `boolean` | `true` | Use the saved names and terms (see [Names and terms](#names-and-terms)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 | `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
@@ -316,6 +317,22 @@ The dialog lists every entry with Edit and Delete, has an add form, and an **Add
 The list is one JSON file, `recorder-vocabulary.json`, in the Teams II data folder (the same place as the recorder's other state files, `~/.config/teams-for-linux/` by default), shared by every recording. It is not in the recordings folder, so it is not part of a recording you share. Turn the whole feature off with `recorder.vocabulary.enabled`: the list is kept, but nothing is applied, offered or sent to the summary.
 
 The recorder has no MCP tools, so the list is not exposed there; the MCP add-on (`app/plugins/mcp`) only serves the AppBus.
+
+## Meeting pack
+
+**Share pack...** in the viewer toolbar (also the **Share pack** button in the live panel after a recording is saved, and *Plugins > Meeting recorder > Share pack for the last recording...*) bundles a finished recording so you can hand it to someone. Nothing is uploaded: the pack is written inside the recording's own folder, in `<recording name> - pack/`.
+
+The dialog lets you choose:
+
+- **Include**: the summary with its action items, the notes (`notes.md`) and the transcript. A part the recording does not have is greyed out. For the transcript you can give a time range (`mm:ss` or `h:mm:ss`, either end may be empty) to keep only those lines.
+- **Screenshots**: a grid of thumbnails with checkboxes. Images you added by hand (and chat pictures) start ticked, the timed screenshots start unticked. Only the ticked images are copied into the pack.
+- **Format**: a Markdown folder (`pack.md` plus `images/`), one PDF (`<recording name>.pdf`), or both. The default is `recorder.pack.defaultFormat` (`both`).
+
+**Create pack** writes the pack and replaces an older one of the same recording. **Open folder** shows it in the file manager. **Email draft** opens your mail program with the meeting title as the subject and the summary (which holds the action items) as the text, cut to about 1500 characters with a line saying the full pack is in the recording folder (by name, not path). The recipient is left empty because attendee addresses are not known, and nothing is sent: you review the draft and send it yourself. Only a `mailto:` link is ever opened.
+
+The PDF is rendered by Electron from a local HTML page in a hidden window with no script and no network. Transcript text, titles and file names are treated as untrusted and escaped, so a caption such as `<script>` shows up as literal text. A Markdown pack removes raw HTML and any link that is not `http(s)`, `mailto` or `#` from the summary and notes, and escapes the transcript.
+
+When a pack is created the recorder publishes `recorder.pack.ready` (`{ title, folder, hasPdf }`, see [AppBus](development/appbus-spec.md)) so another Teams II app can offer to attach it. The event holds the recording folder's name, not a path, and no text.
 
 ## AppBus events and calendar titles
 

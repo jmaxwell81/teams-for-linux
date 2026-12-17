@@ -23,6 +23,7 @@
     $("btn-addimg").hidden = false;
     $("btn-export").hidden = meta.shots.length === 0;
     $("btn-library").hidden = false;
+    fns.initPackDialog();
     $("btn-summary").hidden = !S.data.canSummarize;
     const pick = $("summary-template");
     pick.hidden = !S.data.canSummarize || !S.data.templates?.length;

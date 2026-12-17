@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   pullChat: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-chat"),
   archiveChat: (range) => ipcRenderer.invoke("plugin:recorder:local-live-archive-chat", String(range)),
   pullNotes: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-notes"),
+  openPack: () => ipcRenderer.invoke("plugin:recorder:local-live-open-pack"),
   openTranscript: () => ipcRenderer.invoke("plugin:recorder:local-live-open-transcript"),
   setPinned: (pinned) => ipcRenderer.invoke("plugin:recorder:local-live-set-pinned", pinned === true),
   setWidth: (width) => ipcRenderer.invoke("plugin:recorder:local-live-set-width", Number(width)),
