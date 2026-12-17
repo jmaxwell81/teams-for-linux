@@ -49,7 +49,22 @@
     return Math.max(0, ((timestampMs || 0) - (audioOffsetMs || 0)) / 1000);
   }
 
-  const api = { entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds };
+  /** Index of the chapter on air at ms (the last one that started at or before it), or -1 before the first. */
+  function chapterIndexAt(chapters, ms) {
+    let found = -1;
+    chapters.forEach((c, i) => {
+      if (c.startMs <= ms) found = i;
+    });
+    return found;
+  }
+
+  /** The length of each chapter in ms (the last one runs to the end of the recording, at least 1 so it stays visible), for the bar's proportions. */
+  function chapterSpans(chapters, durationMs) {
+    const end = Math.max(durationMs || 0, chapters.length ? chapters[chapters.length - 1].startMs + 1 : 0);
+    return chapters.map((c, i) => Math.max(1, (i + 1 < chapters.length ? chapters[i + 1].startMs : end) - c.startMs));
+  }
+
+  const api = { entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds, chapterIndexAt, chapterSpans };
   root.RecorderTimeline = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window === "undefined" ? globalThis : window);

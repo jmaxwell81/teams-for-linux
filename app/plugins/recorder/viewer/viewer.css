@@ -189,6 +189,7 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .kind-badge.kind-action { background: rgba(200, 140, 40, 0.4); }
 .kind-badge.kind-notes { background: rgba(60, 120, 180, 0.4); }
 .kind-badge.kind-shot { background: rgba(150, 80, 160, 0.4); }
+.kind-badge.kind-chapter { background: rgba(40, 150, 150, 0.4); }
 .results .note { padding: 6px 10px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); }
 .index-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; opacity: 0.85; margin: 4px 0; }
 .index-status .warn { color: var(--critical, #c4372b); }
@@ -200,3 +201,20 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .ask-answer pre { background: var(--surface); padding: 8px; border-radius: 6px; overflow-x: auto; }
 .ask-answer pre code { padding: 0; background: none; }
 .ask-answer blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }
+
+/* Chapters: the bar over the player and the editable list */
+.chapters { padding: 8px 20px; background: var(--surface); border-bottom: 1px solid var(--border); max-height: 30vh; overflow-y: auto; flex-shrink: 0; }
+.chapters-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.chapters-title { color: var(--head); font-weight: 600; font-size: 13px; }
+#chapters-note { font-size: 12px; color: var(--muted); }
+.chapter-bar { display: flex; gap: 2px; height: 26px; margin-bottom: 6px; }
+.chapter-seg { min-width: 6px; padding: 0 6px; border: none; border-radius: 4px; background: rgba(98, 100, 167, 0.35); color: var(--text); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-align: left; }
+.chapter-seg:hover, .chapter-seg:focus-visible { background: rgba(98, 100, 167, 0.65); outline: none; }
+.chapter-seg.on, .chapter-item.on .chapter-go { background: var(--accent); color: #fff; }
+.chapter-list { list-style: none; font-size: 12px; }
+.chapter-item { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.chapter-go { font-family: monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--head); cursor: pointer; }
+.chapter-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chapter-edit { flex: 1; padding: 3px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 12px; }
+.chapter-act { font-size: 11px; padding: 1px 8px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
+.chapter-act:hover { color: var(--head); }

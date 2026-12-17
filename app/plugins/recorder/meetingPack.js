@@ -7,6 +7,7 @@ const { pathToFileURL } = require("node:url");
 const { SHOT_FILE } = require("./snap/entry");
 const { msToTimestamp } = require("./format");
 const busEvents = require("./busEvents");
+const { normalizeChapters, CHAPTERS_FILE } = require("./chapters");
 
 // "Meeting pack": a finished recording bundled for sharing (summary and action items, notes, transcript, chosen screenshots)
 // as a Markdown folder and/or one PDF, saved inside the recording's folder. Nothing is uploaded. Everything read from a
@@ -109,6 +110,16 @@ function buildModel({ io, options, now = Date.now }) {
         .filter((r) => r && r.source !== "shot" && text(r.text).trim())
         .map((r) => ({ elapsed: text(r.elapsed) || msToTimestamp(num(r.timestamp) ?? 0), author: text(r.author), text: text(r.text) }))
     : [];
+  // The chapters are the pack's table of contents; with a time range only those inside it are listed.
+  let saved = null;
+  try {
+    saved = normalizeChapters(JSON.parse(io.read(CHAPTERS_FILE) ?? "null")?.chapters, 0, { allowEmpty: true });
+  } catch {
+    // no chapters
+  }
+  const chapters = options.summary || options.transcript
+    ? (saved ?? []).filter((c) => (options.fromMs === null || c.startMs >= options.fromMs) && (options.toMs === null || c.startMs <= options.toMs)).map((c) => ({ elapsed: msToTimestamp(c.startMs), title: c.title }))
+    : [];
   const byName = new Map(listPackImages(meta).map((i) => [i.file, i]));
   const images = options.images.map((f) => byName.get(f)).filter((i) => i && io.imagePath(i.file));
   const model = {
@@ -116,6 +127,7 @@ function buildModel({ io, options, now = Date.now }) {
     recordedAt: text(meta.recordedAt),
     durationMs: num(meta.duration) ?? 0,
     createdAt: new Date(now()).toISOString(),
+    chapters,
     summary,
     notes,
     transcript,
@@ -156,6 +168,7 @@ function buildPackMarkdown(model) {
   const out = [`# ${mdText(model.title)}`, ""];
   const when = [dateText(model.recordedAt), model.durationMs > 0 ? durationText(model.durationMs) : ""].filter(Boolean).join(" · ");
   if (when) out.push(`_${mdText(when)}_`, "");
+  if (model.chapters?.length > 0) out.push("## Chapters", "", ...model.chapters.map((c) => `- **[${mdText(c.elapsed)}]** ${mdText(c.title)}`), "");
   if (model.summary) out.push("## Summary", "", cleanMarkdown(model.summary), "");
   if (model.notes) out.push("## Notes", "", cleanMarkdown(model.notes), "");
   if (model.transcript.length > 0) {
@@ -211,6 +224,7 @@ function buildPackHtml(model, imageUrl) {
   const when = [dateText(model.recordedAt), model.durationMs > 0 ? durationText(model.durationMs) : ""].filter(Boolean).join(" · ");
   const body = [`<h1>${escapeHtml(model.title)}</h1>`];
   if (when) body.push(`<div class="meta">${escapeHtml(when)}</div>`);
+  if (model.chapters?.length > 0) body.push("<h2>Chapters</h2>", `<ul>${model.chapters.map((c) => `<li><span class="t">[${escapeHtml(c.elapsed)}]</span> ${escapeHtml(c.title)}</li>`).join("")}</ul>`);
   if (model.summary) body.push("<h2>Summary</h2>", markdownToHtml(model.summary));
   if (model.notes) body.push("<h2>Notes</h2>", markdownToHtml(model.notes));
   if (model.transcript.length > 0) {

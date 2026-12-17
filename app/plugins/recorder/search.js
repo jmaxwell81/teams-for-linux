@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { folderUsage } = require("./retention");
+const { loadChapters, chapterRow } = require("./chapters");
 
 const MAX_HITS = 200;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -171,6 +172,19 @@ function searchRecordings(saveDir, query) {
       }
     }
     if (!found) continue; // not a recording folder
+    // Chapter titles are searched too; a hit opens the recording at the chapter's first row.
+    const { chapters } = loadChapters(dir);
+    for (const c of chapters.filter((x) => x.title.toLowerCase().includes(needle))) {
+      info ??= readTitleAndDate(dir);
+      let row = null;
+      try {
+        row = Math.max(0, chapterRow(JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")), c.startMs));
+      } catch {
+        // the recording opens at its top
+      }
+      hits.push({ dir, folder: folder.name, ...info, index: row, source: "chapter", line: `Chapter: ${c.title}` });
+      if (hits.length >= MAX_HITS) return hits;
+    }
   }
   return hits;
 }

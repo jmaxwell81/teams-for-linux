@@ -16,6 +16,8 @@ const { askMeetings, askErrorResult, MAX_QUESTION_CHARS } = require("./askMeetin
 const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
+const { registerChaptersIpc } = require("./viewerChapters");
+const { loadChapters } = require("./chapters");
 const { registerSearchIpc, FOCUS_BLOCKS } = require("./viewerSearchIpc");
 
 const ASK_TIMEOUT_MS = 60 * 1000;
@@ -52,6 +54,7 @@ function loadFolderData(folder) {
     shotUrls: meta.shots.map((s) => url(s.file)),
     audioUrl: meta.hasAudio && fs.existsSync(path.join(folder, "audio.webm")) ? url("audio.webm") : null,
     summary,
+    chapters: loadChapters(folder).chapters,
   };
 }
 
@@ -64,6 +67,7 @@ function loadFolderData(folder) {
 class ViewerWindow {
   #getSaveDir;
   #summarize;
+  #makeChapters;
   #listTemplates;
   #getSummaryStatus;
   #cancelSummary;
@@ -100,9 +104,11 @@ class ViewerWindow {
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
+   * @param {(folder: string, opts: {force: boolean}) => Promise<object>} [o.makeChapters] - RecorderManager.generateChapters (null: no summary model)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {}, makeChapters = null }) {
+    this.#makeChapters = makeChapters;
     this.#getPackFormat = getPackFormat;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
@@ -131,7 +137,7 @@ class ViewerWindow {
       if (!fromViewer(event)) return null;
       if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, canChapters: this.#makeChapters !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -349,6 +355,8 @@ class ViewerWindow {
 
     // The Share pack dialog's calls (meetingPack.js).
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
+    // Chapters: make with the model, save the user's edits (viewerChapters.js).
+    registerChaptersIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, make: this.#makeChapters });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 

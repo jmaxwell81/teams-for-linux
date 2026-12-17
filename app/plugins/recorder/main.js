@@ -94,6 +94,7 @@ exports.activate = (ctx) => {
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
     publish: (msg) => manager.publishEvent(msg),
     search: manager.searchIndex,
+    makeChapters: manager.isSummaryEnabled() ? (folder, opts) => manager.generateChapters(folder, opts) : null,
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({

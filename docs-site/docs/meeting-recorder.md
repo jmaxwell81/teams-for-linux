@@ -359,6 +359,14 @@ Nothing is sent anywhere unless `recorder.summary.enabled` is on; without it the
 - **Open recording.** The viewer's transcript view has an Ask box limited to that recording (shown for finished meetings and chat archives, when the summary model is set up). Click a source to jump to its row.
 - **One request at a time.** The local model serves one request at a time. Questions and Catch me up go before background summaries, which wait between their requests; the panel shows "Waiting for the model..." while it queues. Cancel stops a question.
 
+## Chapters
+
+After a recording is summarized, the summary model splits it into titled chapters (for example Budget, Hiring, Demo) with start times, saved as `chapters.json` in the recording folder (and `hasChapters` in `meta.json`). Turn the automatic step off with `recorder.chapters.auto`; the **Make chapters** button in the viewer works either way. It needs `recorder.summary.enabled`: without a model there are no chapters (a split at silences would only invent titles).
+
+The viewer shows a chapter bar above the player (click a part to jump there; the part on air is highlighted) and a list where you can rename or delete a chapter. The model's answer is checked strictly: JSON, in time order, inside the recording, at most 30 chapters of at most 80 plain-text characters. Anything else gives no chapters and leaves the earlier ones alone.
+
+Summarizing a recording again keeps chapters you renamed or deleted. **Regenerate** asks the model again and replaces them. The Meeting pack lists the chapters with their times under `## Chapters`, and chapter titles are in both searches: a text search hit opens the recording at the chapter, and the Meaning search indexes them as their own kind (`chapter`).
+
 ## Names and terms
 
 Captions often get a surname or a product name wrong. **Names & terms** (a button in the live panel and in the viewer's top bar) keeps a list that fixes them for you. It has two kinds of entry:
