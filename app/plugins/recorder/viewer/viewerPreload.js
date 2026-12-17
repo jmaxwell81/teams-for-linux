@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   packCreate: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-create", req),
   packOpen: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-open"),
   packEmail: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-email"),
+  chaptersMake: (force) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-make", force === true),
+  chaptersSave: (list) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-save", Array.isArray(list) ? list.map((c) => ({ startMs: Number(c?.startMs), title: String(c?.title ?? "") })) : []),
   actionDone: (id, done, dir) => ipcRenderer.invoke("plugin:recorder:local-viewer-action-done", String(id ?? ""), done === true, dir ? String(dir) : null),
   openItems: () => ipcRenderer.invoke("plugin:recorder:local-viewer-open-items"),
   saveActionItems: (format) => ipcRenderer.invoke("plugin:recorder:local-viewer-save-action-items", format === "csv" ? "csv" : "md"),

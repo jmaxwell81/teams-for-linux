@@ -9,6 +9,7 @@ const { parseActionItems } = require("./actionItems");
 
 /** The kinds a passage can have; the viewer's filter and the IPC allowlist use this list. */
 const KINDS = ["transcript", "chat", "summary", "action", "notes", "brief", "shot"];
+const KINDS = ["transcript", "chat", "summary", "action", "notes", "shot", "chapter"];
 
 const MAX_CHARS = 1500; // one passage, cut here
 const MIN_CHARS = 12; // shorter passages say nothing
@@ -122,6 +123,12 @@ function notesPassages(markdown) {
   return out;
 }
 
+/** One passage per chapter title, at the chapter's start; `row` is the transcript row it opens at (-1 when there is none). */
+function chapterPassages(meta, chapters) {
+  const { chapterRow } = require("./chapters");
+  return (Array.isArray(chapters) ? chapters : []).map((c) => ({ kind: "chapter", row: Math.max(0, chapterRow(meta, c.startMs)), startMs: c.startMs, text: `Chapter: ${c.title}` }));
+}
+
 /** Index of the transcript row nearest after `timestamp`, so a screenshot hit opens at the right line. */
 function rowAt(meta, timestamp) {
   const rows = meta.transcript ?? [];
@@ -164,8 +171,13 @@ function shotPassages(meta) {
  * @returns {Array<{kind: string, row: number, startMs: number, text: string, hash: string}>}
  */
 function chunkRecording({ meta, summary = "", notes = "", brief = "" }) {
+ * @param {{meta: object, summary?: string, notes?: string, chapters?: {startMs: number, title: string}[]}} input
+ * @returns {Array<{kind: string, row: number, startMs: number, text: string, hash: string}>}
+ */
+function chunkRecording({ meta, summary = "", notes = "", chapters = [] }) {
   const m = meta && typeof meta === "object" ? meta : {};
   const all = [
+    ...chapterPassages(m, chapters),
     ...summaryPassages(summary),
     ...actionPassages(summary),
     ...notesPassages(notes),

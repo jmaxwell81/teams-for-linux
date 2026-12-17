@@ -11,6 +11,7 @@ const { createBusPublisher } = require("./busPublisher");
 const { CalendarLink } = require("./calendarLink");
 const { BriefController } = require("./briefController");
 const { summarizeFolder, catchUp, completeOnce } = require("./summarizer");
+const chapters = require("./chapters");
 const LlmGate = require("./llmGate");
 const { askMeetings, askErrorResult, liveDoc } = require("./askMeetings");
 const CaptionMerger = require("./captionMerger");
@@ -217,7 +218,29 @@ class RecorderManager {
   }
 
   /** Summarize a saved recording; resolves with { ok, text | error } and never throws. */
-  summarize(folder, signal) {
+  async summarize(folder, signal) {
+    const result = await this.#summarizeText(folder, signal);
+    // Chapters follow a finished summary (recorder.chapters.auto, default on); a failure here never touches the summary result.
+    if (result.ok && this.#config.chapters?.auto !== false) await this.generateChapters(folder, { signal });
+    return result;
+  }
+
+  /**
+   * Split a saved recording into titled chapters with the summary model (chapters.js). The user's edited chapters are kept unless
+   * `force`. Resolves { ok, chapters } or { ok: false, error } and never throws; sends nothing when summaries are off.
+   */
+  async generateChapters(folder, { force = false, signal, priority = 0 } = {}) {
+    if (!this.isSummaryEnabled()) return { ok: false, error: "No summary model is set up. Turn on the summary (recorder.summary.enabled) first." };
+    const res = await chapters.generateChapters(folder, {
+      force,
+      signal,
+      complete: (prompt, sig) => completeOnce(prompt, this.#config.summary, { timeoutMs: 120000, signal: sig, fetchFn: this.#gate.wrapFetch(fetch, priority) }),
+    });
+    if (res.ok && !res.kept) this.#search?.trigger();
+    return res;
+  }
+
+  #summarizeText(folder, signal) {
     return summarizeFolder(folder, this.#config.summary, {
       signal,
       fetchFn: this.#gate.wrapFetch(fetch, 0),

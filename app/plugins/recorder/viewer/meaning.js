@@ -6,6 +6,7 @@
 (function () {
   const { $, el, fns } = window.ViewerCommon;
   const BADGE = { transcript: "transcript", chat: "chat", summary: "summary", action: "action item", notes: "notes", brief: "pre-meeting brief", shot: "screenshot text" };
+  const BADGE = { transcript: "transcript", chat: "chat", summary: "summary", action: "action item", notes: "notes", shot: "screenshot text", chapter: "chapter" };
   const NOTE = {
     off: "Meaning search is off (recorder.search.mode). Showing text matches.",
     "not-ready": "The search index is not built yet. Showing text matches.",

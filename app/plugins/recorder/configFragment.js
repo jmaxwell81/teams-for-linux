@@ -60,6 +60,9 @@ module.exports = {
           "enabled": true,
           "maxChunks": 12
         },
+        "chapters": {
+          "auto": true
+        },
         "vocabulary": {
           "enabled": true
         },
@@ -274,6 +277,10 @@ module.exports = {
         "ask.enabled": {
           "type": "boolean",
           "describe": "Show the Ask box in the recording viewer's library: type a question and the summary model answers it from your recordings, chat archives, summaries and notes, with clickable sources. Only the best matching excerpts (about 12,000 characters) are sent, to the summary endpoint you set, and only while recorder.summary.enabled is on. Default on."
+        },
+        "chapters.auto": {
+          "type": "boolean",
+          "describe": "After a recording is summarized, split it into titled chapters (for example Budget, Hiring, Demo) with the summary model: a chapter bar over the audio in the recording viewer, a Chapters list in the meeting pack and chapter titles in the search index. Chapters you renamed or deleted are kept when the recording is summarized again. The Make chapters button in the viewer works either way. Needs recorder.summary.enabled. Default on."
         },
         "ask.maxChunks": {
           "type": "number",
@@ -538,7 +545,8 @@ module.exports = {
               "recorder.summary.model",
               "recorder.summary.autoTemplate",
               "recorder.ask.enabled",
-              "recorder.ask.maxChunks"
+              "recorder.ask.maxChunks",
+              "recorder.chapters.auto"
             ]
           },
           {
@@ -834,6 +842,7 @@ module.exports = {
       "recorder.summary.autoTemplate",
       "recorder.ask.enabled",
       "recorder.ask.maxChunks",
+      "recorder.chapters.auto",
       "recorder.vocabulary.enabled",
       "recorder.pack.defaultFormat",
       "recorder.ocr.enabled",
