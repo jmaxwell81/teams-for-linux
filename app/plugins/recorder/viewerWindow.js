@@ -75,6 +75,7 @@ class ViewerWindow {
   #getRecentCount;
   #retention;
   #getPackFormat;
+  #getPackRedact;
   #publish;
   #getAskConfig;
   #askAbort = null;
@@ -99,11 +100,13 @@ class ViewerWindow {
    * @param {() => {enabled: boolean, maxChunks?: number, summary?: object}} [o.getAskConfig] - recorder.ask and recorder.summary, read at each question
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
+   * @param {() => {enabled: boolean, names: string[]}} [o.getPackRedact] - recorder.pack.redact and redactNames
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {} }) {
     this.#getPackFormat = getPackFormat;
+    this.#getPackRedact = getPackRedact;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
     this.#search = search;
@@ -348,7 +351,7 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-cancel-summary", (event) => (fromViewer(event) && this.#folder ? this.#cancelSummary(this.#folder) : false));
 
     // The Share pack dialog's calls (meetingPack.js).
-    registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
+    registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, getRedact: this.#getPackRedact, publish: this.#publish });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 

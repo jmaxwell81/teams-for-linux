@@ -77,6 +77,26 @@
     const noShots = el("p", "vd-hint", "This recording has no screenshots.");
     shotsSet.append(bulk, grid, noShots);
 
+    const privacy = el("fieldset", "pk-set");
+    privacy.append(el("legend", null, "Privacy"));
+    const redactOn = check("Hide sensitive details", false);
+    const redactKinds = el("div", "pk-redact");
+    const emails = check("Email addresses", true);
+    const phones = check("Phone numbers", true);
+    const secrets = check("Secrets (keys, tokens, passwords, private keys)", true);
+    const urls = check("Link query strings (the part after ?)", true);
+    const captions = check("Screenshot captions and text read from screenshots", false);
+    const noImages = check("Leave screenshots out", false);
+    const names = el("textarea");
+    names.rows = 2;
+    names.placeholder = "Names or words to hide, separated by commas";
+    names.setAttribute("aria-label", "Names or words to hide, separated by commas or new lines");
+    names.maxLength = 4000;
+    const preview = el("div", "vd-hint pk-preview");
+    preview.setAttribute("role", "status");
+    redactKinds.append(emails.l, phones.l, secrets.l, urls.l, names, captions.l, noImages.l, preview);
+    privacy.append(redactOn.l, el("p", "vd-hint", "Applies to the copy in the pack only (summary, notes, transcript, speaker names, captions, the PDF and the email draft). The recording is not changed."), redactKinds);
+
     const format = el("select");
     for (const [v, t] of [["both", "Markdown folder and PDF"], ["markdown", "Markdown folder"], ["pdf", "PDF"]]) {
       const o = el("option", null, t);
@@ -100,7 +120,7 @@
     email.title = "Opens your mail program with the title as subject and the summary as text. Nothing is sent.";
     const buttons = row(create, open, email);
 
-    box.append(head, hint, parts, shotsSet, formatField, buttons, status, err);
+    box.append(head, hint, parts, shotsSet, privacy, formatField, buttons, status, err);
     overlay.append(box);
     overlay.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -131,13 +151,44 @@
       }
     };
 
+    /** The "Hide sensitive details" choices as the main process expects them; undefined when it is off. */
+    const redactReq = () =>
+      redactOn.box.checked
+        ? { emails: emails.box.checked, phones: phones.box.checked, secrets: secrets.box.checked, urls: urls.box.checked, captions: captions.box.checked, noImages: noImages.box.checked, names: names.value.split(/[,\n;]/).map((n) => n.trim()).filter(Boolean).slice(0, 200) }
+        : undefined;
+    const request = (fromMs, toMs) => ({ summary: summary.box.checked, notes: notes.box.checked, transcript: transcript.box.checked, fromMs, toMs, images: [...picked], format: format.value, redact: redactReq() });
+    let previewed = null; // the request key the shown preview belongs to
+    const syncCreate = () => {
+      redactKinds.hidden = !redactOn.box.checked;
+      create.textContent = !redactOn.box.checked ? "Create pack" : previewed ? "Save redacted pack" : "Preview what is hidden";
+    };
+    const stale = () => {
+      previewed = null;
+      preview.replaceChildren();
+      syncCreate();
+    };
+    box.addEventListener("input", stale);
+    box.addEventListener("change", stale);
+
     create.addEventListener("click", () =>
       busy(create, async () => {
         const fromMs = parseTime(from.value);
         const toMs = parseTime(to.value);
         if (Number.isNaN(fromMs) || Number.isNaN(toMs)) return fail("Write the time range as mm:ss, for example 05:30.");
+        const req = request(fromMs, toMs);
+        const key = JSON.stringify(req);
+        if (req.redact && previewed !== key) {
+          const pv = await window.recorderViewer.packRedactPreview(req);
+          if (!pv?.ok) return fail(pv?.error || "The preview could not be made.");
+          preview.replaceChildren(el("strong", null, pv.total > 0 ? `Will be hidden: ${pv.summary}.` : "Nothing sensitive was found with these settings."));
+          for (const s of pv.samples ?? []) preview.append(el("div", null, `${s.kind}: ${s.text}`));
+          if (pv.total > 0) preview.append(el("div", null, "Check the samples, then save. Change a setting to preview again."));
+          previewed = key;
+          syncCreate();
+          return;
+        }
         status.textContent = format.value === "markdown" ? "Creating..." : "Creating the PDF...";
-        const res = await window.recorderViewer.packCreate({ summary: summary.box.checked, notes: notes.box.checked, transcript: transcript.box.checked, fromMs, toMs, images: [...picked], format: format.value });
+        const res = await window.recorderViewer.packCreate(req);
         status.textContent = "";
         if (!res?.ok) return fail(res?.error || "The pack could not be created.");
         status.textContent = `Saved in the folder "${res.packName}" (${[res.hasMarkdown ? "pack.md" : "", res.hasPdf ? "PDF" : ""].filter(Boolean).join(" and ")}).`;
@@ -151,13 +202,13 @@
     );
     email.addEventListener("click", () =>
       busy(email, async () => {
-        const res = await window.recorderViewer.packEmail();
+        const res = await window.recorderViewer.packEmail({ redact: redactReq() });
         if (!res?.ok) return fail(res?.error || "No email program could be opened.");
         status.textContent = res.truncated ? "Draft opened. The summary was shortened; the full pack is in the recording folder." : "Draft opened. Add the recipients and send it from your mail program.";
       }),
     );
 
-    overlay.refs = { summary, notes, transcript, range, format, grid, noShots, bulk, mk, status, err, create, open };
+    overlay.refs = { redactOn, names, stale, summary, notes, transcript, range, format, grid, noShots, bulk, mk, status, err, create, open };
   }
 
   function drawGrid() {
@@ -220,6 +271,9 @@
     r.transcript.box.checked = info.rows > 0;
     r.transcript.box.disabled = info.rows === 0;
     r.range.hidden = info.rows === 0;
+    r.redactOn.box.checked = info.redactDefault === true;
+    if (!r.names.value && Array.isArray(info.redactNames) && info.redactNames.length > 0) r.names.placeholder = "Also always hidden: the names in your settings";
+    r.stale();
     r.format.value = ["markdown", "pdf", "both"].includes(info.defaultFormat) ? info.defaultFormat : "both";
     picked.clear();
     for (const i of info.images) if (i.kind === "manual") picked.add(i.file);

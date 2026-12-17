@@ -92,6 +92,7 @@ exports.activate = (ctx) => {
     getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary, fetchFn: manager.llmFetch(1), semantic: (q, o) => manager.semanticSearch(q, o) }),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
+    getPackRedact: () => ({ enabled: config.recorder?.pack?.redact === true, names: Array.isArray(config.recorder?.pack?.redactNames) ? config.recorder.pack.redactNames : [] }),
     publish: (msg) => manager.publishEvent(msg),
     search: manager.searchIndex,
   });

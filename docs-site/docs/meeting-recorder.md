@@ -67,6 +67,8 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.summary.model` | `string` | `llama3` (Ollama) | Model name |
 | `recorder.summary.autoTemplate` | `boolean` | `false` | Pick the summary template from the meeting name and participant count (see [Summary templates](#summary-templates)) |
 | `recorder.pack.defaultFormat` | `string` | `both` | Format Share pack starts with: `markdown`, `pdf` or `both` (see [Meeting pack](#meeting-pack)) |
+| `recorder.pack.redact` | `boolean` | `false` | Start Share pack with "Hide sensitive details" ticked (see [Hide sensitive details](#hide-sensitive-details)) |
+| `recorder.pack.redactNames` | `array` | `[]` | Names and words always hidden when that option is on |
 | `recorder.vocabulary.enabled` | `boolean` | `true` | Use the saved names and terms (see [Names and terms](#names-and-terms)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 | `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
@@ -393,6 +395,19 @@ The dialog lets you choose:
 The PDF is rendered by Electron from a local HTML page in a hidden window with no script and no network. Transcript text, titles and file names are treated as untrusted and escaped, so a caption such as `<script>` shows up as literal text. A Markdown pack removes raw HTML and any link that is not `http(s)`, `mailto` or `#` from the summary and notes, and escapes the transcript.
 
 When a pack is created the recorder publishes `recorder.pack.ready` (`{ title, folder, hasPdf }`, see [AppBus](development/appbus-spec.md)) so another Teams II app can offer to attach it. The event holds the recording folder's name, not a path, and no text.
+
+### Hide sensitive details
+
+Tick **Hide sensitive details** in the Share pack dialog to replace sensitive text with labels in the pack: `[email]`, `[phone]`, `[secret]`, `[query]` (the part of a link after `?`) and `[name]`. It applies to the copy written into the pack (title, summary, notes, transcript and speaker names, captions, the PDF, its file name and the email draft). The recording itself is never changed. Choose what to hide:
+
+- **Email addresses** and **phone numbers** (10 to 15 digits with plausible separators; timestamps, dates, versions, IP addresses and bare ids are left alone).
+- **Secrets**: AWS, GitHub, GitLab, Slack, Stripe, Google and `sk-` keys, JWTs, `Bearer` tokens, `password:`, `token=` and similar values (the label stays, the value goes), private key blocks, and long hex or base64 strings that mix letters and digits. A 32-character or longer hex string such as a git commit hash is hidden too.
+- **Link query strings**: `https://host/path?id=1` becomes `https://host/path?[query]`.
+- **Names**: a list you type (commas between entries) plus `recorder.pack.redactNames`. Entries match whole words in any letter case, so `Ann` does not hide `Annie`; add a first name and a full name as separate entries.
+- **Screenshot captions and text read from screenshots**: captions are removed. Text read from screenshots (OCR) is never put in a pack.
+- **Leave screenshots out**: the pack has no images.
+
+**Preview what is hidden** (the first click of the create button) shows counts per kind, for example "12 emails, 3 secrets, 4 names", and up to 8 partly masked samples so you can check them before **Save redacted pack**. Changing any setting asks for a new preview. Detection is pattern based and can miss things (for example a name you did not list), so read the pack before you send it. The patterns are bounded and text is cut into pieces of 4000 characters, so a huge line cannot make it slow.
 
 ## AppBus events and calendar titles
 
