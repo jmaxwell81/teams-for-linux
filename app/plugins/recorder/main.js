@@ -89,7 +89,7 @@ exports.activate = (ctx) => {
     readText: (folder, onProgress) => manager.readTextFromScreenshots(folder, onProgress),
     cancelReadText: (folder) => manager.cancelReadText(folder),
     vocabulary: (op, req) => manager.vocabulary(op, req),
-    getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary, fetchFn: manager.llmFetch(1) }),
+    getAskConfig: () => ({ enabled: config.recorder?.ask?.enabled !== false, maxChunks: config.recorder?.ask?.maxChunks, summary: config.recorder?.summary, fetchFn: manager.llmFetch(1), semantic: (q, o) => manager.semanticSearch(q, o) }),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
     publish: (msg) => manager.publishEvent(msg),

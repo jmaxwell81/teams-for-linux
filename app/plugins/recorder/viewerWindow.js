@@ -164,6 +164,7 @@ class ViewerWindow {
           scopeDir,
           maxChunks: cfg.maxChunks,
           signal: controller.signal,
+          semantic: cfg.semantic ?? null,
           complete: (prompt, signal) => completeOnce(prompt, cfg.summary, { timeoutMs: ASK_TIMEOUT_MS, signal, ...(cfg.fetchFn ? { fetchFn: cfg.fetchFn } : {}) }),
         });
       } catch (error) {

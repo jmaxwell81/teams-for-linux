@@ -1,5 +1,7 @@
 "use strict";
 
+const path = require("node:path");
+
 // "Ask your meetings": answer a question from the user's recordings and chat archives. Retrieval is a small BM25 over
 // windows of transcript rows and sections of summary.md / notes.md; generation sends only the best chunks to the local
 // summary model, labelled [1], [2]... and asks it to cite them. Pure apart from the injected `complete` and `loadCorpus`.
@@ -160,6 +162,38 @@ function rankChunks(chunks, { terms, phrases }) {
     .map((s) => ({ ...s.chunk, score: s.score }));
 }
 
+const SEMANTIC_SOURCE = { transcript: "transcript", chat: "chat", summary: "summary", action: "summary", notes: "notes", shot: "ocr" };
+
+/**
+ * Fold the meaning-search hits into the word-matched chunks (reciprocal-rank fusion, so the two scores never share a scale).
+ * A hit counts only when its recording is among `docs` (the question's scope and date filters already applied), and it brings
+ * its own passage text, so a question that shares no word with a recording can still reach it.
+ * @param {object[]} lexical - word-matched chunks, best first
+ * @param {object[]} hits - from the vector index, best first: { rec, kind, row, startMs, text }
+ * @param {object[]} docs - the recordings in scope
+ */
+function fuseSemantic(lexical, hits, docs) {
+  const { hybridMerge } = require("./vectorIndex");
+  const byFolder = new Map(docs.map((d) => [d.folder, d]));
+  const cap = (t) => (t.length > MAX_CHUNK_CHARS ? `${t.slice(0, MAX_CHUNK_CHARS)}...` : t);
+  const semantic = [];
+  for (const h of Array.isArray(hits) ? hits : []) {
+    const doc = byFolder.get(h.rec);
+    if (!doc || typeof h.text !== "string" || !h.text.trim()) continue;
+    const source = SEMANTIC_SOURCE[h.kind] ?? "transcript";
+    const index = source === "transcript" || source === "chat" || source === "ocr" ? (Number.isInteger(h.row) ? h.row : null) : null;
+    semantic.push({ dir: doc.dir, folder: doc.folder, title: doc.title, date: doc.date, kind: doc.kind, source, index, uid: undefined, time: Number.isFinite(h.startMs) ? msLabel(h.startMs) : "", text: cap(h.text.trim()) });
+  }
+  const key = (c) => `${c.folder}|${c.source}|${c.index ?? c.text.slice(0, 40)}`;
+  const merged = hybridMerge(lexical, semantic, { k: lexical.length + semantic.length, weight: 0.5, key });
+  return merged; // hybridMerge returns the fused hits themselves (their fields plus score and ranks)
+}
+
+const msLabel = (ms) => {
+  const total = Math.max(0, Math.round(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+};
+
 /** Take the best chunks in order while they fit `budget` characters (counting their labels), at most `max`. */
 function selectChunks(ranked, { max = DEFAULT_MAX_CHUNKS, budget = CONTEXT_BUDGET_CHARS } = {}) {
   const picked = [];
@@ -245,7 +279,7 @@ const publicSource = (c) => ({ uid: c.uid, dir: c.dir, folder: c.folder, title: 
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<{ok: true, answer: string, sources: object[], looked: number} | {ok: false, error: string}>}
  */
-async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLoadCorpus, extraDocs = [], scopeDir = null, maxChunks = DEFAULT_MAX_CHUNKS, budget = CONTEXT_BUDGET_CHARS, now = new Date(), signal } = {}) {
+async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLoadCorpus, extraDocs = [], scopeDir = null, maxChunks = DEFAULT_MAX_CHUNKS, budget = CONTEXT_BUDGET_CHARS, now = new Date(), signal, semantic = null } = {}) {
   const q = String(question ?? "").trim();
   if (!q) return { ok: false, error: "Type a question first." };
   if (q.length > MAX_QUESTION_CHARS) return { ok: false, error: `The question is longer than ${MAX_QUESTION_CHARS} characters.` };
@@ -258,7 +292,17 @@ async function askMeetings(question, { saveDir, complete, loadCorpus = defaultLo
     return !Number.isNaN(at) && at >= range.from && at < range.to;
   });
   const cap = Math.max(1, Math.min(30, Math.round(Number(maxChunks)) || DEFAULT_MAX_CHUNKS));
-  const picked = selectChunks(rankChunks(docs.flatMap(chunkDoc), { terms, phrases }), { max: cap, budget });
+  let ranked = rankChunks(docs.flatMap(chunkDoc), { terms, phrases });
+  if (semantic) {
+    // Meaning search is an extra, never a requirement: when it is off, not built yet or fails, the word match stands alone.
+    try {
+      const res = await semantic(q, { k: cap * 3, ...(scopeDir ? { rec: path.basename(scopeDir) } : {}) });
+      if (res?.ok && Array.isArray(res.hits) && res.hits.length > 0) ranked = fuseSemantic(ranked, res.hits, docs);
+    } catch {
+      // keep the word match
+    }
+  }
+  const picked = selectChunks(ranked, { max: cap, budget });
   if (picked.length === 0) {
     const where = scopeDir ? "this recording" : range ? "your recordings in that period" : "your recordings";
     return { ok: true, answer: `I found nothing about that in ${where}.`, sources: [], looked: 0 };
@@ -276,4 +320,4 @@ function askErrorResult(error, aborted) {
   return { ok: false, error: "The summary model could not be reached. Check recorder.summary.endpoint and that the server is running." };
 }
 
-module.exports = { askErrorResult, liveDoc, askMeetings, parseQuestion, parseDateFilter, tokenize, chunkDoc, rankChunks, selectChunks, buildPrompt, parseCitations, MAX_QUESTION_CHARS, CONTEXT_BUDGET_CHARS, DEFAULT_MAX_CHUNKS };
+module.exports = { fuseSemantic, askErrorResult, liveDoc, askMeetings, parseQuestion, parseDateFilter, tokenize, chunkDoc, rankChunks, selectChunks, buildPrompt, parseCitations, MAX_QUESTION_CHARS, CONTEXT_BUDGET_CHARS, DEFAULT_MAX_CHUNKS };

@@ -455,3 +455,27 @@ describe('review fixes: gate timeout and corpus cache', () => {
 		fs.rmSync(base, { recursive: true, force: true });
 	});
 });
+
+describe('Ask with meaning search', () => {
+	const { askMeetings, fuseSemantic } = require('../../app/plugins/recorder/askMeetings');
+	const doc = { dir: '/s/2026-01-01_1000 Budget', folder: '2026-01-01_1000 Budget', title: 'Budget', date: '2026-01-01T10:00:00Z', kind: 'meeting', rows: [{ index: 0, time: '00:10', text: 'we agreed the headcount freeze starts in March' }], summary: '', notes: '', ocr: [] };
+	const noWords = 'what did we decide about hiring';
+	it('a question with no word in common with the recording still reaches it through the meaning hits', async () => {
+		let prompt = '';
+		const res = await askMeetings(noWords, {
+			saveDir: '/s', loadCorpus: () => [doc],
+			semantic: async () => ({ ok: true, hits: [{ rec: doc.folder, kind: 'transcript', row: 0, startMs: 10000, text: '[00:10] we agreed the headcount freeze starts in March' }] }),
+			complete: async (p) => ((prompt = p), 'A freeze from March [1].'),
+		});
+		assert.strictEqual(res.ok, true);
+		assert.match(prompt, /headcount freeze/);
+		assert.strictEqual(res.sources.length, 1);
+	});
+	it('without meaning hits (off, failing or not built) the word match stands alone, and hits for recordings out of scope are ignored', async () => {
+		const failing = await askMeetings('headcount freeze', { saveDir: '/s', loadCorpus: () => [doc], semantic: async () => { throw new Error('down'); }, complete: async () => 'ok [1]' });
+		assert.strictEqual(failing.ok, true);
+		assert.strictEqual(failing.sources.length, 1);
+		const fused = fuseSemantic([], [{ rec: 'some-other-folder', kind: 'transcript', row: 3, text: 'hello' }], [doc]);
+		assert.deepStrictEqual(fused, []);
+	});
+});

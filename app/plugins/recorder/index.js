@@ -302,6 +302,7 @@ class RecorderManager {
         maxChunks: Math.min(8, Math.round(Number(c.ask?.maxChunks)) || 8),
         budget: 8000,
         signal,
+        semantic: scope === "this" && s ? null : (q, o) => this.semanticSearch(q, o), // the running meeting is not in the index
         complete: (prompt, sig) => completeOnce(prompt, c.summary, { timeoutMs: 60000, signal: sig, fetchFn: this.#gate.wrapFetch(fetch, 1, onQueued) }),
       });
       return { ...res, live: Boolean(s) };
