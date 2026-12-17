@@ -2,6 +2,14 @@
 
 const { msToTimestamp } = require("./format");
 
+const MAX_OCR_QUOTE = 20000;
+
+/** The text read from a screenshot as a quote block under its image, every line prefixed "> " so nothing in it can start a row or a heading. */
+function ocrBlock(text) {
+  const lines = String(text ?? "").slice(0, MAX_OCR_QUOTE).split(/\r\n?|\n/).map((l) => l.replaceAll(/\p{Cc}/gu, " ").trim()).filter(Boolean);
+  return lines.length > 0 ? `> Text on screen:\n${lines.map((l) => `> ${l}`).join("\n")}\n` : "";
+}
+
 /** One transcript line: **[mm:ss]** **Author:** text, with chat and ASR markers. */
 function formatEntryLine(e) {
   const sent = Number.isFinite(e.sentAt) ? ` ${new Date(e.sentAt).toTimeString().slice(0, 8)}` : "";
@@ -17,7 +25,8 @@ function formatEntryLine(e) {
   const reactions = Array.isArray(e.reactions) && e.reactions.length > 0 ? `_(${e.reactions.join("; ")})_` : "";
   const quote = e.replyTo ? `> ${String(e.replyTo).replaceAll("\n", " ")}\n` : "";
   const line = `${quote}${head} ${[e.text, imgs, files, reactions].filter(Boolean).join(" ")}${state}`.trimEnd();
-  return saved.length > 0 ? `${line}\n\n${saved.join("\n\n")}\n` : line;
+  const read = saved.length > 0 && e.source === "shot" && typeof e.ocr === "string" ? ocrBlock(e.ocr) : "";
+  return saved.length > 0 ? `${line}\n\n${saved.join("\n\n")}\n${read ? `\n${read}` : ""}` : line;
 }
 
 /**

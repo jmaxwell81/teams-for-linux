@@ -464,6 +464,9 @@
     $("region-hint").hidden = !live.screenshotHint;
     $("region-hint").textContent = live.screenshotHint || "";
     setChecked("opt-inline", live.screenshotsInline);
+    setChecked("opt-ocr", live.ocr);
+    $("ocr-hint").hidden = !live.ocrHint;
+    $("ocr-hint").textContent = live.ocrHint || "";
   }
 
   // The monitor dropdowns: the keywords, then one entry per real display; a value set by hand in the settings file is kept as an extra entry.
@@ -496,7 +499,7 @@
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────
-  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"], ["opt-inline", "screenshotsInline"]]) {
+  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"], ["opt-inline", "screenshotsInline"], ["opt-ocr", "ocr"]]) {
     $(id).addEventListener("change", async (e) => {
       const ok = await api.setOption(key, e.target.checked);
       if (!ok) e.target.checked = !e.target.checked;

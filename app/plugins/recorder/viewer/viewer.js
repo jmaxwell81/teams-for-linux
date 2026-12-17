@@ -22,6 +22,7 @@
     $("btn-rename").hidden = false;
     $("btn-addimg").hidden = false;
     $("btn-export").hidden = meta.shots.length === 0;
+    $("btn-ocr").hidden = !S.data.canReadText || meta.kind === "chat" || !meta.transcript.some((e) => e.source === "shot");
     $("btn-library").hidden = false;
     fns.initPackDialog();
     $("btn-summary").hidden = !S.data.canSummarize;
@@ -34,7 +35,7 @@
 
     $("transcript-list").addEventListener("click", (e) => {
       const row = e.target.closest(".entry");
-      if (row && !e.target.closest(".e-edit, .e-edit-box")) seekTo(Number(row.dataset.idx));
+      if (row && !e.target.closest(".e-edit, .e-edit-box, .e-ocr")) seekTo(Number(row.dataset.idx));
     });
 
     const hasShots = meta.shots.length > 0;

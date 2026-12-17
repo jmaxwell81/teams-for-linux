@@ -23,6 +23,7 @@ const OPTIONS = {
   captureMonitor: { path: "recorder.snap.captureMonitor", valid: validMonitorSpec },
   screenshotSource: { path: "recorder.screenshotSource", valid: (v) => v === "teams" || v === "region" },
   screenshotsInline: { path: "recorder.screenshotsInline", valid: (v) => typeof v === "boolean" },
+  ocr: { path: "recorder.ocr.enabled", valid: (v) => typeof v === "boolean" },
   screenshotIntervalSec: { path: "recorder.screenshotIntervalSec", valid: (v) => Number.isInteger(v) && v >= 1 && v <= 3600 },
 };
 

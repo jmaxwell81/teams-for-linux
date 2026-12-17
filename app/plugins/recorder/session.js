@@ -10,6 +10,7 @@ const { checkImage } = require("./snap/image");
 const { shotEntry, autoShotEntry, nextManualName } = require("./snap/entry");
 const { newUid, cleanEditText, findEntry } = require("./edit");
 const { deriveTitle } = require("./naming");
+const { cleanOcrText } = require("./ocr");
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -252,6 +253,19 @@ class RecorderSession {
       fs.rmSync(path.join(this.#dir, path.basename(file)), { force: true });
     }
     return { ok: true };
+  }
+
+  /**
+   * Attach the text read from a screenshot (ocr.js) to its row, by image file name. The text is tidied and capped again here
+   * (never trusted); "" records that the image was read and held nothing, so it is not read twice. A row that was deleted
+   * meanwhile is simply not found. A timed screenshot has a row only with recorder.screenshotsInline.
+   * @returns {boolean} whether a row was found
+   */
+  setShotOcr(file, text, maxChars) {
+    const entry = this.#manual.find((e) => e.source === "shot" && e.images?.[0]?.file === file);
+    if (!entry) return false;
+    entry.ocr = cleanOcrText(text, maxChars);
+    return true;
   }
 
   /** Captions, chat, speech-to-text and manual image rows in time order, as written to disk. */

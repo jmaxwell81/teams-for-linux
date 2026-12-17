@@ -82,6 +82,8 @@ exports.activate = (ctx) => {
     cancelSummary: (folder) => manager.cancelSummary(folder),
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
+    readText: (folder, onProgress) => manager.readTextFromScreenshots(folder, onProgress),
+    cancelReadText: (folder) => manager.cancelReadText(folder),
     vocabulary: (op, req) => manager.vocabulary(op, req),
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",

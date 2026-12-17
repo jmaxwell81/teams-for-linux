@@ -29,6 +29,7 @@
       if (canEdit()) head.append(editButton(entry));
       row.append(head, window.Linkify.fill(el("div", "e-text"), entry.text));
       for (const im of entry.images ?? []) if (im.url) row.append(shotImage(im, entry));
+      if (entry.source === "shot" && typeof entry.ocr === "string" && entry.ocr) row.append(ocrDetails(entry.ocr));
       if (entry.attachments?.length) row.append(el("div", "e-files", `📎 ${entry.attachments.join(", ")}`));
       if (entry.reactions?.length) row.append(el("div", "e-files", entry.reactions.join("; ")));
       S.entryEls.push(row);
@@ -175,6 +176,14 @@
     return img;
   }
 
+  // The text read from a screenshot (ocr.js): collapsed under the thumbnail, shown as plain text only.
+  function ocrDetails(text) {
+    const box = el("details", "e-ocr");
+    box.append(el("summary", null, "Text on screen"));
+    box.append(el("pre", "e-ocr-text", text));
+    return box;
+  }
+
   let lightboxFrom = null;
   function openLightbox(img) {
     lightboxFrom = img;
@@ -258,6 +267,35 @@
     const q = $("search-input").value.toLowerCase().trim();
     S.entryEls.forEach((row) => row.classList.toggle("hidden", Boolean(q) && !row.textContent.toLowerCase().includes(q)));
   }
+  // ── Read text from screenshots (button; tesseract runs in the main process, progress is pushed back) ──
+  const ocrLabel = "Read text from screenshots";
+  let ocrRunning = false;
+  function setOcrButton(text, running) {
+    const b = $("btn-ocr");
+    b.textContent = text;
+    ocrRunning = running;
+    b.title = running ? "Stop reading; what was read so far is kept" : "Read the text on the screenshots that have none yet and add it to the transcript, where it can be searched and used by the summary";
+  }
+  window.recorderViewer.onReadText?.(async (state) => {
+    if (!S.data?.meta) return;
+    if (state?.phase === "running") return setOcrButton(`Reading ${state.done}/${state.total}… (click to stop)`, true);
+    setOcrButton(ocrLabel, false);
+    if (state?.phase === "error") $("meta-line").textContent = state.error || "Could not read the screenshots.";
+    else {
+      $("meta-line").textContent = state?.total === 0 ? "Every screenshot has been read already." : `Read ${state?.read ?? 0} of ${state?.total ?? 0} screenshots, text found on ${state?.found ?? 0}${state?.cancelled ? " (stopped)" : ""}${state?.failed ? `, ${state.failed} could not be read` : ""}.`;
+      await reloadTranscript(false);
+    }
+  });
+  $("btn-ocr").addEventListener("click", async () => {
+    if (ocrRunning) return window.recorderViewer.cancelReadText();
+    setOcrButton("Reading…", true);
+    const r = await window.recorderViewer.readText().catch(() => ({ ok: false, error: "failed" }));
+    if (!r.ok) {
+      setOcrButton(ocrLabel, false); // the pushed message shows the reason
+      $("meta-line").textContent = r.error || "Could not read the screenshots.";
+    }
+  });
+
   fns.buildTranscript = buildTranscript;
   fns.setActive = setActive;
   fns.filterTranscript = filterTranscript;

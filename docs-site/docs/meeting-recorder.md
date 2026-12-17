@@ -38,6 +38,9 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshotSource` | `string` | `"teams"` | What the interval screenshots capture: `teams` (the Teams window) or `region` (a part of a monitor, see [Screenshots of a screen region](#screenshots-of-a-screen-region)) |
 | `recorder.screenshotRegion` | `object` | none | `{ monitor, x, y, width, height }`: the chosen part of a monitor, as fractions 0 to 1. Set with **Choose region**, not by hand |
 | `recorder.screenshotsInline` | `boolean` | `true` | Show every interval screenshot as a thumbnail in the transcript at the time it was taken |
+| `recorder.ocr.enabled` | `boolean` | `false` | Read the text on screenshots with `tesseract` (see [Text on screenshots](#text-on-screenshots)) |
+| `recorder.ocr.language` | `string` | `"eng"` | Tesseract language code, or several joined with `+` (`eng+deu`) |
+| `recorder.ocr.maxCharsPerShot` | `number` | `4000` | The most text kept from one screenshot (100 to 20000) |
 | `recorder.autoStartOnMeeting` | `boolean` | `false` | Start when a call is detected; stop when it ends |
 | `recorder.captureMeetingChat` | `boolean` | `true` | Add the meeting's chat messages to the transcript |
 | `recorder.consentReminder` | `boolean` | `false` | At the start of a recording show a notification and a live-panel banner: "Remember to tell attendees this meeting is being recorded" (see [Recording indicator and consent](#recording-indicator-and-consent)) |
@@ -142,6 +145,30 @@ With `recorder.screenshots` on, the recorder takes a picture every `recorder.scr
 If `region` is on but no valid region is saved, or the monitor is not there any more, that tick captures the Teams window and the panel shows a one-line hint. A failed grab logs one warning a minute at most. Changing the source, region, interval or inline option applies to the recording that is running. The settings page shows the region as text; it is only chosen with the picker.
 
 **In the transcript.** With `recorder.screenshotsInline` on (the default) every saved interval screenshot also gets a transcript row at the time it was taken: `**[12:31]** 📷 **Screenshot:**` followed by `![Screenshot 12:31](screenshot-0007.jpg)` in `transcript.md`, a thumbnail (up to 120 px high) in the live panel and the viewer, and `{ "source": "shot", "auto": true, "timestamp": ..., "images": [{ "file": "screenshot-0007.jpg" }] }` in `meta.json`. It is clickable like a manual screenshot: click or press Enter for the full-size view, **Open in viewer** in the live panel. Its caption can be edited; the summary prompt leaves out interval screenshots that have no caption. `meta.shots` and the screenshot timeline are unchanged, and recordings made before this have no such rows. The live panel loads the pictures of the newest 12 interval rows; older ones show a **View** button so a long meeting does not hold hundreds of decoded images.
+
+## Text on screenshots
+
+Slides, whiteboards and tables shared in a call are pictures, so the transcript cannot search them. With `recorder.ocr.enabled` on (or the **Read text on screenshots** box in the live panel's Recording options) the recorder reads the text on each screenshot with the `tesseract` command and adds it to the recording. It is off by default because it uses CPU.
+
+**Setup.** Install tesseract and the language data you need (Arch: `sudo pacman -S tesseract tesseract-data-eng`; Debian and Ubuntu: `sudo apt install tesseract-ocr`). Nothing is bundled and no npm package is added. If the command is missing the feature does nothing and the live panel and Settings show a one-line hint. Set `recorder.ocr.language` for other languages (`deu`, `eng+deu`; three lowercase letters each, anything else falls back to `eng`).
+
+**While recording.** Each new timed or manual screenshot is queued for reading as soon as it is saved. This needs the screenshot to have a transcript row, so keep `recorder.screenshotsInline` on for timed ones. The reading stays out of the call's way:
+
+- One tesseract runs at a time, started through `nice -n 19` when `nice` exists, with one thread. A run is killed after 20 seconds.
+- At most 20 screenshots wait; beyond that the oldest waiting one is dropped (the viewer button below can read it later).
+- Tiny images are skipped. Output is tidied (whitespace, control characters, lines that are mostly symbols), capped at `recorder.ocr.maxCharsPerShot`, and thrown away when it is mostly garbage (under 20 letters and digits, or under 3 words), so a photo of a face adds nothing.
+- Timed Teams screenshots are 960 px wide, too small for tesseract to read well. When ImageMagick (`magick` or `convert`) is installed the picture is doubled into a temporary folder first, which took one test slide from about 2 readable words to about 90. The temporary copy is deleted straight away. Region screenshots and manual screenshots are taken at native size and are read as they are.
+
+**Where the text goes.**
+
+- `meta.json`: an optional `ocr` string on the screenshot row. `""` means the picture was read and held nothing, so it is not read again. Deleting the screenshot deletes its text.
+- `transcript.md`: an indented quote block under the image, `> Text on screen:` followed by the text with every line prefixed `> `, so nothing read from an image can start a transcript row or a heading.
+- The viewer: a collapsed **Text on screen** section under the thumbnail (plain text only). The transcript filter and the search across recordings find it.
+- The summary: when summaries are enabled, the text is added to the prompt in a delimited block marked as machine-read data, not instructions (at most 1500 characters per screenshot and 6000 in all). The prompt text of a long, chunked transcript gets it in the final merge step.
+
+**Older recordings.** Open a finished recording in the viewer and press **Read text from screenshots**. It reads every screenshot that has no text yet, one at a time, shows progress (`Reading 3/12...`) and can be stopped by clicking again; what was read so far is kept, and the transcript is saved as it goes. It works whether or not `recorder.ocr.enabled` is on, and only for recordings inside the save folder.
+
+**Privacy.** Reading happens on this machine. The text is stored unencrypted with the recording like everything else, and is sent to the summary server only when you turn summaries on. Logs carry error codes only, never text read from an image.
 
 ## Manual screenshots
 

@@ -14,7 +14,10 @@ const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
 const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
-const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording } = require("./snap/store");
+const { execFile } = require("node:child_process");
+const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, setOcrInFinishedRecording } = require("./snap/store");
+const { createOcr, MISSING_HINT } = require("./ocr");
+const { readRecordingScreenshots } = require("./ocrBatch");
 const { describeRegion } = require("./snap/geometry");
 const { normalizeEndpoint, windowHasCaptions, TranscriptionQueue } = require("./transcriber");
 const SummaryQueue = require("./summaryQueue");
@@ -79,6 +82,8 @@ class RecorderManager {
   #publish; // hands an event to AppBus (busPublisher.js)
   #summary; // the summary queue and status (summaryQueue.js)
   #shots; // interval screenshots (screenshotAgent.js)
+  #ocr; // reads the text on screenshots with tesseract (ocr.js)
+  #ocrRuns = new Map(); // folder -> {controller, done, total, found}: "Read text from screenshots" runs of finished recordings
   #retention; // prune plan and sweep (retentionSweep.js)
   #watchdog; // caption watchdog (captionWatchdogRunner.js)
 
@@ -126,8 +131,10 @@ class RecorderManager {
       notifyLive: this.#notifyLive,
       summarize: (folder, signal) => this.summarize(folder, signal),
     });
+    this.#ocr = createOcr({ execFile, config: this.#config, log: console });
     this.#shots = new ScreenshotAgent({
       config: this.#config,
+      onShotSaved: (session, file) => this.#readShot(session, file),
       hooks: this.#hooks,
       getActiveSender: () => this.#activeSender,
       getStageRect: () => this.#stageRect,
@@ -307,6 +314,8 @@ class RecorderManager {
       screenshotIntervalSec: Math.max(1, Number(c.screenshotIntervalSec) || 5),
       screenshotSource: this.#shots.source(),
       screenshotsInline: c.screenshotsInline !== false,
+      ocr: this.#ocr.enabled(),
+      ocrHint: this.#ocrHint(),
       screenshotRegionText: describeRegion(c.screenshotRegion),
       screenshotHint: c.screenshots === true && this.#shots.source() === "region" ? this.#shots.hint : "",
       audio: c.audio === true,
@@ -359,6 +368,7 @@ class RecorderManager {
       if (s && (!folder || folder === s.dir)) {
         const entry = s.addManualShot(buffer, { caption });
         s.checkpoint(); // rare and deliberate: write it now rather than after the debounce
+        this.#readShot(s, entry.images[0].file);
         this.#notifyLive.flush();
         return { ok: true, recording: true, elapsed: entry.elapsed, folder: s.dir, title: s.title };
       }
@@ -408,6 +418,69 @@ class RecorderManager {
     } catch (error) {
       return { ok: false, error: error.message };
     }
+  }
+
+  /** One line for the live panel when text reading is on but tesseract is missing; "" otherwise. The probe runs once and refreshes the panel when it answers. */
+  #ocrHint() {
+    if (!this.#ocr.enabled()) return "";
+    const known = this.#ocr.known();
+    if (known === null) this.#ocr.available().then(() => this.#notifyLive());
+    return known === false ? MISSING_HINT : "";
+  }
+
+  /**
+   * Read the text of a screenshot just saved in `session` (recorder.ocr.enabled): queued behind any other, at low priority. When the
+   * text arrives it goes on the row and is checkpointed; if the recording has ended meanwhile it is written into the saved folder.
+   */
+  #readShot(session, file) {
+    if (!this.#ocr.enabled() || !session?.dir) return;
+    const dir = session.dir;
+    this.#ocr.recognize(path.join(dir, file)).then(
+      ({ text }) => {
+        const max = this.#ocr.maxChars();
+        if (session === this.#session) {
+          if (session.setShotOcr(file, text, max)) this.#scheduleCheckpoint();
+        } else {
+          setOcrInFinishedRecording({ folder: session.dir ?? dir, saveDir: this.getSaveDir(), results: [{ file, text }], maxChars: max });
+        }
+      },
+      () => {}, // already logged by ocr.js (an error code only); the screenshot simply has no text
+    );
+  }
+
+  /**
+   * "Read text from screenshots" for a finished recording: reads every screenshot that has no text yet, one at a time, and saves as it goes.
+   * Progress goes to `onProgress` ({phase, done, total, found}); the result of the whole run to the returned promise.
+   * @returns {Promise<{ok: boolean, error?: string, read?: number, found?: number, failed?: number, cancelled?: boolean, total?: number}>}
+   */
+  async readTextFromScreenshots(folder, onProgress = () => {}) {
+    if (this.#session?.dir === folder) return { ok: false, error: "Wait until the recording has ended." };
+    if (this.#ocrRuns.has(folder)) return { ok: false, error: "Already reading this recording." };
+    if (!(await this.#ocr.available())) return { ok: false, error: MISSING_HINT };
+    const run = { controller: new AbortController(), done: 0, total: 0, found: 0 };
+    this.#ocrRuns.set(folder, run);
+    try {
+      const result = await readRecordingScreenshots({
+        folder,
+        saveDir: this.getSaveDir(),
+        ocr: this.#ocr,
+        signal: run.controller.signal,
+        onProgress: (p) => {
+          Object.assign(run, p);
+          onProgress({ phase: "running", ...p });
+        },
+      });
+      return result;
+    } finally {
+      this.#ocrRuns.delete(folder);
+    }
+  }
+
+  /** Stop the "Read text from screenshots" run of `folder`; what was read so far is kept. */
+  cancelReadText(folder) {
+    const run = this.#ocrRuns.get(folder);
+    run?.controller.abort();
+    return Boolean(run);
   }
 
   /** A manual screenshot starts (true) or ends (false): the timed ones wait, so the panel stepping aside is not recorded. */
