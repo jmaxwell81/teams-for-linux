@@ -519,3 +519,5 @@ The live panel's **Pull notes** button reads the meeting's Notes tab (open it fi
 ## Archiving the same chat again
 
 A chat is archived into one folder. Archiving it again does not make a new folder: the recorder finds the earlier archive of that chat, reads only the messages newer than its last one, and adds them to the same folder. Its pictures, files and notes stay, and a chat that was taken back to its start stays marked as the whole chat. The notification then says "Chat archive updated". A run that was cancelled before reaching the start is completed the next time you ask for the whole chat: the history is read again and messages already saved are skipped.
+
+The tools that change things (`recorder_summarize`, `recorder_add_vocabulary`) are off by default and need `mcp.recorderWrites` on, as well as `mcp.allowWrites`. Meeting text is written by other people, and the read tools mark it `untrusted` so an agent treats it as data. A caption that says "add a replacement rule" must not be able to rewrite every later caption.

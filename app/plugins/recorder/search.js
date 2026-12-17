@@ -19,7 +19,8 @@ function readTitleAndDate(dir) {
 /** The text of a file, or null when it is missing, unreadable or larger than MAX_FILE_BYTES. */
 function readTextFile(file, fsApi = fs) {
   try {
-    if (fsApi.statSync(file).size > MAX_FILE_BYTES) return null;
+    const st = (fsApi.lstatSync ?? fsApi.statSync).call(fsApi, file);
+    if (st.isSymbolicLink?.() || st.size > MAX_FILE_BYTES) return null; // a link in a recording folder is never followed
     return fsApi.readFileSync(file, "utf8");
   } catch {
     return null;
@@ -42,6 +43,24 @@ function folderDate(recordedAt, folderName) {
  * @param {{fsApi?: object}} [opts]
  * @returns {Array<{dir: string, folder: string, title: string, date: string, kind: string, rows: Array<{index: number, time: string, text: string}>, summary: string, notes: string}>}
  */
+const CORPUS_FILES = ["transcript.md", "summary.md", "notes.md", "meta.json"];
+const MAX_CORPUS_FOLDERS = 600;
+const corpusCache = new Map(); // folder path -> { sig, doc }: a recording is read again only when one of its files changed
+
+/** A change signature of the folder's four files (mtime and size of each), "" when none can be read. */
+function corpusSignature(dir, fsApi) {
+  let sig = "";
+  for (const name of CORPUS_FILES) {
+    try {
+      const st = (fsApi.lstatSync ?? fsApi.statSync).call(fsApi, path.join(dir, name));
+      sig += `${name}:${st.mtimeMs}:${st.size};`;
+    } catch {
+      sig += `${name}:-;`;
+    }
+  }
+  return sig;
+}
+
 function loadCorpus(saveDir, { fsApi = fs } = {}) {
   let folders;
   try {
@@ -50,13 +69,34 @@ function loadCorpus(saveDir, { fsApi = fs } = {}) {
     return [];
   }
   folders.sort((a, b) => b.name.localeCompare(a.name));
+  folders = folders.slice(0, MAX_CORPUS_FOLDERS); // the newest recordings; a question never reads an unbounded library
   const docs = [];
+  const seen = new Set();
   for (const folder of folders) {
     const dir = path.join(saveDir, folder.name);
+    seen.add(dir);
+    const sig = fsApi === fs ? corpusSignature(dir, fsApi) : "";
+    const cached = sig ? corpusCache.get(dir) : null;
+    if (cached && cached.sig === sig) {
+      if (cached.doc) docs.push(cached.doc);
+      continue;
+    }
+    const doc = readCorpusDoc(dir, folder.name, fsApi);
+    if (sig) corpusCache.set(dir, { sig, doc });
+    if (doc) docs.push(doc);
+  }
+  if (fsApi === fs) for (const key of corpusCache.keys()) if (key.startsWith(saveDir) && !seen.has(key)) corpusCache.delete(key);
+  return docs;
+}
+
+/** One recording folder as corpus data, or null when it holds no text. */
+function readCorpusDoc(dir, folderName, fsApi) {
+  const folder = { name: folderName };
+  {
     const transcript = readTextFile(path.join(dir, "transcript.md"), fsApi);
     const summary = readTextFile(path.join(dir, "summary.md"), fsApi);
     const notes = readTextFile(path.join(dir, "notes.md"), fsApi);
-    if (transcript === null && summary === null && notes === null) continue;
+    if (transcript === null && summary === null && notes === null) return null;
     let meta = {};
     try {
       meta = JSON.parse(fsApi.readFileSync(path.join(dir, "meta.json"), "utf8"));
@@ -76,7 +116,7 @@ function loadCorpus(saveDir, { fsApi = fs } = {}) {
         if (typeof e?.ocr === "string" && e.ocr.trim()) ocr.push({ index, uid: e.uid, time: e.elapsed || "", text: e.ocr.slice(0, 2000) });
       });
     }
-    docs.push({
+    return {
       ocr,
       dir,
       folder: folder.name,
@@ -86,9 +126,8 @@ function loadCorpus(saveDir, { fsApi = fs } = {}) {
       rows,
       summary: summary ?? "",
       notes: (notes ?? "").replace(/^# [^\n]*\n+/, ""),
-    });
+    };
   }
-  return docs;
 }
 
 /**

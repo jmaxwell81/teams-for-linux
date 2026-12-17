@@ -126,7 +126,7 @@ function liveDoc(meeting, entries) {
     const who = e.source === "shot" ? "(screenshot)" : `${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}:`;
     rows.push({ index, uid: e.uid, time, text: `${who} ${e.text || ""}`.trim() });
   });
-  return { dir: meeting.dir, folder: meeting.dir.split(/[\\/]/).pop(), title: meeting.title || "This meeting", date: meeting.startTime ? new Date(meeting.startTime).toISOString() : "", kind: "meeting", rows, ocr, summary: "", notes: meeting.notes ?? "" };
+  return { dir: meeting.dir ?? "", folder: meeting.dir ? meeting.dir.split(/[\\/]/).pop() : "live", title: meeting.title || "This meeting", date: meeting.startTime ? new Date(meeting.startTime).toISOString() : "", kind: "meeting", rows, ocr, summary: "", notes: meeting.notes ?? "" };
 }
 
 /** BM25 over the chunks; a quoted phrase found verbatim adds a bonus. Returns the chunks with a score above zero, best first, newer recordings first on ties. */

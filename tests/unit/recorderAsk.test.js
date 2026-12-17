@@ -420,3 +420,38 @@ describe('LlmGate', () => {
 		assert.strictEqual(max, 1);
 	});
 });
+
+describe('review fixes: gate timeout and corpus cache', () => {
+	const LlmGate = require('../../app/plugins/recorder/llmGate');
+	it('a gated request is not timed out while it waits for its turn, only while it runs', async () => {
+		const gate = new LlmGate();
+		const release = await gate.acquire(0);
+		const seen = [];
+		const gated = gate.wrapFetch(async (url, init) => { seen.push(init.signal.aborted); return 'done'; }, 1);
+		const pending = gated('http://x', { timeoutMs: 40 });
+		await new Promise((r) => setTimeout(r, 120)); // longer than the timeout, but the request is only queued
+		release();
+		assert.strictEqual(await pending, 'done');
+		assert.deepStrictEqual(seen, [false]);
+	});
+
+	it('loadCorpus reuses an unchanged recording and notices a changed one', () => {
+		const fs = require('node:fs');
+		const os = require('node:os');
+		const path = require('node:path');
+		const { loadCorpus } = require('../../app/plugins/recorder/search');
+		const base = fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-'));
+		const dir = path.join(base, '2026-01-01_1000 Plan');
+		fs.mkdirSync(dir);
+		fs.writeFileSync(path.join(dir, 'transcript.md'), '**[00:01]** **Ann:** first');
+		const a = loadCorpus(base);
+		const b = loadCorpus(base);
+		assert.strictEqual(a[0], b[0]); // the same object: not read again
+		fs.writeFileSync(path.join(dir, 'transcript.md'), '**[00:01]** **Ann:** first\n**[00:02]** **Bob:** second');
+		const c = loadCorpus(base);
+		assert.strictEqual(c[0].rows.length, 2);
+		fs.symlinkSync(path.join(dir, 'transcript.md'), path.join(dir, 'summary.md'));
+		assert.strictEqual(loadCorpus(base)[0].summary, ''); // a linked file is not followed
+		fs.rmSync(base, { recursive: true, force: true });
+	});
+});

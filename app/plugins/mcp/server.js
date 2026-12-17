@@ -41,7 +41,7 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
         if (res.unknown) return err(id, -32602, `unknown tool: ${String(params?.name).slice(0, 60)}`);
         const body = res.ok ? res.result : { ok: false, message: res.message };
         const failed = !res.ok || body?.ok === false;
-        return rpc(id, { result: { content: [{ type: "text", text: JSON.stringify(body, null, 2) }], isError: failed } });
+        return rpc(id, { result: { content: [{ type: "text", text: JSON.stringify(body) }], isError: failed } });
       }
       default:
         return err(id, -32601, "method not found");
@@ -57,7 +57,13 @@ function createMcpServer({ token, port, getApi, allowWrites, version, getProvide
     const p = port();
     if (req.headers.host !== `127.0.0.1:${p}` && req.headers.host !== `localhost:${p}`) return send(res, 403, { error: "bad Host" });
     if (req.headers.origin !== undefined) return send(res, 403, { error: "Origin not allowed" });
-    if (new URL(req.url, "http://x").pathname !== "/mcp") return send(res, 404, { error: "not found" });
+    let pathname;
+    try {
+      pathname = new URL(req.url, "http://x").pathname;
+    } catch {
+      return send(res, 400, { error: "bad request" }); // a malformed target must not throw out of the request handler
+    }
+    if (pathname !== "/mcp") return send(res, 404, { error: "not found" });
     const auth = String(req.headers.authorization ?? "");
     if (!auth.startsWith("Bearer ") || !crypto.timingSafeEqual(digest(auth.slice(7)), digest(token))) return send(res, 401, { error: "missing or wrong bearer token" }, { "WWW-Authenticate": "Bearer" });
     if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });

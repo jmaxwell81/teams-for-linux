@@ -37,7 +37,7 @@ exports.activate = async (ctx) => {
     getApi: () => ctx.core.api("appbus"),
     allowWrites: () => cfg().allowWrites !== false,
     // Tools other plugins registered (the recorder's), only while mcp.recorderTools is on and that plugin's own feature is enabled.
-    getProviders: () => (cfg().recorderTools !== false ? registry.active() : []),
+    getProviders: () => (cfg().recorderTools !== false ? registry.active().map((p) => (cfg().recorderWrites === true ? p : { ...p, tools: p.tools.filter((t) => !t.write) })) : []),
     version: require("../../../package.json").version,
   });
   await new Promise((resolve) => {

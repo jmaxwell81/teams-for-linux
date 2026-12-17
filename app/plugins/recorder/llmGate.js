@@ -50,16 +50,23 @@ class LlmGate {
     else this.#busy = false;
   }
 
-  /** A fetch-like function that holds the gate for the whole request. */
+  /**
+   * A fetch-like function that holds the gate for the whole request. `init.timeoutMs` starts counting when the turn comes, not
+   * while waiting for it, so a question queued behind a long summary is not timed out for being polite.
+   */
   wrapFetch(fetchFn, priority = 0, onQueued) {
-    return async (url, init) => {
-      const release = await this.acquire(priority, init?.signal, onQueued);
+    const gated = async (url, init) => {
+      const { timeoutMs, ...rest } = init ?? {};
+      const release = await this.acquire(priority, rest.signal, onQueued);
       try {
-        return await fetchFn(url, init);
+        const signals = [rest.signal, Number.isFinite(timeoutMs) ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
+        return await fetchFn(url, { ...rest, signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0] });
       } finally {
         release();
       }
     };
+    gated.gated = true; // postJson hands such a function the timeout separately
+    return gated;
   }
 }
 

@@ -149,7 +149,8 @@ class ViewerWindow {
       const cfg = this.#getAskConfig();
       if (cfg.enabled !== true) return { ok: false, error: "Ask your meetings is switched off (recorder.ask.enabled)." };
       if (cfg.summary?.enabled !== true) return { ok: false, error: "No summary model is set up. Turn on the summary (recorder.summary.enabled) and point it at a model you run; the question is not sent anywhere until then." };
-      const scopeDir = scope === "open" && this.#folder && isInsideSaveDir(this.#getSaveDir(), this.#folder) ? this.#folder : null;
+      if (scope === "open" && !(this.#folder && isInsideSaveDir(this.#getSaveDir(), this.#folder))) return { ok: false, error: "Open a recording first, or ask all your recordings." };
+      const scopeDir = scope === "open" ? this.#folder : null;
       this.#askAbort?.abort();
       const controller = new AbortController();
       this.#askAbort = controller;
@@ -400,6 +401,7 @@ class ViewerWindow {
    * starts on that list; with `pack` the Share pack dialog opens on the recording.
    */
   open(folder = null, focusIndex = null, { pack: openPack = false, focus = null, view = null } = {}) {
+    this.#askAbort?.abort(); // the page reloads on another recording: its pending question would only hold the model
     this.#folder = folder;
     this.#openPack = openPack && folder !== null;
     this.#focusIndex = focusIndex;
@@ -426,6 +428,7 @@ class ViewerWindow {
     // The viewer is a single local page: no navigation, no new windows.
     guardNavigation(this.#window.webContents);
     this.#window.on("closed", () => {
+      this.#askAbort?.abort(); // a question still waiting for the model stops with its window
       this.#window = null;
     });
     this.#window.loadFile(path.join(VIEWER_DIR, "viewer.html"));

@@ -229,7 +229,10 @@
       $(`${prefix}-answer`).classList.remove("ask-error");
       $(`${prefix}-answer`).textContent = "Searching your recordings and asking the model…";
       const res = await window.recorderViewer.ask(q, scope).catch(() => ({ ok: false, error: "Could not answer." }));
-      if (res.canceled) return; // a newer question or Cancel took over
+      if (res.canceled) {
+        setBusy(false); // a newer question (from the other box) or Cancel took over: this box is free again
+        return;
+      }
       showAsk(prefix, scope, res);
       setBusy(false);
     });

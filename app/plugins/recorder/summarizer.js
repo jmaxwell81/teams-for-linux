@@ -162,7 +162,8 @@ async function postJson(url, body, fetchFn, timeoutMs, signal) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
+    // A gated fetch (llmGate.js) starts the timeout when its turn comes; any other gets the combined signal now.
+    ...(fetchFn.gated === true ? { signal, timeoutMs } : { signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs) }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();

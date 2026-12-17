@@ -406,6 +406,7 @@
   let askFor = null;
   let askSeq = 0;
   function clearAsk() {
+    if (askFor !== null) api.cancelAsk?.(); // a question for a meeting that is over must not keep the model busy
     askFor = null;
     askSeq++;
     const out = $("ask-out");

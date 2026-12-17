@@ -10,7 +10,8 @@ module.exports = {
         "enabled": true,
         "port": 47893,
         "allowWrites": true,
-        "recorderTools": true
+        "recorderTools": true,
+        "recorderWrites": false
       },
       "describe": "MCP server for AI agents (Streamable HTTP on 127.0.0.1, bearer token in the plugin's data folder, file mcp-token). Gives agents the AppBus tools: status, recent events, publish, and reading, testing and editing the rules, and (while the meeting recorder is on) tools to list, read and search recordings, summarize them and edit the recorder's names and terms.",
       "type": "object",
@@ -26,6 +27,10 @@ module.exports = {
         "allowWrites": {
           "type": "boolean",
           "describe": "Let agents publish events (bus_publish) and change the rules (rules_set, rules_rollback). Default on: rules are declarative and every change is kept in the rules history. Off leaves the read-only tools. Also covers the recorder tools that write (recorder_summarize, recorder_add_vocabulary)."
+        },
+        "recorderWrites": {
+          "type": "boolean",
+          "describe": "Let agents use the recorder tools that change things (recorder_summarize, recorder_add_vocabulary). Default off: meeting text is written by other people, and an agent that reads it could be talked into adding a replacement rule that rewrites every later caption. Needs mcp.allowWrites and mcp.recorderTools too."
         },
         "recorderTools": {
           "type": "boolean",
@@ -47,7 +52,8 @@ module.exports = {
             "fields": [
               "mcp.port",
               "mcp.allowWrites",
-              "mcp.recorderTools"
+              "mcp.recorderTools",
+              "mcp.recorderWrites"
             ]
           }
         ]
@@ -62,7 +68,8 @@ module.exports = {
     },
     "livePaths": [
       "mcp.allowWrites",
-      "mcp.recorderTools"
+      "mcp.recorderTools",
+      "mcp.recorderWrites"
     ]
   }
 };
