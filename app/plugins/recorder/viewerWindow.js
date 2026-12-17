@@ -12,6 +12,7 @@ const { renameRecording } = require("./rename");
 const { listRecordings, searchRecordings, isInsideSaveDir } = require("./search");
 const { MAX_IMAGE_BYTES } = require("./snap/image");
 const { SHOT_FILE } = require("./snap/entry");
+const { registerFollowUpIpc } = require("./followUpIpc");
 const { askMeetings, askErrorResult, MAX_QUESTION_CHARS } = require("./askMeetings");
 const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
@@ -81,6 +82,8 @@ class ViewerWindow {
   #search;
   #window = null;
   #openPack = false;
+  #openFollow = false;
+  #insertCompose = null;
   #folder = null;
   #focusIndex = null;
   #focus = null; // "summary": scroll to the summary when the recording opens
@@ -102,7 +105,8 @@ class ViewerWindow {
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {} }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", publish = () => {}, insertCompose = null }) {
+    this.#insertCompose = insertCompose;
     this.#getPackFormat = getPackFormat;
     this.#publish = publish;
     this.#getAskConfig = getAskConfig;
@@ -131,7 +135,7 @@ class ViewerWindow {
       if (!fromViewer(event)) return null;
       if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), openFollow: this.#takeOpenFollow(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -349,6 +353,8 @@ class ViewerWindow {
 
     // The Share pack dialog's calls (meetingPack.js).
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, publish: this.#publish });
+    // The Follow-up dialog's calls (followUp.js).
+    registerFollowUpIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), insert: this.#insertCompose });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 
@@ -369,6 +375,13 @@ class ViewerWindow {
   #takeOpenPack() {
     const v = this.#openPack;
     this.#openPack = false;
+    return v;
+  }
+
+  /** True once after open(folder, null, { follow: true }): the page then opens its Follow-up dialog. */
+  #takeOpenFollow() {
+    const v = this.#openFollow;
+    this.#openFollow = false;
     return v;
   }
 
@@ -407,10 +420,11 @@ class ViewerWindow {
    * Open (or re-point) the viewer. `folder` null opens search-only; `focus` "summary" or "notes" scrolls to that section; `view` "open-items"
    * starts on that list; with `pack` the Share pack dialog opens on the recording.
    */
-  open(folder = null, focusIndex = null, { pack: openPack = false, focus = null, view = null } = {}) {
+  open(folder = null, focusIndex = null, { pack: openPack = false, follow: openFollow = false, focus = null, view = null } = {}) {
     this.#askAbort?.abort(); // the page reloads on another recording: its pending question would only hold the model
     this.#folder = folder;
     this.#openPack = openPack && folder !== null;
+    this.#openFollow = openFollow && folder !== null;
     this.#focusIndex = focusIndex;
     this.#focus = focus;
     this.#view = view;

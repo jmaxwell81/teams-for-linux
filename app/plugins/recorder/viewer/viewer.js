@@ -25,6 +25,7 @@
     $("btn-ocr").hidden = !S.data.canReadText || meta.kind === "chat" || !meta.transcript.some((e) => e.source === "shot");
     $("btn-library").hidden = false;
     fns.initPackDialog();
+    fns.initFollowUpDialog();
     $("btn-summary").hidden = !S.data.canSummarize;
     const pick = $("summary-template");
     pick.hidden = !S.data.canSummarize || !S.data.templates?.length;

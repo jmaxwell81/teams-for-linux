@@ -11,6 +11,7 @@ const { createBusPublisher } = require("./busPublisher");
 const { CalendarLink } = require("./calendarLink");
 const { summarizeFolder, catchUp, completeOnce } = require("./summarizer");
 const LlmGate = require("./llmGate");
+const { buildInsertScript } = require("./composeInsert");
 const { askMeetings, askErrorResult, liveDoc } = require("./askMeetings");
 const CaptionMerger = require("./captionMerger");
 const { VocabularyStore, suggestFromEdit } = require("./vocabulary");
@@ -311,6 +312,25 @@ class RecorderManager {
       console.warn("[Recorder] Live ask failed", { code: error.code, name: error.name });
       return askErrorResult(error, signal?.aborted === true);
     }
+  }
+
+  /**
+   * Type `text` into the compose box of the chat open in a Teams window (main world, real editor input). Never sends.
+   * @returns {Promise<{ok: boolean, error?: string}>}
+   */
+  async insertIntoCompose(text) {
+    const targets = [...this.#senders].filter((s) => !s.isDestroyed());
+    if (targets.length === 0) return { ok: false, error: "No Teams window is open. Copy the text instead." };
+    const script = buildInsertScript(text);
+    for (const t of targets) {
+      try {
+        const res = await t.executeJavaScript(script);
+        if (res?.ok === true) return { ok: true };
+      } catch {
+        // try the next window
+      }
+    }
+    return { ok: false, error: "No chat compose box is open in Teams. Open a chat, or copy the text instead." };
   }
 
   /** True while a call is live or ending in any window (see callState.js). */

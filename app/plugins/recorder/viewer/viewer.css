@@ -200,3 +200,6 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .ask-answer pre { background: var(--surface); padding: 8px; border-radius: 6px; overflow-x: auto; }
 .ask-answer pre code { padding: 0; background: none; }
 .ask-answer blockquote { border-left: 3px solid var(--border); padding-left: 10px; color: var(--muted); }
+
+.fu-box { width: min(640px, 94vw); }
+.fu-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; margin: 8px 0; }

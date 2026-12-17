@@ -378,6 +378,17 @@ The list is one JSON file, `recorder-vocabulary.json`, in the Teams II data fold
 
 The recorder has no MCP tools, so the list is not exposed there; the MCP add-on (`app/plugins/mcp`) only serves the AppBus.
 
+## Follow-up draft
+
+The **Follow-up** button (in the viewer next to Share pack, and in the live panel's "saved" strip after a recording ends) builds a ready-to-send recap from the recording's `summary.md`: the Summary and Decisions sections plus the action items with owners and due dates. Items you ticked off are marked done.
+
+- **Email**: a subject line, greeting, sections and a sign-off with a `[Your name]` placeholder.
+- **Chat**: a short message with bullets, for a Teams chat.
+- **Polish with model** (shown when `recorder.summary` is on): the summary model rewords the tone. The reworded text is only used when every owner, task and due date is still in it; otherwise you get the plain draft and a note.
+- **Copy** puts the text on the clipboard. **Insert in open chat** (Chat style) types the text into the message box of the chat open in Teams. It never sends: you read it and press Enter. If no chat is open, it says so and you can use Copy. The compose box selector (`composeBox` in `app/plugins/recorder/renderer/selectors.js`) is not yet verified against a live Teams client.
+
+The draft is built without a model; nothing leaves the machine unless you tick Polish.
+
 ## Meeting pack
 
 **Share pack...** in the viewer toolbar (also the **Share pack** button in the live panel after a recording is saved, and *Plugins > Meeting recorder > Share pack for the last recording...*) bundles a finished recording so you can hand it to someone. Nothing is uploaded: the pack is written inside the recording's own folder, in `<recording name> - pack/`.

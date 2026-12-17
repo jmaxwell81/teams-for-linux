@@ -107,6 +107,11 @@ const GROUPS = {
 		when: "chat",
 		selectors: ['[role="textbox"][aria-label="Canvas"]', '[role="textbox"].scriptor-pageContainer'],
 	},
+	// The message compose box of the open chat (never the Notes canvas): "Insert in open chat" of the follow-up draft types into it, never sends.
+	composeBox: {
+		when: "chat",
+		selectors: ['[data-tid="ckeditor"][contenteditable="true"]', 'div[role="textbox"][contenteditable="true"][aria-label*="message" i]'],
+	},
 	chatPane: {
 		when: "chat",
 		selectors: [
