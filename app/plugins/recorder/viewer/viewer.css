@@ -229,3 +229,5 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .chapter-edit { flex: 1; padding: 3px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 12px; }
 .chapter-act { font-size: 11px; padding: 1px 8px; border: none; background: transparent; color: var(--muted); cursor: pointer; }
 .chapter-act:hover { color: var(--head); }
+.fu-box { width: min(640px, 94vw); }
+.fu-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; margin: 8px 0; }

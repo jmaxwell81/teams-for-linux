@@ -96,6 +96,7 @@ exports.activate = (ctx) => {
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
     publish: (msg) => manager.publishEvent(msg),
+    insertCompose: (text) => manager.insertIntoCompose(text),
     search: manager.searchIndex,
     makeChapters: manager.isSummaryEnabled() ? (folder, opts) => manager.generateChapters(folder, opts) : null,
   });

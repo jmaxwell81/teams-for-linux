@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("recorderLive", {
   pause: () => ipcRenderer.invoke("plugin:recorder:local-live-pause"),
   clearRecording: () => ipcRenderer.invoke("plugin:recorder:local-live-clear"),
   pullNotes: () => ipcRenderer.invoke("plugin:recorder:local-live-pull-notes"),
+  openFollowUp: () => ipcRenderer.invoke("plugin:recorder:local-live-open-followup"),
   openPack: () => ipcRenderer.invoke("plugin:recorder:local-live-open-pack"),
   openTranscript: (index) => ipcRenderer.invoke("plugin:recorder:local-live-open-transcript", Number.isInteger(index) ? index : undefined),
   setPinned: (pinned) => ipcRenderer.invoke("plugin:recorder:local-live-set-pinned", pinned === true),
