@@ -83,6 +83,7 @@ class SnapTool {
     if (!this.isEnabled()) return { ok: false, error: "Screenshots are turned off (recorder.snap.enabled)." };
     if (this.#busy) return { ok: false, error: "A capture is already in progress." };
     this.#busy = true;
+    this.#o.holdShots?.(true);
     try {
       if (mode === "region" || mode === "full") await this.#readCursor(); // only these can follow the pointer
       const png = await this.#grab(mode, region);
@@ -96,6 +97,7 @@ class SnapTool {
       return this.#fail(error.message);
     } finally {
       this.#cursor = null; // a later capture (the interval screenshots) must not reuse this pointer position
+      this.#o.holdShots?.(false);
       this.#busy = false;
     }
   }

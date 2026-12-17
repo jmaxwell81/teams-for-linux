@@ -592,3 +592,26 @@ describe('SnapTool.grabDisplay and chooseRegion', () => {
 		}
 	});
 });
+
+describe('ScreenshotCapturer.hold', () => {
+	const ScreenshotCapturer = require('../../app/plugins/recorder/screenshots');
+	it('takes no timed screenshot while a manual capture is held, nor in the settling time after it', async () => {
+		let t = 1000;
+		let taken = 0;
+		const capturer = new ScreenshotCapturer({
+			getTarget: () => ({ isDestroyed: () => false, capturePage: async () => { taken++; return fakeImage(taken, { width: 400, height: 300 }); } }),
+			onShot: () => {},
+			getElapsed: () => 0,
+			now: () => t,
+		});
+		capturer.hold(true);
+		await capturer.captureOnce();
+		assert.strictEqual(taken, 0);
+		capturer.hold(false, 2000);
+		await capturer.captureOnce();
+		assert.strictEqual(taken, 0); // still settling
+		t += 2500;
+		await capturer.captureOnce();
+		assert.strictEqual(taken, 1);
+	});
+});

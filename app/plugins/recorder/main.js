@@ -84,6 +84,7 @@ exports.activate = (ctx) => {
   });
   // By-hand screenshots: Region / Full screen / Teams window / Clipboard, from the panel, the menu and two global shortcuts.
   snap = new SnapTool({
+    holdShots: (on) => manager.holdShots(on),
     getConfig: () => config.recorder?.snap,
     getTeams,
     getStageRect: () => manager.getStageRect(),

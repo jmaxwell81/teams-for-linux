@@ -405,6 +405,11 @@ class RecorderManager {
     }
   }
 
+  /** A manual screenshot starts (true) or ends (false): the timed ones wait, so the panel stepping aside is not recorded. */
+  holdShots(on) {
+    this.#shots.hold(on === true);
+  }
+
   /**
    * Delete one screenshot row (and its image file) from the running recording, or from a finished one (`folder`, else the one
    * just saved). The panel offers it only on screenshot rows; nothing else can be deleted this way.

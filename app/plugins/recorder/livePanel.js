@@ -144,6 +144,7 @@ class RecorderLivePanel {
     if (!this.#snap?.chooseRegion) return { ok: false, error: "Screenshots are not available." };
     const hide = this.isVisible();
     if (hide) {
+      this.#recorder.holdShots?.(true); // the panel stepping aside must not be taken as a timed screenshot
       this.hide();
       await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
     }
@@ -155,7 +156,10 @@ class RecorderLivePanel {
       const saved = this.#save({ "recorder.screenshotRegion": region, "recorder.screenshotSource": "region" });
       return saved?.ok === true ? { ok: true, message: `Screenshot region saved: ${describeRegion(region)}.` } : { ok: false, error: "The region could not be saved." };
     } finally {
-      if (hide) this.show();
+      if (hide) {
+        this.show();
+        this.#recorder.holdShots?.(false);
+      }
       this.#host?.pushState();
     }
   }
@@ -258,14 +262,19 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-snap", async (event, req) => {
       if (!mine(event) || !this.#snap || !SNAP_MODES.has(req?.mode)) return { ok: false, error: "denied" };
       const hide = (req.mode === "region" || req.mode === "full" || req.mode === "saved") && this.isVisible();
-      if (hide) {
-        this.hide();
-        await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
-      }
+      // Timed screenshots wait from before the panel hides until after it is back and Teams has settled.
+      if (hide) this.#recorder.holdShots?.(true);
       try {
+        if (hide) {
+          this.hide();
+          await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
+        }
         return await this.#snap.capture(req.mode, { caption: String(req.caption ?? "").slice(0, 500), region: this.#getConfig()?.screenshotRegion });
       } finally {
-        if (hide) this.show();
+        if (hide) {
+          this.show();
+          this.#recorder.holdShots?.(false);
+        }
       }
     });
     // Choose the part of a monitor the interval screenshots capture (opens the region picker) and save it in the settings.

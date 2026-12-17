@@ -40,6 +40,8 @@ class ScreenshotCapturer {
   #hashes = [];
   #lastWarn = -Infinity;
   #hint = "";
+  #holds = 0; // manual captures in progress
+  #quietUntil = 0;
 
   /**
    * @param {object} o
@@ -80,7 +82,21 @@ class ScreenshotCapturer {
     this.#timer = null;
   }
 
+  /**
+   * A manual screenshot is being taken (the live panel steps aside and Teams re-lays out, which would look like a new picture):
+   * no timed screenshot is taken until it is released, plus a short quiet time after the last one so the page can settle.
+   */
+  hold(on, settleMs = 2000) {
+    if (on) {
+      this.#holds++;
+      return;
+    }
+    this.#holds = Math.max(0, this.#holds - 1);
+    this.#quietUntil = this.#now() + settleMs;
+  }
+
   async captureOnce() {
+    if (this.#holds > 0 || this.#now() < this.#quietUntil) return false; // a manual capture is under way or just ended
     if (this.#busy) return false; // a slow capture must not stack up
     this.#busy = true;
     try {

@@ -84,6 +84,11 @@ class ScreenshotAgent {
     this.#capturer.start(intervalSec, { source: this.source() });
   }
 
+  /** Pause (true) or release (false) the timed screenshots around a manual capture; see ScreenshotCapturer.hold. */
+  hold(on) {
+    this.#capturer?.hold(on);
+  }
+
   stop() {
     this.#capturer?.stop();
     this.#capturer = null;
