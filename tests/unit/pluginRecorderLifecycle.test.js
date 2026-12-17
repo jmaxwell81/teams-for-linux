@@ -40,9 +40,9 @@ describe('built-in recorder plugin', () => {
 			};
 			const api = plugin.activate(ctx);
 			assert.deepStrictEqual(menu.map((m) => (typeof m.label === 'function' ? m.label() : m.label)), ['Start meeting recording', 'Start a new recording (save this one)', 'Share pack for the last recording...', 'Live transcript panel', 'Screenshot', 'Meeting recordings...', 'Cancel chat archive', 'Archive this chat']);
-			const shotMenu = menu[3].submenu.map((i) => i.label).filter(Boolean);
+			const shotMenu = menu[4].submenu.map((i) => i.label).filter(Boolean);
 			assert.deepStrictEqual(shotMenu, ['Region...', 'Full screen', 'Teams window', 'Clipboard image', 'Choose screenshot region...']);
-			assert.strictEqual(typeof menu[3].submenu.find((i) => i.label === 'Choose screenshot region...').click, 'function');
+			assert.strictEqual(typeof menu[4].submenu.find((i) => i.label === 'Choose screenshot region...').click, 'function');
 			assert.strictEqual(menu[1].visible(), false, 'no live panel entry while recorder.livePanel.enabled is off');
 			assert.strictEqual(context[0].label, 'Save chat transcript');
 			assert.strictEqual(context[0].visible(), true);
