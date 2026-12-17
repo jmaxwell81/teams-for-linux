@@ -5,6 +5,7 @@ const { parseDate, findDue } = require("./actionDates");
 
 const HEADING_RE = /^#{1,6}\s*action\s+items?\s*:?\s*$/i;
 const BULLET_RE = /^\s*(?:[-*+•]|\d+[.)])\s*(?:\[[ xX]\]\s*)?(.+)$/;
+const MAX_ITEM_CHARS = 1000;
 const NONE_RE = /^(none|n\/a|no action items?)\.?$/i;
 
 /** The bullet texts of the Action Items section, as written (bold markers kept). Shared by both parsers. */
@@ -17,7 +18,7 @@ function actionLines(markdown) {
     if (/^#{1,6}\s/.test(raw.trim())) break;
     const m = BULLET_RE.exec(raw);
     if (!m) continue;
-    const text = m[1].trim();
+    const text = m[1].replaceAll(/\s+/g, " ").trim().slice(0, MAX_ITEM_CHARS); // collapsed and bounded: the patterns below must never see a huge run
     if (NONE_RE.test(text.replaceAll(/\*\*|__/g, ""))) continue;
     out.push(text);
   }
@@ -46,7 +47,7 @@ const GROUP_RE = /\s*[([]([^()[\]]{1,120})[)\]]\s*[.!]?$/;
 const OWNER_LABEL_RE = /^(?:owner|assignee|assigned(?:\s+to)?|who|responsible)\s*[:=-]\s*(.+)$/i;
 const DUE_LABEL_RE = /^(?:due(?:\s+date|\s+by|\s+on)?|deadline|by)\s*[:=]?\s*(.+)$/i;
 // Words that start a sentence or a label, never a person.
-const NOT_A_NAME = new Set(["we", "i", "you", "they", "he", "she", "it", "everyone", "everybody", "someone", "anyone", "nobody", "all", "team", "the", "a", "an", "this", "that", "these", "those", "our", "my", "your", "their", "please", "also", "then", "action", "todo", "to-do", "note", "notes", "follow", "follow-up", "followup", "next", "step", "steps", "reminder", "task", "decision", "question", "update", "risk", "blocker", "review", "owner", "due", "unassigned", "tbd", "none", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]);
+const NOT_A_NAME = new Set(["we", "i", "you", "they", "he", "she", "it", "everyone", "everybody", "someone", "anyone", "nobody", "all", "team", "the", "a", "an", "this", "that", "these", "those", "our", "my", "your", "their", "please", "also", "then", "action", "todo", "to-do", "note", "notes", "follow", "follow-up", "followup", "next", "step", "steps", "reminder", "remember", "hotfix", "task", "decision", "question", "update", "risk", "blocker", "review", "owner", "due", "unassigned", "tbd", "none", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]);
 const TASK_VERBS = "fix send update create check add write prepare schedule book confirm share finalize finalise finish plan draft investigate look talk discuss contact email call ping set make get ask follow set up reach review test deploy ship merge read file open close order buy pay submit sign approve publish release clean remove delete move migrate research find".split(" ");
 for (const w of TASK_VERBS) NOT_A_NAME.add(w);
 const NO_OWNER_RE = /^(unassigned|tbd|tba|n\/a|none|nobody|\?+|-+)$/i;
@@ -61,10 +62,23 @@ function cleanOwner(value) {
   return NO_OWNER_RE.test(v) ? "" : v;
 }
 
-/** True for one or several capitalised words that are not a sentence opener or a label. */
-const looksLikeName = (s) => {
+/** The words (3+ letters) of the meeting's participants, lower-case: a bare name must be one of them when they are known. */
+function participantWords(participants) {
+  const words = new Set();
+  for (const p of Array.isArray(participants) ? participants : []) for (const w of String(p ?? "").toLowerCase().split(/[^\p{L}]+/u)) if (w.length >= 3) words.add(w);
+  return words;
+}
+
+/**
+ * True for one or several capitalised words that are not a sentence opener or a label. With the meeting's participants known
+ * (`people`, from participantWords) a bare name must also match one of them: "Fix login (Safari)" has no owner, "Send deck (Dana)" does.
+ */
+const looksLikeName = (s, people = null) => {
   if (!NAME_ONLY_RE.test(s)) return false;
-  return !s.split(/[\s,&/]+/).some((w) => NOT_A_NAME.has(w.toLowerCase().replace(/[.:]+$/, "")));
+  const words = s.split(/[\s,&/]+/);
+  if (words.some((w) => NOT_A_NAME.has(w.toLowerCase().replace(/[.:]+$/, "")))) return false;
+  if (!people || people.size === 0) return true;
+  return words.some((w) => people.has(w.toLowerCase().replace(/[^\p{L}]+/gu, "")));
 };
 
 /** A stable id for an item: a hash of its normalised task, so a re-summary keeps the state of items that did not change. */
@@ -77,7 +91,7 @@ function itemKey(task) {
 }
 
 /** Peel trailing "(Owner: Dana, due: 2026-12-20)", "(Dana)", "[due: Fri]" groups off the end of an item. */
-function peelGroups(text, ref) {
+function peelGroups(text, ref, people = null) {
   let owner = "";
   let dueText = "";
   let rest = text;
@@ -91,7 +105,7 @@ function peelGroups(text, ref) {
       let m;
       if ((m = OWNER_LABEL_RE.exec(part)) && !found.owner) found.owner = cleanOwner(m[1]) || "Unassigned";
       else if ((m = DUE_LABEL_RE.exec(part)) && !found.dueText) found.dueText = m[1].trim();
-      else if ((looksLikeName(part) || /^@[\p{L}][\p{L}'.-]{0,30}$/u.test(part)) && !found.owner) found.owner = cleanOwner(part) || "Unassigned";
+      else if ((looksLikeName(part, people) || /^@[\p{L}][\p{L}'.-]{0,30}$/u.test(part)) && !found.owner) found.owner = cleanOwner(part) || "Unassigned";
       else if (parseDate(part, ref) && !found.dueText) found.dueText = part;
       else ok = false;
     }
@@ -106,17 +120,18 @@ function peelGroups(text, ref) {
 /**
  * The action items of a summary as structured items. Nothing is guessed: an owner or date that is not clearly written stays "".
  * @param {string} markdown - summary.md
- * @param {{recordedAt?: (Date|string|number|null)}} [opts] - when the meeting happened; relative dates ("by Friday") resolve against it
+ * @param {{recordedAt?: (Date|string|number|null), participants?: string[]}} [opts] - when the meeting happened (relative dates resolve against it) and who was in it (a bare name must be one of them)
  * @returns {Array<{id: string, text: string, task: string, owner: string, due: string, dueText: string}>}
  *   text = the item as written; task = without the owner and due parts; due = yyyy-mm-dd or ""; dueText = the date as written.
  */
-function extractItems(markdown, { recordedAt = null } = {}) {
+function extractItems(markdown, { recordedAt = null, participants = null } = {}) {
   const ref = recordedAt;
+  const people = participants ? participantWords(participants) : null;
   const seen = new Map();
   const items = [];
   for (const text of actionLines(markdown)) {
     let body = text.replaceAll(/\*\*|__/g, "").trim();
-    const peeled = peelGroups(body, ref);
+    const peeled = peelGroups(body, ref, people);
     body = peeled.rest;
     let owner = peeled.owner;
     let dueText = peeled.dueText;
@@ -129,12 +144,12 @@ function extractItems(markdown, { recordedAt = null } = {}) {
     let task = body;
     const labelled = LABELLED_PREFIX_RE.exec(task);
     const prefixed = labelled ?? PREFIX_RE.exec(task);
-    if (prefixed && (labelled || looksLikeName(prefixed[1]) || /^unassigned$/i.test(prefixed[1]))) {
+    if (prefixed && (labelled || looksLikeName(prefixed[1], people) || /^unassigned$/i.test(prefixed[1]))) {
       owner ||= cleanOwner(prefixed[1]);
       task = prefixed[2].trim();
     } else if (!owner) {
       const subject = SUBJECT_RE.exec(task);
-      if (subject && looksLikeName(subject[1])) owner = cleanOwner(subject[1]);
+      if (subject && looksLikeName(subject[1], people)) owner = cleanOwner(subject[1]);
     }
     task = task.replace(/[\s,;:-]+$/, "").trim();
     if (!task) continue;

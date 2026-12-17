@@ -132,7 +132,11 @@
       body.append(section);
     }
     if (!got.groups.some((g) => g.items.length)) body.append(el("div", "no-hits", "No open action items. Summaries with an Action Items section list theirs here."));
-    body.addEventListener("ai-changed", note);
+    if (!body.dataset.noteBound) {
+      body.dataset.noteBound = "1"; // one listener for the life of the page, not one per time the list is opened
+      body.addEventListener("ai-changed", () => body.__note?.());
+    }
+    body.__note = note;
     note();
   }
 

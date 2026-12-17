@@ -583,3 +583,36 @@ describe('viewer page for action items', () => {
 		assert.match(js, /actionDone\(/);
 	});
 });
+
+describe('review fixes: ReDoS, bare owners, apostrophes, date-only recordings', () => {
+	const { extractItems } = require('../../app/plugins/recorder/actionItems');
+	const { parseDate } = require('../../app/plugins/recorder/actionDates');
+	it('a bullet with a huge run of spaces is handled in milliseconds', () => {
+		const t = Date.now();
+		extractItems('## Action Items\n- a' + ' '.repeat(60000) + 'x');
+		extractItems('## Action Items\n- a (' + ' '.repeat(60000) + ')');
+		assert.ok(Date.now() - t < 500);
+	});
+	it('with the participants known, a bare name in brackets or before a colon must be one of them', () => {
+		const people = ['Dana Whitfield', 'Joel Maxwell'];
+		const items = extractItems('## Action Items\n- Fix login (Safari)\n- Send the deck (Dana)\n- API: add endpoint\n- Joel: book the room', { participants: people });
+		assert.deepStrictEqual(items.map((i) => i.owner), ['', 'Dana', '', 'Joel']);
+		// labelled owners are trusted whoever they are
+		assert.strictEqual(extractItems('## Action Items\n- Send it (Owner: Priya)', { participants: people })[0].owner, 'Priya');
+	});
+	it('"tomorrow\'s launch" is not a deadline, but "by tomorrow" still is', () => {
+		const ref = '2026-12-17';
+		assert.strictEqual(extractItems("## Action Items\n- Review tomorrow's launch plan", { recordedAt: ref })[0].due, '');
+		assert.strictEqual(extractItems('## Action Items\n- Review the plan by tomorrow', { recordedAt: ref })[0].due, '2026-12-18');
+	});
+	it('a date-only recording day is that calendar day in any time zone', () => {
+		const saved = process.env.TZ;
+		process.env.TZ = 'America/Los_Angeles';
+		try {
+			assert.strictEqual(parseDate('tomorrow', '2026-12-17'), '2026-12-18');
+		} finally {
+			if (saved === undefined) delete process.env.TZ;
+			else process.env.TZ = saved;
+		}
+	});
+});

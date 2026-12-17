@@ -212,12 +212,20 @@ exports.activate = (ctx) => {
 };
 
 exports.deactivate = async () => {
-  unregisterMcp?.();
+  // Each disposer runs on its own: one that throws must not leave the others' timers and IPC handlers behind.
+  const safely = async (fn) => {
+    try {
+      await fn();
+    } catch (error) {
+      console.warn("[Recorder] Cleanup step failed", { code: error.code });
+    }
+  };
+  await safely(() => unregisterMcp?.());
   unregisterMcp = null;
-  digest?.stop();
-  snap?.dispose();
-  live?.dispose();
-  viewer?.dispose();
-  await manager?.dispose();
+  await safely(() => digest?.stop());
+  await safely(() => snap?.dispose());
+  await safely(() => live?.dispose());
+  await safely(() => viewer?.dispose());
+  await safely(() => manager?.dispose());
   manager = viewer = live = snap = digest = null;
 };

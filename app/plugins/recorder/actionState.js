@@ -53,19 +53,27 @@ function withState(items, state) {
 }
 
 /** The recording's date for resolving relative due dates (meta.json), or null. */
+/** The yyyy-mm-dd a recording folder's name starts with, or null. */
+const nameDate = (folder) => /^(\d{4}-\d{2}-\d{2})/.exec(path.basename(folder))?.[1] ?? null;
+
 function recordedAtOf(folder) {
+  return itemOptions(folder).recordedAt;
+}
+
+/** What extractItems needs about a recording: when it happened and who was in it. Every caller uses this, so ids agree. */
+function itemOptions(folder) {
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(folder, "meta.json"), "utf8"));
-    return meta.recordedAt ?? meta.startTime ?? null;
+    return { recordedAt: meta.recordedAt ?? meta.startTime ?? nameDate(folder), participants: Array.isArray(meta.participants) ? meta.participants.filter((p) => typeof p === "string") : null };
   } catch {
-    return null;
+    return { recordedAt: nameDate(folder), participants: null };
   }
 }
 
 /** The recording's action items with their state; throws when there is no summary.md. */
 function loadItems(folder) {
   const summary = fs.readFileSync(path.join(folder, "summary.md"), "utf8");
-  return withState(extractItems(summary, { recordedAt: recordedAtOf(folder) }), readState(folder));
+  return withState(extractItems(summary, itemOptions(folder)), readState(folder));
 }
 
 /**
@@ -85,7 +93,7 @@ function setItemState(saveDir, folder, id, patch, now = Date.now()) {
   if (patch?.snoozedUntil && !(typeof patch.snoozedUntil === "string" && DATE_RE.test(patch.snoozedUntil))) return { ok: false, error: "Bad date." };
   let known;
   try {
-    known = extractItems(fs.readFileSync(path.join(real, "summary.md"), "utf8")).some((i) => i.id === id);
+    known = extractItems(fs.readFileSync(path.join(real, "summary.md"), "utf8"), itemOptions(real)).some((i) => i.id === id);
   } catch {
     known = false;
   }
@@ -112,4 +120,4 @@ function setItemState(saveDir, folder, id, patch, now = Date.now()) {
   return { ok: true, done: entry.done, doneAt: entry.doneAt };
 }
 
-module.exports = { STATE_FILE, realFolder, readState, withState, loadItems, recordedAtOf, setItemState };
+module.exports = { itemOptions, STATE_FILE, realFolder, readState, withState, loadItems, recordedAtOf, setItemState };

@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { extractItems } = require("./actionItems");
-const { readState, withState } = require("./actionState");
+const { itemOptions, readState, withState } = require("./actionState");
 
 /**
  * Every open action item across the recordings under a save folder: newest recording first, bounded, and cached per folder
@@ -29,6 +29,15 @@ const isoDay = (ms) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+/** A file's size, 0 when it is missing: part of the cache key, because a coarse clock can give two writes one mtime. */
+const size = (file) => {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+};
+
 function readFolder(dir, name) {
   let meta = {};
   try {
@@ -36,9 +45,9 @@ function readFolder(dir, name) {
   } catch {
     // the folder name still dates it
   }
-  const fromName = /^(\d{4}-\d{2}-\d{2})/.exec(name)?.[1] ?? "";
-  const recordedAt = typeof meta.recordedAt === "string" && meta.recordedAt ? meta.recordedAt : fromName;
-  const all = withState(extractItems(fs.readFileSync(path.join(dir, "summary.md"), "utf8"), { recordedAt: recordedAt || null }), readState(dir));
+  const options = itemOptions(dir); // the same options every other caller uses, so an item has the same id everywhere
+  const recordedAt = typeof meta.recordedAt === "string" && meta.recordedAt ? meta.recordedAt : (options.recordedAt ? String(options.recordedAt) : "");
+  const all = withState(extractItems(fs.readFileSync(path.join(dir, "summary.md"), "utf8"), options), readState(dir));
   return { title: String(meta.title || name).slice(0, 200), recordedAt, items: all.filter((i) => !i.done) };
 }
 
@@ -62,7 +71,7 @@ function listOpenItems({ saveDir, maxFolders = MAX_FOLDERS, maxItems = MAX_ITEMS
     const summaryTime = mtime(path.join(dir, "summary.md"));
     if (!summaryTime) continue;
     seen.add(dir);
-    const key = `${summaryTime}:${mtime(path.join(dir, "meta.json"))}:${mtime(path.join(dir, "actions.json"))}`;
+    const key = `${summaryTime}:${mtime(path.join(dir, "meta.json"))}:${mtime(path.join(dir, "actions.json"))}:${size(path.join(dir, "summary.md"))}:${size(path.join(dir, "actions.json"))}`;
     let entry = cache.get(dir);
     if (entry?.key !== key) {
       try {
@@ -78,7 +87,7 @@ function listOpenItems({ saveDir, maxFolders = MAX_FOLDERS, maxItems = MAX_ITEMS
     }
     if (out.length >= maxItems) break;
   }
-  for (const dir of cache.keys()) if (!seen.has(dir) && path.dirname(dir) === saveDir) cache.delete(dir);
+  for (const dir of cache.keys()) if (!seen.has(dir) && path.dirname(dir) === path.resolve(saveDir)) cache.delete(dir);
   return out;
 }
 

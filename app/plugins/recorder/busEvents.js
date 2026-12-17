@@ -10,8 +10,8 @@ const { extractItems } = require("./actionItems");
 const cut = (v, n) => String(v ?? "").slice(0, n);
 
 /** Action items from the "## Action Items" section of a summary.md (see actionItems.js); owner "" when unassigned, due as an ISO date when one could be worked out. */
-function parseActionItems(markdown, recordedAt = null) {
-  return extractItems(markdown, { recordedAt })
+function parseActionItems(markdown, recordedAt = null, participants = null) {
+  return extractItems(markdown, { recordedAt, participants })
     .slice(0, 50)
     .map((i) => ({ owner: cut(i.owner, 100), task: cut(i.task, 500), due: cut(i.due || i.dueText, 100) }));
 }
@@ -54,7 +54,7 @@ function summaryReady(folder) {
   }
   const meta = readJson(path.join(String(folder ?? ""), "meta.json"));
   const data = { folder: base(folder), title: cut(meta?.title, 200), summaryPath: file };
-  const actionItems = parseActionItems(text, meta?.recordedAt);
+  const actionItems = parseActionItems(text, meta?.recordedAt, Array.isArray(meta?.participants) ? meta.participants : null);
   if (actionItems.length > 0) data.actionItems = actionItems;
   return { type: "recorder.summary.ready", data };
 }

@@ -40,6 +40,8 @@ function makeDay(y, m, d) {
 /** The recording's calendar day (local time) as a UTC midnight, or null when `ref` is not a usable date. */
 function refDay(ref) {
   if (ref == null || ref === "") return null;
+  const plain = typeof ref === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(ref.trim()) : null;
+  if (plain) return makeDay(Number(plain[1]), Number(plain[2]) - 1, Number(plain[3])); // a date without a time is that calendar day, not UTC midnight shifted
   const d = ref instanceof Date ? ref : new Date(ref);
   return Number.isNaN(d.getTime()) ? null : makeDay(d.getFullYear(), d.getMonth(), d.getDate());
 }
@@ -164,7 +166,7 @@ const DATE_EXPR = [
 ].join("|");
 const LEAD = "(?:by|due(?:\\s+(?:on|by))?|before|no\\s+later\\s+than)\\s+(?:the\\s+)?";
 const LEADED_RE = new RegExp(`\\b${LEAD}(${DATE_EXPR})(?![\\w/])`, "gi");
-const BARE_RE = /\b(tomorrow|eod|cob|next week|this week|end of (?:the |next )?(?:week|month|year|quarter)|eo[wmyq]|in (?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve) (?:day|week)s?)(?![\w/])/gi;
+const BARE_RE = /\b(tomorrow|eod|cob|next week|this week|end of (?:the |next )?(?:week|month|year|quarter)|eo[wmyq]|in (?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve) (?:day|week)s?)(?![\w/'’])/gi; // not before an apostrophe: "tomorrow's launch" is not a deadline
 
 /**
  * The due date written in a sentence, as { date, phrase } ("Send the deck by Friday"), or null when there is none or the

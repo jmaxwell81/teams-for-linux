@@ -5,6 +5,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./session");
 const { listOpenItems, countOpenItems, isoDay } = require("./openItems");
 
+const FIRST_CHECK_MS = 30000;
 const DEFAULT_TIME = "09:00";
 const CHECK_MS = 60 * 1000;
 
@@ -40,6 +41,7 @@ class ActionDigest {
   #stateFile;
   #notify;
   #emit;
+  #first = null;
   #now;
   #list;
   #timer = null;
@@ -67,12 +69,16 @@ class ActionDigest {
   /** Check now and then once a minute. */
   start() {
     this.stop();
-    this.check();
+    // The first check waits until every plugin has started: the Reminders plugin activates after this one and would otherwise miss
+    // the day's recorder.actions.due event (the day is marked done as soon as it fires).
+    this.#first = setTimeout(() => this.check(), FIRST_CHECK_MS);
+    this.#first.unref?.();
     this.#timer = setInterval(() => this.check(), CHECK_MS);
     this.#timer.unref?.();
   }
 
   stop() {
+    clearTimeout(this.#first);
     clearInterval(this.#timer);
     this.#timer = null;
   }
@@ -118,7 +124,13 @@ class ActionDigest {
       return null;
     }
     if (digest && counts.open > 0) this.#notify("Open action items", digestText(counts));
-    if (remind && counts.overdue + counts.today > 0) this.#emit(counts);
+    if (remind && counts.overdue + counts.today > 0) {
+      try {
+        this.#emit(counts);
+      } catch (error) {
+        console.warn("[Recorder] Action item reminder failed", { code: error.code }); // a listener that throws must not escape the timer
+      }
+    }
     return counts;
   }
 }
