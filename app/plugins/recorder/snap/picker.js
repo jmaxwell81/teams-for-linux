@@ -134,6 +134,72 @@
     render();
   }
 
+  // The monitor switcher (two or more monitors). The main process hides this window, grabs the chosen monitor and answers
+  // with the new picture; on an error the old picture stays. A new picture clears the selection, except that switching back
+  // to the monitor the picker opened on restores the saved region being edited.
+  let switching = false;
+  let home = null; // { index, initial } of the monitor the picker opened on
+  const hintText = $("hint").textContent;
+
+  function renderMonitors() {
+    const list = init.monitors ?? [];
+    const holder = $("monitors");
+    holder.hidden = list.length < 2;
+    holder.replaceChildren(
+      ...list.map((m) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = m.label;
+        b.title = `Capture monitor ${m.index} (Alt+${m.index})`;
+        b.setAttribute("aria-pressed", String(m.current));
+        b.addEventListener("click", () => switchMonitor(m.index));
+        return b;
+      }),
+    );
+  }
+
+  const currentMonitor = () => (init.monitors ?? []).find((m) => m.current)?.index ?? 0;
+
+  async function switchMonitor(index) {
+    const list = init.monitors ?? [];
+    if (switching || list.length < 2 || index === currentMonitor() || !list.some((m) => m.index === index)) return;
+    switching = true;
+    $("bar").classList.add("busy");
+    $("hint").textContent = `Capturing monitor ${index}...`;
+    let answer;
+    try {
+      answer = await api.switchMonitor(index);
+    } catch {
+      answer = null;
+    }
+    switching = false;
+    $("bar").classList.remove("busy");
+    if (!answer?.ok) {
+      $("hint").textContent = `Could not capture monitor ${index}: ${answer?.error || "no answer"}`;
+      return;
+    }
+    $("hint").textContent = hintText;
+    init = { ...init, ...answer, ok: undefined };
+    imageSize = init.imageSize;
+    sel = home && home.index === index ? home.initial : null;
+    corner = null;
+    drag = null;
+    hover = null;
+    layout();
+    img.addEventListener("load", () => { drawPreview(); renderLoupe(); }, { once: true });
+    img.src = init.image;
+    $("btn-teams").hidden = !init.teams;
+    renderMonitors();
+    render();
+  }
+
+  function cycleMonitor(step) {
+    const list = init.monitors ?? [];
+    if (list.length < 2) return;
+    const at = list.findIndex((m) => m.current);
+    switchMonitor(list[(at + step + list.length) % list.length].index);
+  }
+
   function choosePreset(i) {
     if (!init.presets[i]) return;
     preset = i;
@@ -223,6 +289,17 @@
       const step = e.shiftKey ? 10 : 1;
       return nudge(ARROWS[e.key][0] * step, ARROWS[e.key][1] * step);
     }
+    if (switching) return e.preventDefault();
+    // Monitors: Alt+1..9 (plain digits are the presets; with no presets they switch monitor too), Tab and Shift+Tab cycle.
+    const digit = /^Digit([1-9])$/.exec(e.code ?? "");
+    if (digit && !e.ctrlKey && !e.metaKey && (e.altKey || init.presets.length === 0) && (init.monitors ?? []).length > 1) {
+      e.preventDefault();
+      return switchMonitor(Number(digit[1]));
+    }
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && (init.monitors ?? []).length > 1) {
+      e.preventDefault();
+      return cycleMonitor(e.shiftKey ? -1 : 1);
+    }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "[" || e.key === "-" || e.key === "_") setZoom(M.stepZoom(zoom, -1));
     else if (e.key === "]" || e.key === "+" || e.key === "=") setZoom(M.stepZoom(zoom, 1));
@@ -281,6 +358,8 @@
     $("btn-teams").hidden = !data.teams;
     // Editing a saved region: it starts selected (confirm keeps it, the arrow keys slide it, a new drag replaces it).
     if (data.initial) sel = data.initial;
+    home = { index: (data.monitors ?? []).find((m) => m.current)?.index ?? 0, initial: data.initial };
+    renderMonitors();
     renderPresets();
     renderZoom();
     render();

@@ -411,7 +411,7 @@ module.exports = {
         },
         "snap.captureMonitor": {
           "type": "string",
-          "describe": "The monitor Region and Full screen capture. cursor (default: the monitor the pointer is on), teams (the monitor with the Teams window), primary, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit."
+          "describe": "The monitor Region and Full screen capture. cursor (default: the monitor the pointer is on), teams (the monitor with the Teams window), primary, a number (position in the display list) or part of a monitor's name. An unknown value uses the primary monitor. When it differs from the picker monitor, the picker shows that monitor's picture scaled to fit. With two or more monitors the picker has a button per monitor (and Alt+1 to Alt+9, Tab and Shift+Tab) to switch to another one while choosing; this setting only decides which monitor it opens on."
         },
         "snap.pickerSizePercent": {
           "type": "number",
@@ -842,7 +842,7 @@ module.exports = {
       },
       "recorder.snap.captureMonitor": {
         "label": "Capture monitor",
-        "note": "teams, primary, cursor, a number or part of a monitor name."
+        "note": "teams, primary, cursor, a number or part of a monitor name. The picker can switch monitor (buttons, Alt+1..9, Tab)."
       },
       "recorder.snap.pickerSizePercent": {
         "label": "Picker size (%)",
