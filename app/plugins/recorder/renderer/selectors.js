@@ -37,6 +37,7 @@ const GROUPS = {
 	stage: {
 		when: "call",
 		selectors: [
+			'[data-tid="MixedStage-wrapper"]', // VERIFIED in a live call: holds the participant tiles of the gallery
 			'[data-tid="calling-stage"]',
 			'[data-tid="calling-stage-layout"]',
 			'[data-tid="stage"]',
@@ -69,12 +70,13 @@ const GROUPS = {
 	// UNVERIFIED: one participant tile (name tag, tile container). <video> elements are counted as tiles too.
 	stageTiles: {
 		when: "call",
-		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="video-tile" i]', '[data-tid*="participant-tile" i]'],
+		// VERIFIED in a live call: [data-cid="calling-participant-stream"] is one participant's tile (camera or avatar), [data-tid="participant-avatar"] the avatar of a tile without camera.
+		selectors: ['[data-cid="calling-participant-stream"]', '[data-tid="participant-avatar"]', '[data-tid="participant-info-nametag"]', '[data-tid*="video-tile" i]', '[data-tid*="participant-tile" i]'],
 	},
 	// UNVERIFIED: the name tag under or over a participant (also on avatar tiles of people with the camera off).
 	stageNameTag: {
 		when: "call",
-		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="nametag" i]', '[data-tid*="name-tag" i]'],
+		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="nametag" i]', '[data-tid*="name-tag" i]'], // the first one is VERIFIED in a live call
 	},
 	// Media elements whose size shows what the stage is mostly made of.
 	stageMedia: { when: "call", selectors: ["video", "canvas"] },

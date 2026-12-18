@@ -112,11 +112,12 @@ function classifyCore(doc, cfg) {
 		const media = scope ? visibleMatches(scope, cfg.media) : [];
 		const isTag = (el, t) => String(el.tagName).toLowerCase() === t;
 		const videos = media.filter((el) => isTag(el, "video"));
-		const tileEls = scope ? visibleMatches(scope, cfg.tiles) : [];
+		// One tile can match several selectors (its stream, its avatar, its name tag): count per selector and keep the largest, not the union.
+		const tileCount = scope ? Math.max(0, ...cfg.tiles.map((one) => visibleMatches(scope, [one]).length)) : 0;
 		evidence.videos = videos.length;
 		evidence.canvases = media.filter((el) => isTag(el, "canvas")).length;
 		evidence.nameTags = scope ? visibleMatches(scope, cfg.nameTag).length : 0;
-		evidence.tiles = Math.max(tileEls.length, videos.length);
+		evidence.tiles = Math.max(tileCount, videos.length);
 		const mediaPcts = media.map((el) => coverage(rectOf(el)));
 		const largest = mediaPcts.length > 0 ? Math.max(...mediaPcts) : 0;
 		evidence.largestMediaPct = step5(largest);

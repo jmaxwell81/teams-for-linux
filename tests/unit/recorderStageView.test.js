@@ -40,8 +40,10 @@ function makeDoc({ stageKids = {}, docKids = {}, noStage = false } = {}) {
 	const stage = el(STAGE, { kids: stageKids });
 	return { defaultView: { innerWidth: VW, innerHeight: VH }, querySelectorAll: (s) => (!noStage && s === sel.list('stage')[0] ? [stage] : docKids[s] ?? []) };
 }
-const NAMETAG = sel.list('stageTiles')[0];
-const nametags = (n) => ({ [NAMETAG]: Array.from({ length: n }, (_, i) => tile(i)) });
+const TILE = sel.list('stageTiles')[0];
+const NAMETAG = sel.list('stageNameTag')[0];
+const nametags = (n) => ({ [TILE]: Array.from({ length: n }, (_, i) => tile(i)) });
+const realNameTags = (n) => ({ [NAMETAG]: Array.from({ length: n }, (_, i) => tile(i)) });
 
 describe('classifyStage', () => {
 	it('gallery: 6 name tags, no shared content', () => {
@@ -161,14 +163,14 @@ describe('geometry and selector-free signals', () => {
 
 	it('mixed: one camera and 3 avatar tiles is a gallery', () => {
 		const cam = box(0, 100, 600, 400, 'video');
-		const r = classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: nametags(3)[NAMETAG] } }));
+		const r = classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: realNameTags(3)[NAMETAG] } }));
 		assert.strictEqual(r.view, 'gallery');
 		assert.strictEqual(r.evidence.nameTags, 3);
 	});
 
 	it('one camera and 2 avatar tiles is unknown', () => {
 		const cam = box(0, 100, 600, 400, 'video');
-		assert.strictEqual(classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: nametags(2)[NAMETAG] } })).view, 'unknown');
+		assert.strictEqual(classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: realNameTags(2)[NAMETAG] } })).view, 'unknown');
 	});
 
 	it('share with a filmstrip: small boxes beside a big video are not a gallery', () => {
@@ -360,5 +362,19 @@ describe('IPC and manager', () => {
 			assert.strictEqual(manager.getLiveState().cameraGridSkipping, false);
 			assert.strictEqual(manager.getLiveState().skippedCameraShots, 0);
 		});
+	});
+});
+
+describe('selectors seen in a live call', () => {
+	it('the stage is MixedStage-wrapper and a tile is calling-participant-stream, avatar or name tag', () => {
+		assert.strictEqual(sel.list('stage')[0], '[data-tid="MixedStage-wrapper"]');
+		for (const s of ['[data-cid="calling-participant-stream"]', '[data-tid="participant-avatar"]', '[data-tid="participant-info-nametag"]']) assert.ok(sel.list('stageTiles').includes(s), s);
+	});
+	it('a tile that matches several selectors is counted once (max per selector, not the union)', () => {
+		const streams = Array.from({ length: 4 }, (_, i) => tile(i));
+		const avatars = Array.from({ length: 5 }, (_, i) => tile(i + 4));
+		const r = classifyStage(makeDoc({ stageKids: { [sel.list('stageTiles')[0]]: streams, [sel.list('stageTiles')[1]]: avatars, [sel.list('stageNameTag')[0]]: avatars } }));
+		assert.strictEqual(r.evidence.tiles, 5);
+		assert.strictEqual(r.view, 'gallery');
 	});
 });
