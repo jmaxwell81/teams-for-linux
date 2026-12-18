@@ -432,6 +432,7 @@ class CaptionRecorder {
 	#pendingName = ""; // a changed meeting name must be seen twice in a row before it is reported
 	#lastStageKey = "";
 	#lastStageView = "unknown";
+	#lastStageEvidence = "";
 	#calendarTriedAt = 0;
 	#selfNameSent = false;
 	#observer = null;
@@ -538,6 +539,7 @@ class CaptionRecorder {
 		this.#enableAt = 0;
 		this.#enableClicked = false;
 		this.#lastCaptionStatusKey = "";
+		this.#lastStageEvidence = "";
 		this.#lastStageView = "unknown"; // main clears its copy on every start
 		this.#calendarTriedAt = 0;
 		this.#selfNameSent = false;
@@ -775,14 +777,24 @@ class CaptionRecorder {
 		}
 		// recorder.screenshotsSkipCameras: what the stage shows. Only while in a call; "unknown" otherwise. Sent on change only.
 		let view = "unknown";
+		let evidence = null;
 		try {
-			if (anyVisible(this.#doc, MEETING_SELECTORS)) view = classifyStage(this.#doc).view;
+			if (anyVisible(this.#doc, MEETING_SELECTORS)) {
+				const r = classifyStage(this.#doc);
+				view = r.view;
+				evidence = r.evidence;
+			}
 		} catch {
 			view = "unknown";
+			evidence = null;
 		}
-		if (view !== this.#lastStageView) {
+		// Counts only; sent with the view whenever either changes.
+		const evKey = evidence ? JSON.stringify(evidence) : "";
+		if (view !== this.#lastStageView || evKey !== this.#lastStageEvidence) {
 			this.#lastStageView = view;
+			this.#lastStageEvidence = evKey;
 			meta.stageView = view;
+			meta.stageEvidence = evidence;
 		}
 		if (Object.keys(meta).length > 0) this.#ipc.send("plugin:recorder:meta", meta);
 	}

@@ -10,6 +10,16 @@ const validRect = (r) => {
 };
 
 // What the meeting stage shows (renderer/stageView.js); anything else is "unknown", which is captured.
+// Counts the Teams page may report about the stage; anything else is dropped. Percentages 0..100, flags 0..1, counts 0..999.
+const STAGE_EVIDENCE_KEYS = { stage: 1, stageFallback: 1, tiles: 999, videos: 999, canvases: 999, nameTags: 999, largestMediaPct: 100, gridTiles: 999, gridCoveragePct: 100, shareContent: 999, shareControl: 999 };
+const validStageEvidence = (e) => {
+  if (!e || typeof e !== "object" || Array.isArray(e)) return null;
+  const out = {};
+  for (const [key, max] of Object.entries(STAGE_EVIDENCE_KEYS)) {
+    out[key] = Number.isInteger(e[key]) && e[key] >= 0 && e[key] <= max ? e[key] : 0;
+  }
+  return out;
+};
 const validStageView = (v) => (v === "gallery" || v === "share" ? v : "unknown");
 
 /**
@@ -133,6 +143,7 @@ function registerRecorderIpc(ipc, h) {
     }
     if (typeof meta?.selfName === "string") h.setSelfName(meta.selfName.slice(0, 200));
     if ("stageRect" in (meta ?? {})) h.setStageRect(validRect(meta.stageRect));
+    if ("stageEvidence" in (meta ?? {})) h.setStageEvidence?.(validStageEvidence(meta.stageEvidence));
     if ("stageView" in (meta ?? {})) h.setStageView?.(validStageView(meta.stageView));
   });
 
@@ -162,4 +173,4 @@ function registerRecorderIpc(ipc, h) {
   });
 }
 
-module.exports = { registerRecorderIpc, validStageView };
+module.exports = { registerRecorderIpc, validStageView, validStageEvidence };

@@ -64,6 +64,7 @@ class RecorderManager {
   #activeSender = null;
   #stageRect = null;
   #stageView = "unknown"; // what the meeting stage shows: "gallery", "share" or "unknown" (renderer/stageView.js)
+  #stageEvidence = null; // counts behind #stageView (renderer/stageView.js), for the live panel and the log
   #skippedCameraShots = 0; // timed screenshots skipped for the camera grid in this recording
   #checkpointTimer = null;
   #stopping = false;
@@ -192,8 +193,10 @@ class RecorderManager {
       getActiveSender: () => this.#activeSender,
       getStageRect: () => this.#stageRect,
       shouldSkip: () => this.#skippingCameraGrid(),
+      getStageView: () => this.#stageView,
       onSkipped: () => {
         this.#skippedCameraShots++;
+        this.#session?.countSkippedCameraShot();
         this.#notifyLive();
       },
       getSession: () => this.#session,
@@ -532,6 +535,8 @@ class RecorderManager {
       screenshotsSkipCameras: c.screenshotsSkipCameras === true,
       skippedCameraShots: this.#skippedCameraShots,
       cameraGridSkipping: this.#skippingCameraGrid(),
+      stageView: this.#stageView,
+      stageEvidence: this.#stageEvidence,
       ocr: this.#ocr.enabled(),
       ocrHint: this.#ocrHint(),
       screenshotRegionText: describeRegion(c.screenshotRegion),
@@ -1028,9 +1033,16 @@ class RecorderManager {
       splitOnNameChange: (name) => this.#splitOnNameChange(name),
       setSelfName: (name) => (this.#selfName = name),
       setStageRect: (rect) => (this.#stageRect = rect),
+      setStageEvidence: (evidence) => {
+        if (JSON.stringify(evidence) === JSON.stringify(this.#stageEvidence)) return;
+        this.#stageEvidence = evidence;
+        this.#notifyLive();
+      },
       setStageView: (view) => {
         if (view === this.#stageView) return;
         this.#stageView = view;
+        const e = this.#stageEvidence;
+        console.info(`[Recorder] Stage view: ${view}${e ? ` (tiles ${e.tiles}, videos ${e.videos}, grid ${e.gridTiles})` : ""}`);
         this.#notifyLive();
       },
       scheduleCheckpoint: () => this.#scheduleCheckpoint(),
@@ -1232,6 +1244,7 @@ class RecorderManager {
     });
     this.#stageRect = null;
     this.#stageView = "unknown";
+    this.#stageEvidence = null;
     this.#skippedCameraShots = 0;
     this.#finished = null;
     this.#calendarTitle = this.#calendar.titleFor(this.#session.startTime, "") ?? "";
@@ -1336,6 +1349,7 @@ class RecorderManager {
     this.#watchdog.stop();
     this.#shots.stop();
     this.#stageView = "unknown";
+    this.#stageEvidence = null;
     this.#broadcast({ action: "stop" });
     await new Promise((resolve) => setTimeout(resolve, STOP_GRACE_MS));
     // Let a speech-to-text request that is already running finish, but never wait long.

@@ -597,6 +597,9 @@
     setChecked("opt-skipcam", live.screenshotsSkipCameras);
     $("cam-hint").hidden = !live.cameraGridSkipping;
     $("cam-hint").textContent = live.cameraGridSkipping ? `Camera grid: not capturing${live.skippedCameraShots ? ` (${live.skippedCameraShots} skipped)` : ""}` : "";
+    const ev = live.stageEvidence;
+    $("stage-diag").hidden = !(live.screenshotsSkipCameras && ev);
+    $("stage-diag").textContent = live.screenshotsSkipCameras && ev ? `Stage: ${live.stageView} (tiles ${ev.tiles}, videos ${ev.videos}, grid ${ev.gridTiles})` : "";
     setChecked("opt-ocr", live.ocr);
     $("ocr-hint").hidden = !live.ocrHint;
     $("ocr-hint").textContent = live.ocrHint || "";

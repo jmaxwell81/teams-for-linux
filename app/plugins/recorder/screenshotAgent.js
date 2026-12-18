@@ -18,6 +18,7 @@ class ScreenshotAgent {
    * @param {() => object | null} deps.getStageRect - crop rectangle for a Teams-window capture
    * @param {() => object | null} deps.getSession - the running RecorderSession
    * @param {() => void} deps.scheduleCheckpoint
+   * @param {() => string} [deps.getStageView] - "gallery" | "share" | "unknown", stored on timed shots while the skip option is on
    * @param {() => boolean} [deps.shouldSkip] - true while timed shots are skipped (the camera grid is on the stage)
    * @param {() => void} [deps.onSkipped] - a timed shot was skipped
    * @param {() => void} deps.notifyLive
@@ -80,7 +81,8 @@ class ScreenshotAgent {
         try {
           const session = d.getSession();
           const inline = d.config.screenshotsInline !== false;
-          const file = session?.addShot(jpeg, elapsed, { inline });
+          const view = d.config.screenshotsSkipCameras === true ? d.getStageView?.() : undefined; // what the stage showed, for diagnosis
+          const file = session?.addShot(jpeg, elapsed, { inline, view });
           d.scheduleCheckpoint();
           if (file && inline) d.onShotSaved?.(session, file); // a screenshot without a transcript row has nowhere to keep text
         } catch (error) {

@@ -44,7 +44,7 @@ describe('recorder selector list', () => {
 	});
 
 	it('has the stage view groups, all for a call', () => {
-		for (const g of ['shareContent', 'shareControl', 'stageTiles', 'stageMedia', 'stageTid']) assert.strictEqual(GROUPS[g]?.when, 'call', g);
+		for (const g of ['shareContent', 'shareControl', 'stageTiles', 'stageNameTag', 'stageMedia', 'stageTid']) assert.strictEqual(GROUPS[g]?.when, 'call', g);
 	});
 
 	it('has no empty group, duplicate selector within a group or unknown "when"', () => {

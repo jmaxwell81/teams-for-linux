@@ -15,7 +15,7 @@ const { classifyStage, PAGE_EXPRESSION } = require('../../app/plugins/recorder/r
 const sel = require('../../app/plugins/recorder/renderer/selectors');
 const ScreenshotAgent = require('../../app/plugins/recorder/screenshotAgent');
 const ScreenshotCapturer = require('../../app/plugins/recorder/screenshots');
-const { validStageView } = require('../../app/plugins/recorder/recorderIpc');
+const { validStageView, validStageEvidence } = require('../../app/plugins/recorder/recorderIpc');
 
 const VW = 1600;
 const VH = 900;
@@ -99,8 +99,16 @@ describe('classifyStage', () => {
 		assert.strictEqual(classifyStage(makeDoc({ stageKids: nametags(3) })).view, 'unknown');
 	});
 
-	it('no stage found is unknown even with many tiles around (fail-open)', () => {
-		assert.strictEqual(classifyStage(makeDoc({ noStage: true, docKids: nametags(8) })).view, 'unknown');
+	it('no stage element: the window stands in for it (stageFallback), so a grid is still found', () => {
+		const r = classifyStage(makeDoc({ noStage: true, docKids: nametags(8) }));
+		assert.strictEqual(r.view, 'gallery');
+		assert.strictEqual(r.evidence.stage, 0);
+		assert.strictEqual(r.evidence.stageFallback, 1);
+	});
+
+	it('no stage element and one big video is not a gallery (45% limit)', () => {
+		const big = el({ left: 0, top: 0, width: 1200, height: 700 }, { tag: 'video' }); // 58% of the window
+		assert.notStrictEqual(classifyStage(makeDoc({ noStage: true, docKids: { video: [big], ...nametags(5) } })).view, 'gallery');
 	});
 
 	it('nothing found, an empty document or a throwing one is unknown', () => {
@@ -113,6 +121,77 @@ describe('classifyStage', () => {
 	it('evidence holds numbers only', () => {
 		const { evidence } = classifyStage(makeDoc({ stageKids: nametags(5) }));
 		for (const v of Object.values(evidence)) assert.strictEqual(typeof v, 'number');
+	});
+});
+
+describe('geometry and selector-free signals', () => {
+	// Boxes with no data-tid anywhere: only the "*" listing of the stage knows them.
+	const box = (left, top, w, h, tag = 'div') => el({ left, top, width: w, height: h }, { tag });
+	const gridBoxes = (n, w = 380, h = 300) => Array.from({ length: n }, (_, i) => box(10 + (i % 4) * (w + 10), 110 + Math.floor(i / 4) * (h + 10), w, h));
+	const withAny = (any, more = {}) => classifyStage(makeDoc({ stageKids: { '*': any, ...more } }));
+
+	it('gallery by geometry alone: 6 equal boxes, no selector matches', () => {
+		const r = withAny(gridBoxes(6));
+		assert.strictEqual(r.view, 'gallery');
+		assert.strictEqual(r.evidence.gridTiles, 6);
+		assert.ok(r.evidence.gridCoveragePct >= 40);
+		assert.strictEqual(r.evidence.tiles, 0);
+	});
+
+	it('sizes within 25% still group; wrappers at the same position count once; nested boxes do not', () => {
+		const odd = [box(10, 110, 380, 300), box(400, 110, 330, 280), box(790, 110, 400, 310), box(1200, 110, 360, 290), box(10, 110, 380, 300), box(20, 120, 100, 100)];
+		assert.strictEqual(withAny(odd).evidence.gridTiles, 4);
+	});
+
+	it('all cameras: 4 <video> elements are a gallery', () => {
+		const videos = gridBoxes(4).map((v) => Object.assign(v, { tagName: 'VIDEO' }));
+		const r = withAny(videos, { video: videos });
+		assert.strictEqual(r.view, 'gallery');
+		assert.strictEqual(r.evidence.videos, 4);
+	});
+
+	it('3 cameras beside nothing else: videos >= 3 is a gallery', () => {
+		const videos = [0, 1, 2].map((i) => box(i * 500, 100, 480, 360, 'video'));
+		assert.strictEqual(withAny([], { video: videos }).view, 'gallery');
+	});
+
+	it('avatars only: 6 name tags and no video is a gallery', () => {
+		assert.strictEqual(classifyStage(makeDoc({ stageKids: nametags(6) })).view, 'gallery');
+	});
+
+	it('mixed: one camera and 3 avatar tiles is a gallery', () => {
+		const cam = box(0, 100, 600, 400, 'video');
+		const r = classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: nametags(3)[NAMETAG] } }));
+		assert.strictEqual(r.view, 'gallery');
+		assert.strictEqual(r.evidence.nameTags, 3);
+	});
+
+	it('one camera and 2 avatar tiles is unknown', () => {
+		const cam = box(0, 100, 600, 400, 'video');
+		assert.strictEqual(classifyStage(makeDoc({ stageKids: { video: [cam], [NAMETAG]: nametags(2)[NAMETAG] } })).view, 'unknown');
+	});
+
+	it('share with a filmstrip: small boxes beside a big video are not a gallery', () => {
+		const content = box(0, 100, 1300, 700, 'video');
+		const strip = [0, 1, 2, 3].map((i) => box(1320, 100 + i * 170, 240, 160));
+		const r = withAny(strip, { video: [content] });
+		assert.notStrictEqual(r.view, 'gallery');
+		assert.strictEqual(r.evidence.gridTiles, 4);
+		assert.ok(r.evidence.gridCoveragePct < 40);
+	});
+
+	it('single spotlight and an empty page are unknown', () => {
+		assert.strictEqual(withAny([box(0, 100, 1500, 700, 'video')], { video: [box(0, 100, 1500, 700, 'video')] }).view, 'unknown');
+		const r = classifyStage(makeDoc());
+		assert.strictEqual(r.view, 'unknown');
+		assert.strictEqual(r.evidence.gridTiles, 0);
+	});
+
+	it('a Stop sharing control wins over a perfect grid', () => {
+		const stop = box(700, 10, 90, 30);
+		const r = classifyStage(makeDoc({ stageKids: { '*': gridBoxes(6) }, docKids: { [sel.list('shareControl')[0]]: [stop] } }));
+		assert.strictEqual(r.view, 'share');
+		assert.strictEqual(r.evidence.shareControl, 1);
 	});
 });
 
@@ -130,7 +209,38 @@ describe('page expression (probe)', () => {
 	it('the probe drops anything that is not a number, a view or a plain data-tid name', () => {
 		const { sanitizeStage } = require('../../scripts/probe-recorder-selectors');
 		const r = sanitizeStage({ view: 'bad', evidence: { tiles: '3', tids: ['ok-tid', 'Alice Smith <a@b.c>', 7], text: 'secret' } });
-		assert.deepStrictEqual(r, { view: 'unknown', evidence: { stage: 0, tiles: 3, videos: 0, shareContent: 0, shareControl: 0, largestMediaPct: 0 }, tids: ['ok-tid'] });
+		assert.deepStrictEqual(r, { view: 'unknown', evidence: { stage: 0, stageFallback: 0, tiles: 3, videos: 0, canvases: 0, nameTags: 0, largestMediaPct: 0, gridTiles: 0, gridCoveragePct: 0, shareContent: 0, shareControl: 0 }, tids: ['ok-tid'] });
+	});
+});
+
+describe('meta.json keeps the view and the skipped count', () => {
+	it('stores view on timed shots (shots and transcript row), ignores a bogus one, counts skips', () => {
+		const { RecorderSession } = require('../../app/plugins/recorder/session');
+		const base = fs.mkdtempSync(path.join(os.tmpdir(), 'recorder-stagemeta-'));
+		try {
+			const s = new RecorderSession({ baseDir: base });
+			s.addShot(Buffer.from('a'), 1000, { inline: true, view: 'share' });
+			s.addShot(Buffer.from('b'), 2000, { inline: true, view: 'bogus' });
+			s.addShot(Buffer.from('c'), 3000, { inline: true });
+			s.countSkippedCameraShot();
+			s.countSkippedCameraShot();
+			s.checkpoint();
+			const meta = JSON.parse(fs.readFileSync(path.join(s.dir, 'meta.json'), 'utf8'));
+			assert.deepStrictEqual(meta.shots.map((x) => x.view), ['share', undefined, undefined]);
+			assert.strictEqual(meta.skippedCameraShots, 2);
+			assert.strictEqual(meta.transcript.find((e) => e.source === 'shot').view, 'share');
+			// a deleted shot leaves the others (and their view) alone
+			const { removeShotFromFinishedRecording } = require('../../app/plugins/recorder/snap/store');
+			meta.state = 'finished';
+			fs.writeFileSync(path.join(s.dir, 'meta.json'), JSON.stringify(meta));
+			const uid = meta.transcript.find((e) => e.source === 'shot' && e.view === 'share').uid;
+			const other = meta.transcript.filter((e) => e.source === 'shot' && e.uid !== uid);
+			assert.strictEqual(removeShotFromFinishedRecording({ folder: s.dir, saveDir: base, uid }).ok, true);
+			assert.strictEqual(JSON.parse(fs.readFileSync(path.join(s.dir, 'meta.json'), 'utf8')).shots.length, 2);
+			assert.strictEqual(other.length, 2);
+		} finally {
+			fs.rmSync(base, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -187,6 +297,15 @@ describe('IPC and manager', () => {
 		assert.deepStrictEqual(['gallery', 'share', 'unknown', 'x', 5, null, undefined, {}].map(validStageView), ['gallery', 'share', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
 	});
 
+	it('validStageEvidence keeps only known keys as small non-negative integers and drops the rest', () => {
+		assert.strictEqual(validStageEvidence(null), null);
+		assert.strictEqual(validStageEvidence('x'), null);
+		assert.strictEqual(validStageEvidence([1]), null);
+		const r = validStageEvidence({ tiles: 6, videos: -1, gridTiles: 2.5, largestMediaPct: 101, gridCoveragePct: 80, nameTags: '3', shareControl: 1, secret: 'Alice', tids: ['a'] });
+		assert.deepStrictEqual(r, { stage: 0, stageFallback: 0, tiles: 6, videos: 0, canvases: 0, nameTags: 0, largestMediaPct: 0, gridTiles: 0, gridCoveragePct: 80, shareContent: 0, shareControl: 1 });
+		assert.ok(!('secret' in r) && !('tids' in r));
+	});
+
 	describe('RecorderManager', () => {
 		const electronPath = require.resolve('electron');
 		const managerPath = require.resolve('../../app/plugins/recorder/index');
@@ -212,6 +331,17 @@ describe('IPC and manager', () => {
 			delete require.cache[managerPath];
 			delete require.cache[electronPath];
 			fs.rmSync(base, { recursive: true, force: true });
+		});
+
+		it('exposes the stage evidence in the live state', async () => {
+			manager.start();
+			emit('plugin:recorder:meta', { stageEvidence: { tiles: 6, videos: 4, gridTiles: 6, junk: 'x' }, stageView: 'gallery' });
+			const live = manager.getLiveState();
+			assert.strictEqual(live.stageView, 'gallery');
+			assert.deepStrictEqual([live.stageEvidence.tiles, live.stageEvidence.videos, live.stageEvidence.gridTiles], [6, 4, 6]);
+			assert.ok(!('junk' in live.stageEvidence));
+			await manager.stop();
+			assert.strictEqual(manager.getLiveState().stageEvidence, null);
 		});
 
 		it('reports the camera grid only while recording, resets on stop and restart', async () => {

@@ -10,7 +10,7 @@
  *
  * Usage: node scripts/probe-recorder-selectors.js [--host 127.0.0.1] [--port 9333] [--skip chat,menu] [--stage]
  *   --stage: during a call, run the stage-view classifier (renderer/stageView.js, the same code the recorder runs) and print the
- *   view (gallery / share / unknown), the evidence counts and the sorted data-tid names inside the stage (max 60). Names only.
+ *   view (gallery / share / unknown), the evidence counts (tiles, videos, canvases, nameTags, largestMediaPct, gridTiles by geometry, share signals) and the sorted data-tid names inside the stage (max 60). Names only.
  *   Exit 0: every group (except the skipped `when` kinds, default "menu") has a match. Exit 1: a group has none.
  *   Exit 2: could not reach Teams II.
  */
@@ -96,7 +96,7 @@ function printTable(rows, verdicts) {
 function sanitizeStage(r) {
 	const e = r?.evidence ?? {};
 	const evidence = {};
-	for (const k of ["stage", "tiles", "videos", "shareContent", "shareControl", "largestMediaPct"]) evidence[k] = Number(e[k]) || 0;
+	for (const k of ["stage", "stageFallback", "tiles", "videos", "canvases", "nameTags", "largestMediaPct", "gridTiles", "gridCoveragePct", "shareContent", "shareControl"]) evidence[k] = Number(e[k]) || 0;
 	const tids = (Array.isArray(e.tids) ? e.tids : []).filter((t) => typeof t === "string" && /^[\w.:-]{1,80}$/.test(t)).slice(0, 60);
 	return { view: ["gallery", "share", "unknown"].includes(r?.view) ? r.view : "unknown", evidence, tids };
 }

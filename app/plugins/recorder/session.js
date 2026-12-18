@@ -7,6 +7,7 @@ const dedup = require("./dedup");
 const { buildMarkdown } = require("./markdown");
 const { msToTimestamp, startAtLetter } = require("./format");
 const { checkImage } = require("./snap/image");
+const STAGE_VIEWS = new Set(["gallery", "share", "unknown"]);
 const { shotEntry, autoShotEntry, nextManualName } = require("./snap/entry");
 const { newUid, cleanEditText, findEntry } = require("./edit");
 const { deriveTitle } = require("./naming");
@@ -87,6 +88,7 @@ class RecorderSession {
   #marks = []; // bookmarks (source "mark"), kept apart like the images so renderer indices stay valid
   #userNotes = []; // notes the user typed into the transcript (source "note"), kept apart for the same reason
   #shots = [];
+  #skippedCameraShots = 0;
   #shotDigests = new Set();
   #endTime = null;
   #state = "recording";
@@ -362,12 +364,17 @@ class RecorderSession {
     return [...this.#transcript, ...this.#asr, ...this.#manual, ...this.#marks, ...this.#userNotes].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
+  /** A timed screenshot was skipped because the stage showed the people grid (kept as meta.skippedCameraShots). */
+  countSkippedCameraShot() {
+    this.#skippedCameraShots++;
+  }
+
   /**
    * Save a screenshot next to the transcript; returns its file name, or null when the same picture was already saved.
    * With `inline` it also gets a transcript row (source "shot", auto: true) at the same `timestamp` that meta.shots holds,
    * kept in #manual with the by-hand images. Only new screenshots get one; meta.shots stays as it always was.
    */
-  addShot(jpegBuffer, timestamp, { inline = false } = {}) {
+  addShot(jpegBuffer, timestamp, { inline = false, view } = {}) {
     const digest = crypto.createHash("sha1").update(jpegBuffer).digest("hex");
     if (this.#shotDigests.has(digest)) return null;
     this.open();
@@ -376,8 +383,9 @@ class RecorderSession {
     this.#digestOf.set(file, digest);
     fs.writeFileSync(path.join(this.#dir, file), jpegBuffer);
     this.#shotDigests.add(digest); // only once the file is on disk, so a failed write can be retried
-    this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp });
-    if (inline) this.#manual.push(autoShotEntry({ file, timestamp }));
+    const seen = STAGE_VIEWS.has(view) ? { view } : {};
+    this.#shots.push({ file: file.replaceAll("\\", "/"), elapsed: msToTimestamp(timestamp), timestamp, ...seen });
+    if (inline) this.#manual.push({ ...autoShotEntry({ file, timestamp }), ...seen });
     return file;
   }
 
@@ -426,6 +434,7 @@ class RecorderSession {
       settings: this.#settings,
       participants,
       shots: this.#shots,
+      ...(this.#skippedCameraShots > 0 ? { skippedCameraShots: this.#skippedCameraShots } : {}),
       bookmarks: bookmarksOf(this.#marks),
       hasAudio: this.#hasAudio,
       hasNotes: this.#notes !== "",

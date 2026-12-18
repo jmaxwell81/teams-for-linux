@@ -71,6 +71,11 @@ const GROUPS = {
 		when: "call",
 		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="video-tile" i]', '[data-tid*="participant-tile" i]'],
 	},
+	// UNVERIFIED: the name tag under or over a participant (also on avatar tiles of people with the camera off).
+	stageNameTag: {
+		when: "call",
+		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="nametag" i]', '[data-tid*="name-tag" i]'],
+	},
 	// Media elements whose size shows what the stage is mostly made of.
 	stageMedia: { when: "call", selectors: ["video", "canvas"] },
 	// Only the probe lists these: every data-tid inside the stage (names, never values of other attributes).
