@@ -432,6 +432,16 @@ Calendar events come from Outlook II over AppBus: `calendar.agenda` (the next da
 
 ### Meeting identity and linked recordings
 
+### Meeting chat thread id (`meta.threads`)
+
+The Teams meeting chat's thread id (`19:meeting_...@thread.v2`) is what links a recording to its calendar event and to earlier recordings of the same meeting. It is saved in `meta.json` as `threads` (at most 10, no duplicates) and does not depend on a chat message having been captured. Three sources feed it:
+
+1. Chat messages, as before: each captured message carries its conversation id.
+2. The Teams page. While you are in a call the page is also searched for the thread id without needing a message: attributes on elements inside the call surface (`data-convid`, `data-thread-id`, a `data-tid`, `id` or link that holds `19:meeting_...`), the page URL when it holds a conversation id, and the chat list entry whose name is the call's name. Only `19:meeting_` ids count, and an ambiguous signal (two different ids) is ignored. These selectors (`callThreadHint`, `meetingChatListItem` in `renderer/selectors.js`) are unverified guesses until checked in a live call; run `scripts/probe-recorder-selectors.js` during a call to see which match. The id reaches the recorder on `plugin:recorder:target-status` (`threadId`) and `plugin:recorder:chat`.
+3. The join link. When you join through a Teams meeting link (Outlook II's Join button, the Join meeting dialog, a clicked link), the app emits `meeting-link-opened` and the recorder remembers the link in memory only. A recording that starts within 15 minutes after it takes the thread id from the link, and fills `calendar.joinUrl` when the calendar event has none. Only `/l/meetup-join/` links on Teams hosts count. The link is never logged or stored apart from `calendar.joinUrl`.
+
+An id learnt late is written by the next checkpoint and by the final save. A recording split on a name change keeps the ids of the call.
+
 When a recording starts inside a calendar event's window (the event whose start is closest wins), `meta.json` gets `calendar: {key, subject, start, end, joinUrl, seriesKey}`. If the meeting chat thread the recording reports matches the thread in an agenda event's join link, that event is preferred. `seriesKey` is that thread id, else a hash of the normalized subject. The recording title is unchanged (the exact Outlook subject only replaces a generic Teams name), but `calendar.subject` keeps the exact Outlook name so later matching works even when Teams named the meeting differently. Recordings made before this have no `calendar` and still match by thread, title or people.
 
 The viewer shows an "Earlier meetings in this series" list above the summary (date, title, how it was linked; click to open). `recorder.brief.enabled` (default on) turns it off.

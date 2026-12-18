@@ -20,6 +20,7 @@ class MeetingNavigation {
   #isMultiAccount;
   #showWindow;
   #showError;
+  #onLinkOpened;
   #preJoinUrl = null;
   #preJoinTarget = null;
   // Bumped by every Join, so a Return that was awaiting its load can tell
@@ -41,6 +42,7 @@ class MeetingNavigation {
    *   single window behaves exactly as it always did.
    * @param {() => void} deps.showWindow - Brings the app window to the front
    * @param {(title: string, message: string) => void} deps.showError
+   * @param {(url: string) => void} [deps.onLinkOpened] - Told of every validated meeting URL a Join starts (never log it)
    */
   constructor({
     getTarget,
@@ -50,6 +52,7 @@ class MeetingNavigation {
     isMultiAccount = () => false,
     showWindow,
     showError,
+    onLinkOpened = () => {},
   }) {
     this.#getTarget = getTarget;
     this.#getConfig = getConfig;
@@ -58,6 +61,7 @@ class MeetingNavigation {
     this.#isMultiAccount = isMultiAccount;
     this.#showWindow = showWindow;
     this.#showError = showError;
+    this.#onLinkOpened = onLinkOpened;
   }
 
   async join(meetingUrl) {
@@ -73,6 +77,11 @@ class MeetingNavigation {
       // One surface for the whole call, so the snapshot and the navigation
       // cannot land on different profiles.
       const target = this.#getTarget();
+      try {
+        this.#onLinkOpened(meetingUrl);
+      } catch {
+        // a listener must never block the join
+      }
 
       // Snapshot the current Teams URL so the user can jump back after the
       // meeting ends (see #2322). Skip the snapshot if we're already on a

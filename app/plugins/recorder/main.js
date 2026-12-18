@@ -152,6 +152,8 @@ exports.activate = (ctx) => {
     emit: (counts) => hub.emit("recorder.actions.due", counts),
   });
 
+  // A Teams meeting link the user opened (Join button, Join-meeting dialog, link click): its thread id links the next recording to the meeting.
+  core.appEvents.on("meeting-link-opened", (url) => manager.noteMeetingLink(url));
   manager.registerChatButtonIpc();
   manager.initialize();
   live.initialize();

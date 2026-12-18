@@ -69,6 +69,8 @@ class Menus {
       getConfig: () => this.configGroup.startupConfig,
       getActivator,
       getTeamsUrl,
+      // Plugins (the recorder) learn which meeting the user is joining.
+      onLinkOpened: (url) => app.emit("meeting-link-opened", url),
       isMultiAccount: () => this.#multiAccountOn(),
       showWindow: () => {
         this.window.show();

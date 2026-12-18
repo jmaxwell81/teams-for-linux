@@ -1,5 +1,6 @@
 const { isGenericName } = require("./calendarLink");
 const { shouldSplitOnNameChange } = require("./naming");
+const { isThreadId } = require("./meetingIdentity");
 
 const MAX_AUDIO_CHUNK_BYTES = 8 * 1024 * 1024;
 
@@ -41,6 +42,7 @@ const validStageView = (v) => (v === "gallery" || v === "share" ? v : "unknown")
  * @param {(name: string) => void} h.setSelfName
  * @param {(rect: object | null) => void} h.setStageRect
  * @param {() => void} h.scheduleCheckpoint
+ * @param {(threadId: string) => boolean} h.noteThread - the meeting chat thread id a window reported (already validated)
  */
 function registerRecorderIpc(ipc, h) {
   // A renderer's captionRecorder tool is ready (the main window, a pop-out
@@ -85,6 +87,7 @@ function registerRecorderIpc(ipc, h) {
     const pulled = payload?.pulled === true;
     if (!h.isRecording() || (h.isPaused() && !pulled) || !h.getSession() || (!pulled && h.config.captureMeetingChat === false)) return;
     h.setActiveSender(event.sender);
+    if (isThreadId(payload?.threadId)) h.noteThread(payload.threadId);
     for (const m of Array.isArray(payload?.messages) ? payload.messages.slice(0, 100) : []) h.ingestChat(m, payload.threadId, pulled);
   });
 
@@ -97,6 +100,7 @@ function registerRecorderIpc(ipc, h) {
   // Whether the chat reader is bound to the call's chat pane or waiting for it.
   ipc.on("plugin:recorder:target-status", (_event, status) => {
     h.setTargetStatus(status?.status === "waiting" ? "Meeting chat: waiting for the call's chat pane" : "");
+    if (isThreadId(status?.threadId)) h.noteThread(status.threadId); // the call's meeting chat thread, learnt without needing a message
     h.refreshCallStatus();
   });
 

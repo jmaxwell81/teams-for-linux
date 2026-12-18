@@ -165,6 +165,15 @@ const GROUPS = {
 		],
 	},
 	chatListItem: { when: "chat", selectors: ['[id^="title-chat-list-item_"]'] },
+	// UNVERIFIED GUESSES (no live call was available): elements inside the call surface that may carry the meeting chat's
+	// thread id in an attribute (data-convid, data-thread-id, a data-tid / id / href holding 19:meeting_...). Only values that
+	// match a 19:meeting_ thread id are used, so a wrong guess finds nothing instead of the wrong thing.
+	callThreadHint: {
+		when: "call",
+		selectors: ["[data-convid]", "[data-thread-id]", "[data-threadid]", '[data-tid*="19:meeting_"]', '[id*="19:meeting_"]', 'a[href*="19:meeting_"]', 'a[href*="19%3Ameeting_"]'],
+	},
+	// UNVERIFIED: the chat list entries of meeting chats (element id title-chat-list-item_19:meeting_...), matched to the call by name.
+	meetingChatListItem: { when: "chat", selectors: ['[id^="title-chat-list-item_19:meeting_"]', '[id^="title-chat-list-item_19%3Ameeting_"]'] },
 };
 
 /** The chat list entry of one conversation (its element id is title-chat-list-item_<thread id>). */

@@ -32,6 +32,8 @@ const RetentionSweep = require("./retentionSweep");
 const SearchIndexService = require("./vectorSearch");
 const CaptionWatchdogRunner = require("./captionWatchdogRunner");
 const { ingestChat, ChatPull } = require("./chatCapture");
+const { JoinLinkMemory } = require("./joinLink");
+const { isThreadId } = require("./meetingIdentity");
 const { registerRecorderIpc } = require("./recorderIpc");
 const { registerChatButtonIpc } = require("./chatButtonIpc");
 
@@ -88,6 +90,8 @@ class RecorderManager {
   #onBusEvent = (event) => this.#calendar.onBusEvent(event);
   #brief; // the pre-meeting brief card and what goes at the top of a recording (briefController.js)
   #briefTried = ""; // the title the running recording last looked for a brief with
+  #joinLinks = new JoinLinkMemory(); // the meeting link the user opened last (in memory only)
+  #callThreads = new Set(); // thread ids reported during this call, carried into the next half of a split recording
   #calendarTitle = ""; // the calendar subject chosen when this recording started
   #pendingStart = null; // { auto } a start requested while a stop was still saving
   #selfName = ""; // the signed-in user, so an unnamed call is named after the other people
@@ -387,11 +391,44 @@ class RecorderManager {
     try {
       const event = this.#calendar.identify(s.startTime, s.threads);
       if (event && s.calendar?.key !== event.key) s.setCalendar(event);
+      this.#applyJoinLink();
       return event ?? null;
     } catch (error) {
       console.warn("[Recorder] Could not attach the calendar event", { code: error?.code });
       return null;
     }
+  }
+
+  /** A meeting chat thread id the Teams page reported (target-status or chat). Returns whether the recording learnt something new. */
+  noteThread(id) {
+    if (!isThreadId(id)) return false;
+    this.#callThreads.add(id);
+    const s = this.#session;
+    if (!this.isRecording() || !s?.noteThread(id)) return false;
+    this.#ensureBrief(); // the thread may now match an earlier recording or a calendar event
+    this.#scheduleCheckpoint();
+    return true;
+  }
+
+  /** The user opened a Teams meeting link (app event meeting-link-opened). A recording that starts within 15 minutes takes its thread id. */
+  noteMeetingLink(url) {
+    if (!this.#joinLinks.note(url)) return false;
+    if (this.isRecording()) {
+      this.#applyJoinLink();
+      this.#ensureBrief();
+      this.#scheduleCheckpoint();
+    }
+    return true;
+  }
+
+  // The recently opened join link gives the running recording its thread id and, when the calendar identity has none, its join link.
+  #applyJoinLink() {
+    const s = this.#session;
+    const link = this.#joinLinks.recent();
+    if (!s || !link) return;
+    s.setCalendarJoinUrl(link.url);
+    this.#callThreads.add(link.threadId);
+    s.noteThread(link.threadId);
   }
 
   /** The user closed the brief card (the x): it stays closed for this meeting. */
@@ -923,6 +960,7 @@ class RecorderManager {
       pullReply: (result) => this.#chatPull.reply(result),
       notesReply: (result, sender) => this.#notesReplies?.(result, sender),
       setTargetStatus: (text) => (this.#targetStatus = text),
+      noteThread: (id) => this.noteThread(id),
       refreshCallStatus: () => this.#refreshCallStatus(),
       splitOnNameChange: (name) => this.#splitOnNameChange(name),
       setSelfName: (name) => (this.#selfName = name),
@@ -1137,6 +1175,9 @@ class RecorderManager {
     if (this.#calendarTitle) this.#session.setTitle(this.#calendarTitle);
     this.#applied = { screenshots: this.#config.screenshots === true, interval, audio: this.#config.audio === true, source: this.#shots.source() };
     this.#briefTried = "";
+    if (!continued) this.#callThreads.clear();
+    for (const id of this.#callThreads) this.#session.noteThread(id);
+    this.#applyJoinLink();
     this.#ensureBrief();
     this.#merger = new CaptionMerger();
     this.#chatIndex.clear();

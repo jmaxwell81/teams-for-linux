@@ -12,6 +12,9 @@ const { newUid, cleanEditText, findEntry } = require("./edit");
 const { deriveTitle } = require("./naming");
 const { cleanOcrText } = require("./ocr");
 const { markEntry, bookmarksOf } = require("./bookmarks");
+const { isThreadId } = require("./meetingIdentity");
+
+const MAX_THREADS = 10; // meta.threads: a recording rarely has more than one meeting chat
 
 /** Safe as a folder name on Linux, macOS and Windows. */
 function sanitizeFileName(name, maxLen = 60) {
@@ -94,6 +97,7 @@ class RecorderSession {
   #call = null;
   #summaryFile = null;
   #openedWithTitle = false;
+  #noted = new Set(); // thread ids reported without a chat message (noteThread)
   #calendar = null; // the calendar event this recording belongs to: { key, subject, start, end, joinUrl, seriesKey }
   #vocabulary;
 
@@ -135,7 +139,19 @@ class RecorderSession {
 
   /** The meeting chat thread ids seen in this recording so far. */
   get threads() {
-    return [...new Set(this.#transcript.map((e) => e.threadId).filter(Boolean))];
+    return [...new Set([...this.#transcript.map((e) => e.threadId).filter(Boolean), ...this.#noted])].slice(0, MAX_THREADS);
+  }
+
+  /** Remember a thread id the Teams page or a join link reported, with or without a chat message. False when it is invalid or already known. */
+  noteThread(id) {
+    if (!isThreadId(id) || this.threads.includes(id) || this.#noted.size >= MAX_THREADS) return false;
+    this.#noted.add(id);
+    return true;
+  }
+
+  /** Fill the calendar identity's join link when it has none (a link the user opened to join). */
+  setCalendarJoinUrl(url) {
+    if (this.#calendar && !this.#calendar.joinUrl && typeof url === "string") this.#calendar = { ...this.#calendar, joinUrl: url.slice(0, 600) };
   }
 
   /** The calendar event this recording belongs to (null when none). */

@@ -34,6 +34,10 @@ function threadIdFromJoinUrl(url) {
   return MEETING_THREAD.test(id) ? id : "";
 }
 
+// Any Teams conversation id the page can report; the same shape as THREAD_ID_RE in renderer/captionRecorder.js, anchored and bounded.
+const ANY_THREAD = /^19:[\w.-]+@(?:thread\.(?:v2|tacv2|skype)|unq\.gbl\.spaces)$/;
+const isThreadId = (id) => typeof id === "string" && id.length <= 200 && ANY_THREAD.test(id);
+
 /** A thread id as a recording stores it (meta.threads) is a meeting chat when it looks like one. */
 const isMeetingThread = (id) => typeof id === "string" && id.length <= 200 && MEETING_THREAD.test(id);
 
@@ -45,4 +49,4 @@ function seriesKeyOf({ joinUrl, subject }) {
   return norm ? crypto.createHash("sha1").update(norm).digest("hex") : "";
 }
 
-module.exports = { threadIdFromJoinUrl, isMeetingThread, isJoinUrl, seriesKeyOf, KEY_RE, MAX_JOIN_URL };
+module.exports = { isThreadId, threadIdFromJoinUrl, isMeetingThread, isJoinUrl, seriesKeyOf, KEY_RE, MAX_JOIN_URL };

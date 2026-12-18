@@ -32,7 +32,7 @@ describe('built-in recorder plugin', () => {
 			const config = { recorder: { enabled: true, saveDir: fs.mkdtempSync(path.join(os.tmpdir(), 'rec-plugin-')), shortcut: 'Ctrl+Alt+R', snap: { shortcut: 'Ctrl+Alt+S' }, livePanel: { enabled: false } } };
 			const ctx = {
 				log: { info() {}, warn() {} },
-				core: { userData: os.tmpdir(), config: () => config, getWindow: () => null, stateFile: (n) => path.join(os.tmpdir(), n), saveSettings: () => ({ ok: true }), openSettings() {}, reservedShortcuts: () => [], claimShortcuts() {} },
+				core: { userData: os.tmpdir(), config: () => config, getWindow: () => null, stateFile: (n) => path.join(os.tmpdir(), n), saveSettings: () => ({ ok: true }), openSettings() {}, reservedShortcuts: () => [], claimShortcuts() {}, appEvents: { on() {} } },
 				ui: { menuItem: (i) => menu.push(i), contextMenuItem: (i) => context.push(i), refreshMenu() {}, text: (k, o) => { tray[k] = o.text; } },
 				state: { define() {}, set() {} },
 				cli: { flag: (n, fn) => flags.set(n, fn) },

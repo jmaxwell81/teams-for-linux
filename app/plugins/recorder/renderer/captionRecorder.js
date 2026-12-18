@@ -22,6 +22,7 @@
 // Every Teams selector lives in ./selectors.js (one list, also read by scripts/probe-recorder-selectors.js).
 const sel = require("./selectors");
 const { classifyStage } = require("./stageView");
+const { findCallThreadId } = require("./callThread");
 
 const ROOT_SELECTORS = sel.list("captionRoot");
 const TEXT_SEL = sel.one("captionText");
@@ -423,6 +424,7 @@ class CaptionRecorder {
 	#sentRows = new Set(); // author|text of every row sent, so only changes cross IPC
 	#chatState = new Map(); // message id -> fingerprint, to spot edits and deletions
 	#meetingThreadId = "";
+	#pageThreadId = ""; // learnt from the page without a chat message (scanThread)
 	#captureChat = true;
 	#lastTargetStatus = "";
 	#meetingName = "";
@@ -529,6 +531,7 @@ class CaptionRecorder {
 		this.#sentRows.clear();
 		this.#chatState.clear();
 		this.#meetingThreadId = "";
+		this.#pageThreadId = "";
 		this.#lastTargetStatus = "";
 		this.#warnedNoCaptions = false;
 		this.#enableTries = 0;
@@ -545,7 +548,10 @@ class CaptionRecorder {
 		this.#hasRecordedBefore = true;
 		this.#attachObserver(seedExisting);
 		this.#watchdogTimer = setInterval(() => this.#watchdogTick(), WATCHDOG_MS);
-		this.#chatTimer = setInterval(() => this.scanChat(), CHAT_SCAN_MS);
+		this.#chatTimer = setInterval(() => {
+			this.scanThread();
+			this.scanChat();
+		}, CHAT_SCAN_MS);
 		console.info("[CaptionRecorder] Capturing started");
 	}
 
@@ -696,6 +702,24 @@ class CaptionRecorder {
 		}
 		this.#reportTarget("capturing");
 		if (messages.length > 0) this.#ipc.send("plugin:recorder:chat", { messages, threadId: this.#meetingThreadId });
+	}
+
+	/**
+	 * The call's meeting chat thread id from the page itself (callThread.js), for when no chat message has been read yet or chat capture
+	 * is off. Sent once per change, and only a 19:meeting_ id. Never throws. Exposed for tests.
+	 */
+	scanThread() {
+		if (!this.#active) return;
+		try {
+			const stage = STAGE_SELECTORS.map((s) => queryOne(this.#doc, s)).find((el) => el && isElementVisible(el));
+			const surface = stage ? callSurfaceOf(stage.parentElement ?? stage) : null;
+			const id = findCallThreadId(this.#doc, { surface, meetingName: this.#meetingName });
+			if (!id || id === this.#pageThreadId || id === this.#meetingThreadId) return;
+			this.#pageThreadId = id; // does not bind the chat reader: a wrong guess must never hide the real chat
+			this.#ipc.send("plugin:recorder:target-status", { status: this.#lastTargetStatus || "no-chat-pane", threadId: id });
+		} catch {
+			// best effort
+		}
 	}
 
 	#reportTarget(status) {
