@@ -97,7 +97,7 @@ describe('manual screenshot rows', () => {
 		fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta));
 		const urls = loadFolderData(dir).meta.transcript.flatMap((e) => (e.images ?? []).map((i) => i.url ?? null));
 		assert.strictEqual(urls.length, 3);
-		assert.match(urls[0], /^file:\/\/.*manual-0001\.png$/);
+		assert.match(urls[0], /^file:\/\/.*manual-0001\.png(\?v=\d+)?$/);
 		assert.deepStrictEqual(urls.slice(1), [null, null]);
 	});
 });

@@ -25,6 +25,7 @@
     $("btn-ocr").hidden = !S.data.canReadText || meta.kind === "chat" || !meta.transcript.some((e) => e.source === "shot");
     $("btn-library").hidden = false;
     fns.initPackDialog();
+    fns.initCropDialog();
     fns.initFollowUpDialog();
     $("btn-summary").hidden = !S.data.canSummarize;
     const pick = $("summary-template");
@@ -43,7 +44,7 @@
 
     $("transcript-list").addEventListener("click", (e) => {
       const row = e.target.closest(".entry");
-      if (row && !e.target.closest(".e-edit, .e-del, .e-edit-box, .e-ocr")) seekTo(Number(row.dataset.idx));
+      if (row && !e.target.closest(".e-edit, .e-del, .e-edit-box, .e-ocr, .e-pick")) seekTo(Number(row.dataset.idx));
     });
 
     const hasShots = meta.shots.length > 0;
