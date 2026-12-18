@@ -220,6 +220,18 @@ Stopping a recording opens the viewer. You can open it at any time from **Meetin
 
 The viewer is a local page with no network access (Content Security Policy `default-src 'none'`), running sandboxed with context isolation.
 
+### Crop screenshots
+
+**Crop screenshots...** (shown when the recording has screenshots) crops many images to one area, for example when the selected region or the full screen included more than you wanted.
+
+1. Choose which screenshots: all, timed only, manual only, the ones you ticked (each screenshot row in the transcript has a small checkbox; the dialog also has **Select all** and **Select none**), or those between two times (`mm:ss`). The dialog shows how many images that is.
+2. Draw the area on a large preview of one image in that selection (**Previous** and **Next** pick which). Drag the rectangle or its corner and edge handles, or use the arrow keys (Shift with an arrow resizes, Alt makes the step finer), or type X, Y, width and height as percentages. Presets: Full, Top half, Bottom half, Left half, Right half, Center 80%. The area is stored as fractions of the image, so it applies to images of different sizes (timed shots are 960 px wide, region shots are native size). A line shows the resulting size in pixels on the previewed image.
+3. **Crop** rewrites each image in its own format (PNG stays PNG, JPEG is saved at quality 92). File names do not change, so `transcript.md`, `meta.json` and packs keep working. WebP images are skipped. The result line reads `Cropped N, skipped N, failed N`.
+
+Before an image is changed for the first time, the untouched original is copied to `originals/<same name>` inside the recording folder; an existing backup is never overwritten, so cropping twice still restores to the real original. Each crop is logged in `meta.json` as `cropLog` (`at`, `scope`, `rect`, `files`; the last 20 are kept). Text read from a cropped screenshot is cleared, because it no longer matches the picture; run **Read text from screenshots** to read it again.
+
+**Restore originals (this selection)** and **Restore all originals** copy the backups back and remove the matching `cropLog` entries. The backups are not deleted by the viewer (retention may remove the whole folder later). A rectangle outside the image or smaller than 5% of either side is refused. Only files this recorder wrote (plain names, no links, 25 MB cap) inside the open recording are touched.
+
 ### Disk use and stars
 
 The recording list shows each recording's size and the size of the whole save folder. The star beside a title keeps that recording out of any [retention](#retention) prune (stored as `"starred": true` in `meta.json`; a recording still in progress cannot be starred).

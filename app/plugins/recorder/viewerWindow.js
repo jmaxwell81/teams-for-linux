@@ -17,6 +17,7 @@ const { askMeetings, askErrorResult, MAX_QUESTION_CHARS } = require("./askMeetin
 const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
+const { registerCropIpc } = require("./viewerCropIpc");
 const { registerChaptersIpc } = require("./viewerChapters");
 const { loadChapters } = require("./chapters");
 const { registerSearchIpc, FOCUS_BLOCKS } = require("./viewerSearchIpc");
@@ -31,10 +32,18 @@ function loadFolderData(folder) {
   meta.shots = Array.isArray(meta.shots) ? meta.shots : [];
   meta.participants = Array.isArray(meta.participants) ? meta.participants : [];
   const url = (rel) => pathToFileURL(path.join(folder, rel)).href;
+  // A cropped image keeps its name, so its URL carries the file's mtime to defeat the page's image cache.
+  const imageUrl = (rel) => {
+    try {
+      return `${url(rel)}?v=${Math.round(fs.statSync(path.join(folder, rel)).mtimeMs)}`;
+    } catch {
+      return url(rel);
+    }
+  };
   // Images added by hand are files beside the transcript; a name that is not manual-NNNN or screenshot-NNNN (.png|jpg|webp) is never turned into a URL.
   for (const entry of meta.transcript) {
     if (!Array.isArray(entry.images)) continue;
-    for (const im of entry.images) if (typeof im?.file === "string" && SHOT_FILE.test(im.file) && fs.existsSync(path.join(folder, im.file))) im.url = url(im.file);
+    for (const im of entry.images) if (typeof im?.file === "string" && SHOT_FILE.test(im.file) && fs.existsSync(path.join(folder, im.file))) im.url = imageUrl(im.file);
   }
   let summary = "";
   try {
@@ -59,7 +68,7 @@ function loadFolderData(folder) {
     meta,
     notes,
     brief,
-    shotUrls: meta.shots.map((s) => url(s.file)),
+    shotUrls: meta.shots.map((s) => imageUrl(s.file)),
     audioUrl: meta.hasAudio && fs.existsSync(path.join(folder, "audio.webm")) ? url("audio.webm") : null,
     summary,
     chapters: loadChapters(folder).chapters,
@@ -391,6 +400,8 @@ class ViewerWindow {
     registerFollowUpIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), insert: this.#insertCompose });
     // The Share pack dialog's calls (meetingPack.js).
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, getRedact: this.#getPackRedact, publish: this.#publish });
+    // The Crop screenshots dialog's calls (viewerCrop.js).
+    registerCropIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 

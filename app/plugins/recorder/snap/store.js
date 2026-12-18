@@ -245,4 +245,4 @@ function setOcrInFinishedRecording({ folder, saveDir, results, maxChars }) {
   }
 }
 
-module.exports = { addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };
+module.exports = { readFinishedMeta, writeTranscript, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };

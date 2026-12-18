@@ -25,6 +25,7 @@
         row.classList.add("shot");
         if (entry.auto) row.classList.add("auto");
         head.append(el("span", "e-tag", "screenshot"));
+        if (canEdit()) head.append(pickBox(entry));
       }
       if (entry.source === "mark") {
         row.classList.add("mark");
@@ -43,6 +44,22 @@
     list.append(frag);
     $("caption-count").textContent = `${S.entryEls.length} lines`;
   }
+
+  // A tick on a screenshot row picks it for "Crop screenshots... > Selected screenshots" (S.cropSel holds file names).
+  function pickBox(entry) {
+    const file = entry.images?.[0]?.file;
+    const box = el("input", "e-pick");
+    box.type = "checkbox";
+    box.dataset.file = file ?? "";
+    box.checked = S.cropSel?.has(file) === true;
+    box.title = "Select for bulk crop";
+    box.setAttribute("aria-label", `Select the screenshot at ${entry.elapsed} for bulk crop`);
+    box.addEventListener("change", () => (box.checked ? S.cropSel.add(file) : S.cropSel.delete(file)));
+    return box;
+  }
+  fns.syncShotPicks = () => {
+    for (const b of document.querySelectorAll(".e-pick")) b.checked = S.cropSel.has(b.dataset.file);
+  };
 
   // ── Inline edit ───────────────────────────────────────────────────────────
   // Double-click a line's text, or its Edit button: the text becomes a textarea. Enter saves, Shift+Enter adds a line

@@ -16,6 +16,7 @@ window.ViewerCommon = (() => {
     activeIdx: -1,
     shotIdx: -1,
     playTimer: null,
+    cropSel: new Set(), // file names of the screenshots ticked for "Crop screenshots... > Selected screenshots"
   };
   return { S, $, el, fns: {} };
 })();

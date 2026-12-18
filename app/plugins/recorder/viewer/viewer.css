@@ -235,3 +235,22 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .chapter-act:hover { color: var(--head); }
 .fu-box { width: min(640px, 94vw); }
 .fu-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.45; resize: vertical; margin: 8px 0; }
+
+/* Crop screenshots dialog (cropDialog.js) */
+.cr-box { width: min(760px, 96vw); }
+.cr-stage { position: relative; align-self: center; display: inline-block; max-width: 100%; line-height: 0; user-select: none; }
+.cr-img { display: block; max-width: 100%; max-height: 46vh; border: 1px solid var(--border); }
+.cr-rect { position: absolute; box-sizing: border-box; border: 2px solid var(--accent, #7b83eb); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); cursor: move; touch-action: none; }
+.cr-rect:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.cr-h { position: absolute; width: 10px; height: 10px; background: var(--accent, #7b83eb); border: 1px solid #fff; box-sizing: border-box; }
+.cr-h-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.cr-h-n { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+.cr-h-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.cr-h-e { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+.cr-h-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.cr-h-s { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+.cr-h-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.cr-h-w { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+.cr-num { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.cr-num input { width: 70px; }
+.e-pick { margin-left: 6px; cursor: pointer; }
