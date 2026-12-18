@@ -94,6 +94,7 @@ class RecorderSession {
   #call = null;
   #summaryFile = null;
   #openedWithTitle = false;
+  #calendar = null; // the calendar event this recording belongs to: { key, subject, start, end, joinUrl, seriesKey }
   #vocabulary;
 
   /** @param {{apply: (text: string) => {text: string, changed: boolean}}} [o.vocabulary] - names and terms fixed in captions and speech-to-text as rows arrive (vocabulary.js) */
@@ -130,6 +131,30 @@ class RecorderSession {
     this.#dir = dir;
     this.#openedWithTitle = Boolean(this.#title);
     return dir;
+  }
+
+  /** The meeting chat thread ids seen in this recording so far. */
+  get threads() {
+    return [...new Set(this.#transcript.map((e) => e.threadId).filter(Boolean))];
+  }
+
+  /** The calendar event this recording belongs to (null when none). */
+  get calendar() {
+    return this.#calendar;
+  }
+
+  /** Attach (or, with null, remove) the calendar identity written to meta.json; every field is clamped, an unusable one is dropped. */
+  setCalendar(c) {
+    if (!c || typeof c !== "object") {
+      this.#calendar = null;
+      return;
+    }
+    const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+    const iso = (v) => {
+      const t = typeof v === "number" ? v : Date.parse(v);
+      return Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : "";
+    };
+    this.#calendar = { key: str(c.key, 64), subject: str(c.subject, 200).trim(), start: iso(c.start), end: iso(c.end), joinUrl: str(c.joinUrl, 600), seriesKey: str(c.seriesKey, 200) };
   }
 
   setTitle(title) {
@@ -367,7 +392,8 @@ class RecorderSession {
       summary: this.#summaryFile,
       hasAsr,
       call: this.#call,
-      threads: [...new Set(this.#transcript.map((e) => e.threadId).filter(Boolean))],
+      threads: this.threads,
+      ...(this.#calendar ? { calendar: this.#calendar } : {}),
       transcript: this.merged(),
     };
   }

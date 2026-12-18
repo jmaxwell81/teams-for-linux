@@ -75,6 +75,7 @@ exports.activate = (ctx) => {
     summaryHistoryFile: core.stateFile("recorder-summary-times.json"),
     vocabularyFile: core.stateFile("recorder-vocabulary.json"),
     searchIndexDir: core.stateFile("recorder-search-index"),
+    agendaFile: core.stateFile("recorder-agenda.json"),
     onShotAdded: (folder) => viewer?.reloadIfShowing(folder),
     // Interval screenshots of a saved region: one silent native-resolution grab of a monitor, the same backends as the manual Region.
     grabDisplay: (spec, opts) => snap.grabDisplay(spec, opts),

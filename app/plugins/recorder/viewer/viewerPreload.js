@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   packOpen: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-open"),
   chaptersMake: (force) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-make", force === true),
   chaptersSave: (list) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-save", Array.isArray(list) ? list.map((c) => ({ startMs: Number(c?.startMs), title: String(c?.title ?? "") })) : []),
+  related: () => ipcRenderer.invoke("plugin:recorder:local-viewer-related"),
   followUpInfo: () => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-info"),
   followUpBuild: (style, polish) => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-build", { style: style === "chat" ? "chat" : "email", polish: polish === true }),
   followUpCopy: (text) => ipcRenderer.invoke("plugin:recorder:local-viewer-followup-copy", String(text ?? "")),

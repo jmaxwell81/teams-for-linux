@@ -19,6 +19,7 @@ const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
 const { registerCropIpc } = require("./viewerCropIpc");
 const { registerChaptersIpc } = require("./viewerChapters");
+const { registerRelatedIpc } = require("./viewerRelated");
 const { loadChapters } = require("./chapters");
 const { registerSearchIpc, FOCUS_BLOCKS } = require("./viewerSearchIpc");
 
@@ -396,6 +397,8 @@ class ViewerWindow {
 
     // Chapters: make with the model, save the user's edits (viewerChapters.js).
     registerChaptersIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, make: this.#makeChapters });
+    // Earlier meetings linked to the open recording (viewerRelated.js).
+    registerRelatedIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir });
     // The Follow-up dialog's calls (followUp.js).
     registerFollowUpIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), insert: this.#insertCompose });
     // The Share pack dialog's calls (meetingPack.js).

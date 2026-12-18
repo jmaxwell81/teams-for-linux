@@ -203,6 +203,7 @@ describe('AppBus integration', () => {
 		assert.ok(await until(() => peer.peers().some((p) => p.connected)));
 		const types = peer.peers().find((p) => p.connected).types;
 		assert.ok(types.includes('command.teams.chat'), `subscriptions were ${JSON.stringify(types)}`);
+		assert.ok(types.includes('calendar.agenda'), `subscriptions were ${JSON.stringify(types)}`);
 	});
 
 	it('subscribes to calendar.event.* and passes it to onReceive without any desktop notification', async () => {

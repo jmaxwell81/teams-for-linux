@@ -1,13 +1,21 @@
 "use strict";
 
 const { buildBrief, withLead } = require("./preMeetingBrief");
+const { isMeetingThread } = require("./meetingIdentity");
 
 const CHECK_MS = 30 * 1000;
 const DEFAULT_LEAD_MIN = 5;
 const MAX_HANDLED = 200;
+const MAX_LEAD_MIN = 120;
+
+/** What the brief matches on for a calendar event: its chat thread, series, join link and exact subject. */
+const identityOf = (event, threads = []) => {
+  const threadId = event?.threadId || (Array.isArray(threads) ? threads.find(isMeetingThread) : "") || "";
+  return { threadId, seriesKey: event?.seriesKey || "", joinUrl: event?.joinUrl || "", subject: event?.subject || "" };
+};
 
 /**
- * The pre-meeting brief in the live panel. Every 30 seconds it looks for a calendar event that starts within recorder.brief.leadMinutes;
+ * The pre-meeting brief in the live panel. Every 30 seconds it looks for a calendar event (the calendar.agenda of the next days, or the current event) that starts within recorder.brief.leadMinutes (0 to 120);
  * when earlier recordings of the same meeting left something open it shows a card (and one desktop notification). The card has no
  * timeout: it stays until the recording starts or the call is joined (then it is a collapsed block for the rest of the meeting)
  * or the user closes it, and a closed brief stays closed for that meeting. A recording that starts without a card (the title
@@ -68,7 +76,7 @@ class BriefController {
 
   #leadMs() {
     const min = Number(this.#config.leadMinutes);
-    return (Number.isFinite(min) && min >= 0 ? Math.min(min, 120) : DEFAULT_LEAD_MIN) * 60 * 1000;
+    return (Number.isFinite(min) && min >= 0 ? Math.min(min, MAX_LEAD_MIN) : DEFAULT_LEAD_MIN) * 60 * 1000;
   }
 
   #remember(key, value) {
@@ -82,11 +90,15 @@ class BriefController {
     if (!this.isEnabled() || this.#busy) return false;
     const now = this.#d.now();
     this.#settle();
-    const event = this.#d.calendar.upcoming(now, this.#leadMs());
-    if (!event || this.#handled.has(event.key)) return false;
+    // Every event inside the lead, nearest first: a meeting that was prepared for (or is still running) must not hide the next one.
+    const list = this.#d.calendar.upcomingList?.(now, this.#leadMs()) ?? [this.#d.calendar.upcoming(now, this.#leadMs())].filter(Boolean);
+    // A card that waits for its meeting stays; one card per occurrence.
+    if (this.#current?.state === "card" && list.some((e) => e.key === this.#current.key)) return false;
+    const event = list.find((e) => !this.#handled.has(e.key));
+    if (!event) return false;
     this.#busy = true;
     try {
-      const built = this.#d.build({ saveDir: this.#d.getSaveDir(), title: event.subject, attendees: event.attendees, before: event.start });
+      const built = this.#d.build({ saveDir: this.#d.getSaveDir(), title: event.subject, attendees: event.attendees, calendar: identityOf(event), before: event.start });
       if (!built.markdown) {
         this.#remember(event.key, "none");
         return false;
@@ -135,9 +147,9 @@ class BriefController {
    * A recording has started (or its title became known): the brief to put at the top of it, or "". Uses the card made for the
    * calendar event, else builds one from the title (and the event's attendees) the recording has. `exclude` is the recording's own folder.
    */
-  forRecording({ title, startedAt, exclude = "" }) {
+  forRecording({ title, startedAt, exclude = "", event: given = null, threads = [] }) {
     if (!this.isEnabled()) return "";
-    const event = this.#d.calendar.at(startedAt);
+    const event = given ?? this.#d.calendar.at(startedAt);
     if (event && this.#current?.key === event.key && this.#current.markdown) {
       if (this.#current.state === "card") this.#current.state = "collapsed";
       this.#d.onChange();
@@ -145,7 +157,7 @@ class BriefController {
     }
     let built;
     try {
-      built = this.#d.build({ saveDir: this.#d.getSaveDir(), title: title || event?.subject || "", attendees: event?.attendees ?? [], before: startedAt, exclude });
+      built = this.#d.build({ saveDir: this.#d.getSaveDir(), title: title || event?.subject || "", attendees: event?.attendees ?? [], calendar: identityOf(event, threads), before: startedAt, exclude });
     } catch {
       return "";
     }
@@ -167,4 +179,4 @@ class BriefController {
   }
 }
 
-module.exports = { BriefController, DEFAULT_LEAD_MIN, CHECK_MS };
+module.exports = { identityOf, BriefController, DEFAULT_LEAD_MIN, CHECK_MS };

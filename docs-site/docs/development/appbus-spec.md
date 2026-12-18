@@ -42,7 +42,7 @@ UTF-8 JSON, one object per line (`\n`), max 256 KiB per line. Unknown fields are
 | `data` | object, shape depends on `type`. |
 | `corr` | id of the event this answers, or null. |
 
-On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }` (Teams II sends `["notification.*", "calendar.event.*", "command.teams.chat"]`). `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
+On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }` (Teams II sends `["notification.*", "calendar.event.*", "calendar.agenda", "command.teams.chat"]`). `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
 
 ## 3. Event types
 
@@ -65,7 +65,7 @@ PII rule from Teams II applies: nodes must not write `title`, `body` or `sender`
 
 ### Events other than notifications
 
-Only `notification.*` events are shown on the desktop by the default ingress action. For any other type the default is "accept silently": the event is recorded for MCP and handed to the app's own features, and it is shown only when a rule asks for `notify`. A rule's `drop` stops it reaching those features. An app lists the types it wants in its `peer.hello` `types`; Teams II sends `notification.*` and `calendar.event.*`, and an app that wants the recorder's events adds `recorder.*`.
+Only `notification.*` events are shown on the desktop by the default ingress action. For any other type the default is "accept silently": the event is recorded for MCP and handed to the app's own features, and it is shown only when a rule asks for `notify`. A rule's `drop` stops it reaching those features. An app lists the types it wants in its `peer.hello` `types`; Teams II sends `notification.*`, `calendar.event.*` and `calendar.agenda`, and an app that wants the recorder's events adds `recorder.*`.
 
 ### `recorder.*` (from Teams II)
 
@@ -78,6 +78,21 @@ Published by the meeting recorder when `recorder.publishToBus` is on (default) a
 | `recorder.summary.ready` | `{ folder, title, summaryPath, actionItems? }`, `summaryPath` is the absolute path of `summary.md` on this machine; `actionItems` is `[{ owner, task, due }]` and is omitted when none could be parsed; `owner` and `due` are `""` when the summary named none |
 | `recorder.summary.failed` | `{ folder, error }`, `error` is a short reason (max 200 chars); a summary the user cancelled does not send this |
 | `recorder.pack.ready` | `{ folder, title, hasPdf }`, a meeting pack was created from the viewer's Share pack dialog (or the live panel's Share pack button). `folder` is the recording folder's name, not a path; the pack is the sub-folder `<folder> - pack` inside it (`pack.md` and `images/` when the Markdown format was chosen, and `<folder>.pdf` when `hasPdf` is true). Nothing is uploaded, and no transcript text is in the event |
+
+### `calendar.agenda` (to Teams II)
+
+Published by the app that owns the calendar (Outlook II, origin `outlook-ii`) at most every 15 minutes, whenever the agenda changed, and once shortly after start. A non-notification type: Teams II accepts it silently and never shows a desktop notification. `data` is JSON under 64 KB:
+
+```json
+{ "generatedAt": "2026-12-18T08:00:00+01:00", "windowDays": 7,
+  "events": [ { "key": "0123456789abcdef", "subject": "Weekly sync", "start": "2026-12-18T10:00:00+01:00", "end": "2026-12-18T10:30:00+01:00",
+                "allDay": false, "online": true, "joinUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_XXXX%40thread.v2/0?context=...",
+                "organizer": "Ann", "location": "Room 4", "recurring": true, "attendees": ["Ann", "Bob"] } ] }
+```
+
+Rules (Teams II ignores what breaks them): `generatedAt`, `start` and `end` are ISO 8601 with an offset; `windowDays` an integer 1 to 60 (default 7); at most 150 events, sorted by start, one per occurrence; `key` is 16 lower-case hex characters (`sha1(subject + "|" + start + "|" + end)`, stable per occurrence); `subject` at most 200 characters, exactly as Outlook shows it; `joinUrl` optional, https only, at most 600 characters, no whitespace; `location` at most 120; `attendees` at most 50 display names. An event that breaks a rule is dropped; a bad envelope (over 64 KB, more than 150 events, bad `generatedAt`) is dropped whole, and one older than the agenda already held is ignored. Teams II keeps the latest valid agenda in memory and in `recorder-agenda.json`, never logs subjects, attendees or links, and uses it for the pre-meeting brief, the calendar identity in each recording's `meta.json` and the `recorder_agenda` MCP tool.
+
+A Teams join link `https://teams.microsoft.com/l/meetup-join/19%3ameeting_XXXX%40thread.v2/0?...` decodes to the meeting chat thread id `19:meeting_XXXX@thread.v2`, which Teams II also records per recording (`meta.threads`): equality is the strongest link between an occurrence and a recording, and it is the same for every occurrence of a recurring meeting that reuses one link. `calendar.event.current` may add optional `key` (same formula) and `joinUrl` so it can be matched to the agenda.
 
 ### `calendar.event.current` (to Teams II)
 

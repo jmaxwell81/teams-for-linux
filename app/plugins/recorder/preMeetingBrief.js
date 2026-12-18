@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadItems } = require("./actionState");
+const { threadIdFromJoinUrl, isMeetingThread } = require("./meetingIdentity");
 
 // Pre-meeting brief: what happened the last time(s) a recurring meeting met, built from the stored summaries without a model:
 // open action items (not ticked in actions.json), decisions and open questions. Pure functions over a save folder; the card, the
@@ -71,21 +72,44 @@ function nameKey(name) {
 
 const keySet = (names) => new Set((Array.isArray(names) ? names : []).map(nameKey).filter(Boolean));
 
-/** How an earlier recording relates to the meeting that is coming: "title", "attendees", or null. A same title wins; else enough of the people repeat. */
-function matchKind({ title, attendees }, meta) {
+/** The match kinds, strongest first. */
+const KINDS = ["thread", "series", "subject", "title", "attendees"];
+const RANK = new Map(KINDS.map((k, i) => [k, i]));
+
+/** How a match is told to the person: "same meeting chat", "same series", ... */
+const LINK_LABELS = { thread: "same meeting chat", series: "same series", subject: "same subject", title: "similar title", attendees: "same people" };
+
+const sameText = (a, b) => typeof a === "string" && typeof b === "string" && a.trim() !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * How an earlier recording relates to the meeting that is coming, strongest first, or null:
+ * "thread" (its meeting chat thread is the event's), "series" (same series key or join link), "subject" (the same exact calendar
+ * subject), "title" (the same normalized title), "attendees" (enough of the same people). A recording without meta.calendar
+ * (all older ones) can still match by thread, title or attendees.
+ * @param {{title?: string, attendees?: string[], calendar?: {threadId?: string, seriesKey?: string, joinUrl?: string, subject?: string}}} want
+ */
+function matchKind({ title, attendees, calendar }, meta) {
+  const cal = calendar ?? {};
+  const theirs = meta.calendar ?? {};
+  const threadId = cal.threadId || (isMeetingThread(cal.seriesKey) ? cal.seriesKey : "");
+  if (threadId && ((Array.isArray(meta.threads) && meta.threads.includes(threadId)) || theirs.seriesKey === threadId || threadIdFromJoinUrl(theirs.joinUrl) === threadId)) return "thread";
+  if ((cal.seriesKey && theirs.seriesKey === cal.seriesKey) || (cal.joinUrl && theirs.joinUrl === cal.joinUrl)) return "series";
+  if (sameText(cal.subject, theirs.subject)) return "subject";
   const want = normalizeTitle(title);
   if (want && want === normalizeTitle(meta.title)) return "title";
   const mine = keySet(attendees);
-  const theirs = keySet(meta.participants);
-  if (mine.size === 0 || theirs.size === 0) return null;
+  const people = keySet(meta.participants);
+  if (mine.size === 0 || people.size === 0) return null;
   let shared = 0;
-  for (const k of mine) if (theirs.has(k)) shared++;
-  const need = Math.min(2, mine.size, theirs.size);
-  return shared >= need && shared / Math.min(mine.size, theirs.size) >= 0.5 ? "attendees" : null;
+  for (const k of mine) if (people.has(k)) shared++;
+  const need = Math.min(2, mine.size, people.size);
+  return shared >= need && shared / Math.min(mine.size, people.size) >= 0.5 ? "attendees" : null;
 }
 
 // meta.json holds the whole transcript, so only the few fields a match needs are kept per folder, until the file changes.
 const metaCache = new Map(); // meta.json path -> { stamp, info }
+
+const strings = (v, max) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, max) : []);
 
 function readInfo(file) {
   try {
@@ -94,7 +118,17 @@ function readInfo(file) {
     const hit = metaCache.get(file);
     if (hit?.stamp === stamp) return hit.info;
     const m = JSON.parse(fs.readFileSync(file, "utf8"));
-    const info = { title: m?.title, recordedAt: m?.recordedAt, kind: m?.kind, state: m?.state, participants: Array.isArray(m?.participants) ? m.participants.filter((p) => typeof p === "string") : [] };
+    const c = m?.calendar && typeof m.calendar === "object" ? m.calendar : null;
+    const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+    const info = {
+      title: m?.title,
+      recordedAt: m?.recordedAt,
+      kind: m?.kind,
+      state: m?.state,
+      participants: strings(m?.participants, 200),
+      threads: strings(m?.threads, 50),
+      calendar: c ? { key: str(c.key, 64), subject: str(c.subject, 200), seriesKey: str(c.seriesKey, 200), joinUrl: str(c.joinUrl, 600) } : null,
+    };
     metaCache.set(file, { stamp, info });
     while (metaCache.size > 2 * MAX_FOLDERS) metaCache.delete(metaCache.keys().next().value);
     return info;
@@ -104,12 +138,11 @@ function readInfo(file) {
 }
 
 /**
- * Earlier finished recordings of the same meeting, newest first, that have a summary.
- * @param {{saveDir: string, title?: string, attendees?: string[], before?: number, exclude?: string, max?: number}} o
- *   `before` is the start of the coming meeting (ms); `exclude` a recording folder to leave out (the one being recorded)
- * @returns {Array<{dir: string, folder: string, title: string, recordedAt: string, by: "title"|"attendees"}>}
+ * The finished recordings of the save folder, newest first (at most MAX_FOLDERS): { dir, folder, info, hasSummary }. Read once so
+ * several meetings can be matched against the same list.
+ * @param {string} saveDir
  */
-function findEarlier({ saveDir, title = "", attendees = [], before = Date.now(), exclude = "", max = MAX_EARLIER }) {
+function loadCandidates(saveDir) {
   let folders;
   try {
     folders = fs.readdirSync(saveDir, { withFileTypes: true }).filter((d) => d.isDirectory());
@@ -119,18 +152,40 @@ function findEarlier({ saveDir, title = "", attendees = [], before = Date.now(),
   folders.sort((a, b) => b.name.localeCompare(a.name)); // names start with the date: newest first
   const out = [];
   for (const f of folders.slice(0, MAX_FOLDERS)) {
+    if (/\bchat\b/i.test(f.name)) continue;
     const dir = path.join(saveDir, f.name);
-    if (dir === exclude || /\bchat\b/i.test(f.name) || !fs.existsSync(path.join(dir, "summary.md"))) continue;
-    const meta = readInfo(path.join(dir, "meta.json"));
-    if (!meta || meta.kind === "chat" || meta.state === "recording") continue;
-    const at = Date.parse(meta.recordedAt ?? "");
-    if (Number.isFinite(at) && at >= before) continue;
-    const by = matchKind({ title, attendees }, meta);
-    if (!by) continue;
-    out.push({ dir, folder: f.name, title: String(meta.title || f.name).slice(0, 200), recordedAt: typeof meta.recordedAt === "string" ? meta.recordedAt : "", by });
-    if (out.length >= max) break;
+    const info = readInfo(path.join(dir, "meta.json"));
+    if (!info || info.kind === "chat" || info.state === "recording") continue;
+    out.push({ dir, folder: f.name, info, hasSummary: fs.existsSync(path.join(dir, "summary.md")) });
   }
   return out;
+}
+
+/** The `max` best matches among `candidates` (from loadCandidates): strongest kind first, newest first within a kind. */
+function matchAmong(candidates, { title = "", attendees = [], calendar = null, before = Date.now(), exclude = "", max = MAX_EARLIER, requireSummary = true }) {
+  const hits = [];
+  for (const c of candidates) {
+    if (c.dir === exclude || (requireSummary && !c.hasSummary)) continue;
+    const at = Date.parse(c.info.recordedAt ?? "");
+    if (Number.isFinite(at) && at >= before) continue;
+    const by = matchKind({ title, attendees, calendar }, c.info);
+    if (!by) continue;
+    hits.push({ dir: c.dir, folder: c.folder, title: String(c.info.title || c.folder).slice(0, 200), recordedAt: typeof c.info.recordedAt === "string" ? c.info.recordedAt : "", by, hasSummary: c.hasSummary });
+  }
+  // The scan covers every folder, so a strong match is never pushed out by newer weaker ones; the sort is stable (newest first kept).
+  return hits.sort((a, b) => RANK.get(a.by) - RANK.get(b.by)).slice(0, max);
+}
+
+/**
+ * Earlier finished recordings of the same meeting that have a summary, strongest link first (thread, series, subject, title,
+ * attendees), newest first within a link.
+ * @param {{saveDir: string, title?: string, attendees?: string[], calendar?: object, before?: number, exclude?: string, max?: number, requireSummary?: boolean}} o
+ *   `before` is the start of the coming meeting (ms); `exclude` a recording folder to leave out (the one being recorded);
+ *   `calendar` is { threadId, seriesKey, joinUrl, subject } of the event
+ * @returns {Array<{dir: string, folder: string, title: string, recordedAt: string, by: "thread"|"series"|"subject"|"title"|"attendees", hasSummary: boolean}>}
+ */
+function findEarlier({ saveDir, ...rest }) {
+  return matchAmong(loadCandidates(saveDir), rest);
 }
 
 /** What one earlier recording leaves open: { items, decisions, questions }. Never throws. */
@@ -192,6 +247,8 @@ function buildBrief(o) {
   for (const [heading, lines] of [["Open action items", items], ["Decisions", decisions], ["Open questions", questions]]) {
     if (lines.length > 0) out.push("", `### ${heading}`, ...lines.map((l) => `- ${l}`));
   }
+  // How each earlier meeting was linked, so a weak guess ("similar title") is not mistaken for a sure one.
+  out.push("", "### Earlier meetings", ...earlier.map((r) => `- ${[dayLabel(r.recordedAt), r.title.replaceAll("*", "")].filter(Boolean).join(" ")} (${LINK_LABELS[r.by] ?? r.by})`));
   return { markdown: out.join("\n"), sources: earlier.map((r) => r.folder) };
 }
 
@@ -251,4 +308,4 @@ BRIEF>>>
 `;
 }
 
-module.exports = { sectionBullets, parseDecisions, parseOpenQuestions, normalizeTitle, nameKey, matchKind, findEarlier, buildBrief, buildLeadPrompt, cleanLead, withLead, summaryBackground, stripHeading, BRIEF_FILE };
+module.exports = { KINDS, LINK_LABELS, loadCandidates, matchAmong, sectionBullets, parseDecisions, parseOpenQuestions, normalizeTitle, nameKey, matchKind, findEarlier, buildBrief, buildLeadPrompt, cleanLead, withLead, summaryBackground, stripHeading, BRIEF_FILE };

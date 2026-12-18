@@ -84,7 +84,7 @@ class RecorderManager {
   #chatPull = new ChatPull();
   #consentReminder = false; // the recording in progress shows the "tell attendees" banner in the live panel
   #splitting = false; // a recording is being split on a meeting name change
-  #calendar = new CalendarLink(); // the current calendar event Outlook II published on AppBus
+  #calendar; // the calendar events Outlook II published on AppBus: calendar.event.current and calendar.agenda (calendarLink.js)
   #onBusEvent = (event) => this.#calendar.onBusEvent(event);
   #brief; // the pre-meeting brief card and what goes at the top of a recording (briefController.js)
   #briefTried = ""; // the title the running recording last looked for a brief with
@@ -113,12 +113,14 @@ class RecorderManager {
    * @param {(folder: string) => void} [hooks.onRecordingFinished] - like onFinished, for a recording only (not a chat archive); defaults to onFinished
    * @param {(folder: string) => void} [hooks.onShotAdded] - an image was added to a finished recording from outside the viewer
    * @param {(spec: string, opts: {silent?: boolean, strict?: boolean}) => Promise<{image: Electron.NativeImage}>} [hooks.grabDisplay] - one native-resolution grab of a monitor (SnapTool.grabDisplay), for interval screenshots of a region
+   * @param {string} [hooks.agendaFile] - file that keeps the last calendar.agenda across restarts (the app's own data folder)
    * @param {string} [hooks.searchIndexDir] - folder for the recordings search index file (the app's own data folder, never a recording folder)
    * @param {(live: object) => void} [hooks.onLive] - the transcript or state changed (at most once a second; see getLiveState)
    */
   constructor(config, hooks = {}) {
     this.#config = config?.recorder ?? {};
     this.#hooks = hooks;
+    this.#calendar = new CalendarLink({ agendaFile: hooks.agendaFile });
     this.#archive = new ChatArchiveManager({
       config: this.#config,
       getSaveDir: () => this.getSaveDir(),
@@ -363,13 +365,32 @@ class RecorderManager {
   // calendar event. Tried again when the title changes (Teams names the meeting after the recording starts); never throws.
   #ensureBrief() {
     const s = this.#session;
-    if (!s || s.brief || this.#briefTried === s.title) return;
-    this.#briefTried = s.title;
+    if (!s) return;
+    const event = this.#attachCalendar();
+    const tried = `${s.title}|${event?.key ?? ""}|${s.threads.length > 0}`;
+    if (s.brief || this.#briefTried === tried) return;
+    this.#briefTried = tried;
     try {
-      const markdown = this.#brief.forRecording({ title: s.title, startedAt: s.startTime, exclude: s.dir ?? "" });
+      const markdown = this.#brief.forRecording({ title: s.title, startedAt: s.startTime, exclude: s.dir ?? "", event, threads: s.threads });
       if (markdown) s.setBrief(markdown);
     } catch (error) {
       console.warn("[Recorder] Pre-meeting brief failed", { code: error?.code });
+    }
+  }
+
+  // Tie the running recording to its calendar event (saved as meta.calendar): the event whose window holds the start, the closest
+  // start winning, or the one whose join link has the meeting chat thread the recording reported. Looked at again as threads
+  // arrive; an event that left the agenda never removes what was attached. Returns the event or null.
+  #attachCalendar() {
+    const s = this.#session;
+    if (!s) return null;
+    try {
+      const event = this.#calendar.identify(s.startTime, s.threads);
+      if (event && s.calendar?.key !== event.key) s.setCalendar(event);
+      return event ?? null;
+    } catch (error) {
+      console.warn("[Recorder] Could not attach the calendar event", { code: error?.code });
+      return null;
     }
   }
 
@@ -768,6 +789,16 @@ class RecorderManager {
    */
   async semanticSearch(query, opts = {}) {
     return this.#search ? this.#search.semanticSearch(query, opts) : { ok: false, reason: "off" };
+  }
+
+  /** Calendar events that have not ended (agenda and current event), in start order, for the MCP tools. */
+  agendaEvents(now = Date.now()) {
+    return this.#calendar.ahead(now);
+  }
+
+  /** One calendar event by its key, or null. */
+  agendaEvent(key) {
+    return this.#calendar.byKey(key);
   }
 
   /** Resolved save folder: a leading ~ expands to the home directory. */

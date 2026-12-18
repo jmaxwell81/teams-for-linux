@@ -219,11 +219,11 @@ module.exports = {
         },
         "brief.enabled": {
           "type": "boolean",
-          "describe": "Pre-meeting brief: shortly before a calendar meeting that you have recorded before (same title, or mostly the same people), show a card in the live panel with the open action items, decisions and open questions from the earlier summaries. It stays until the meeting starts or you close it, and is added at the top of the recording (brief.md and a Pre-meeting brief section in transcript.md). Needs Outlook II to publish calendar events on AppBus; without one the brief is still added when a recording starts with a title that has earlier recordings. With a summary model set up, one short model request writes a lead sentence. Default on."
+          "describe": "Pre-meeting brief: shortly before a calendar meeting that you have recorded before (same meeting chat or series, same subject or title, or mostly the same people; the card says how each earlier meeting was linked), show a card in the live panel with the open action items, decisions and open questions from the earlier summaries. It stays until the meeting starts or you close it, and is added at the top of the recording (brief.md and a Pre-meeting brief section in transcript.md). Needs Outlook II to publish calendar events on AppBus; without one the brief is still added when a recording starts with a title that has earlier recordings. With a summary model set up, one short model request writes a lead sentence. Default on."
         },
         "brief.leadMinutes": {
           "type": "number",
-          "describe": "How many minutes before a calendar meeting starts the pre-meeting brief appears, 0 to 120. Outlook II publishes an event from 10 minutes before it starts, so a larger value acts as 10. Default 5."
+          "describe": "How many minutes before a calendar meeting starts the pre-meeting brief appears, 0 to 120. Outlook II publishes the next days of events (calendar.agenda), so the brief can appear up to 2 hours ahead; without an agenda only the current event (10 minutes before it starts) is known, so a larger value acts as 10. Default 5."
         },
         "weekStart": {
           "type": "number",

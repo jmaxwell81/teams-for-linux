@@ -254,3 +254,11 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .cr-num { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
 .cr-num input { width: 70px; }
 .e-pick { margin-left: 6px; cursor: pointer; }
+
+.related { padding: 8px 20px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; max-height: 22vh; overflow-y: auto; }
+.related-title { color: var(--head); font-weight: 600; font-size: 13px; }
+.related-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.related-list li { display: flex; gap: 10px; align-items: baseline; padding: 2px 0; font-size: 13px; }
+.related-date { color: var(--muted, #888); min-width: 7em; }
+.related-how { color: var(--muted, #888); font-size: 12px; }
+.related-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
