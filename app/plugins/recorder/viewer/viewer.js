@@ -26,6 +26,7 @@
     $("btn-library").hidden = false;
     fns.initPackDialog();
     fns.initCropDialog();
+    fns.initDemoDialog();
     fns.initFollowUpDialog();
     $("btn-summary").hidden = !S.data.canSummarize;
     const pick = $("summary-template");
