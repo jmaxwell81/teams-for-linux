@@ -127,11 +127,14 @@ class SnapTool {
     }
     const { image, display } = await this.#grabDisplay(this.#config.captureMonitor);
     if (mode === "full") return image.toPNG();
-    const rect = await this.#pick(image, display);
-    return rect ? image.crop(rect).toPNG() : null;
+    const picked = await this.#pick(image, display);
+    return picked ? picked.image.crop(picked.rect).toPNG() : null; // the picture showing at confirmation: the user may have switched monitors
   }
 
-  /** Show the grab in the picker; the confirmed selection as a pixel rect of `image`, or null when it was cancelled. */
+  /**
+   * Show the grab in the picker (which can switch to another monitor); the confirmed selection as a pixel rect of the picture
+   * that was showing, with that picture and its display, or null when it was cancelled.
+   */
   async #pick(image, display, initial = null) {
     const presets = parsePresets(this.#config.presets);
     const picker = this.#pickerDisplay();
@@ -142,14 +145,24 @@ class SnapTool {
       image,
       presets,
       teams: this.#teamsOnDisplay(display),
+      monitors: this.#electron.screen.getAllDisplays(),
+      switchMonitor: (index) => this.#switchTo(index),
       sizePercent: this.#config.pickerSizePercent,
       initial,
       placement: { execFile: this.#o.execFile, tmpDir: this.#o.tmpDir, env: this.#o.env, platform: this.#o.platform },
     });
     if (!selection) return null;
-    const rect = selectionToPixels(selection, selection.viewport, image.getSize());
+    const rect = selectionToPixels(selection.selection, selection.selection.viewport, selection.image.getSize());
     if (!rect) throw new Error("The selection was empty.");
-    return rect;
+    return { rect, image: selection.image, display: selection.display };
+  }
+
+  // The picker's monitor switch: a fresh grab of monitor `index` (1-based). The pointer is read again because the user has
+  // moved it since the capture began, and the command-line backends that mean "the monitor under the pointer" need the real one.
+  async #switchTo(index) {
+    await this.#readCursor();
+    const { image, display } = await this.#grabDisplay(String(index), { strict: true });
+    return { image, display, teams: this.#teamsOnDisplay(display) };
   }
 
   /**
@@ -168,12 +181,13 @@ class SnapTool {
       const spec = saved?.monitor ?? this.#config.captureMonitor;
       const keyword = validMonitorSpec(spec) ? String(spec).trim() : "cursor";
       const { image, display } = await this.#grabDisplay(keyword);
-      const rect = await this.#pick(image, display, saved ? regionToPixels(saved, image.getSize()) : null);
-      if (!rect) return { ok: false, canceled: true };
+      const picked = await this.#pick(image, display, saved ? regionToPixels(saved, image.getSize()) : null);
+      if (!picked) return { ok: false, canceled: true };
       // A keyword that follows the user ("cursor") would move the region around: keep teams/primary, pin the rest to the monitor's number.
-      const index = this.#electron.screen.getAllDisplays().findIndex((d) => d.id === display.id);
-      const monitor = keyword.toLowerCase() === "cursor" && index >= 0 ? String(index + 1) : keyword;
-      const region = rectToRegion(rect, image.getSize(), monitor);
+      // A monitor chosen in the picker (not the one first shown) is always pinned to its number.
+      const index = this.#electron.screen.getAllDisplays().findIndex((d) => d.id === picked.display.id);
+      const monitor = (keyword.toLowerCase() === "cursor" || picked.display.id !== display.id) && index >= 0 ? String(index + 1) : keyword;
+      const region = rectToRegion(picked.rect, picked.image.getSize(), monitor);
       if (!region) throw new Error("The selection was too small.");
       return { ok: true, region };
     } catch (error) {

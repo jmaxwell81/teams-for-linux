@@ -63,6 +63,14 @@ function describeDisplays({ displays, primary }) {
   }));
 }
 
+/**
+ * The picker's monitor buttons, in screen.getAllDisplays() order: 1-based `index`, a label such as "1 DP-3 2845x1600" (the
+ * connector or model when Electron knows it, then the size in DIP) and `current` for the monitor the picker is showing.
+ */
+function pickerMonitors(displays, currentId) {
+  return (displays ?? []).map((d, i) => ({ index: i + 1, label: `${i + 1}${d.label ? ` ${d.label}` : ""} ${d.bounds.width}x${d.bounds.height}`, current: d.id === currentId }));
+}
+
 const MIN_PERCENT = 30;
 const MAX_PERCENT = 100;
 const DEFAULT_PERCENT = 75;
@@ -92,4 +100,4 @@ function matchOutput(bounds, outputs) {
   return (outputs ?? []).find((o) => o?.enabled !== false && o.pos?.x === bounds.x && o.pos?.y === bounds.y && o.scale > 0 && Math.abs(o.size.width / o.scale - bounds.width) <= 2 && Math.abs(o.size.height / o.scale - bounds.height) <= 2) ?? null;
 }
 
-module.exports = { resolveDisplay, validMonitorSpec, describeDisplays, validPickerPercent, pickerRect, matchOutput, MAX_SPEC, DEFAULT_PERCENT, MIN_PERCENT, MAX_PERCENT };
+module.exports = { resolveDisplay, validMonitorSpec, describeDisplays, pickerMonitors, validPickerPercent, pickerRect, matchOutput, MAX_SPEC, DEFAULT_PERCENT, MIN_PERCENT, MAX_PERCENT };

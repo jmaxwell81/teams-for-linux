@@ -17,6 +17,7 @@
     <div id="loupe-label"></div>
   </div>
   <div id="bar" role="toolbar" aria-label="Capture options">
+    <span class="group" id="monitors" role="group" aria-label="Monitor" hidden></span>
     <span id="presets"></span>
     <button type="button" id="btn-full">Full screen (F)</button>
     <button type="button" id="btn-teams" hidden>Teams window (T)</button>
@@ -28,7 +29,7 @@
     </span>
     <button type="button" id="btn-ok" class="primary" disabled>Capture (Enter)</button>
     <button type="button" id="btn-cancel">Cancel (Esc)</button>
-    <span id="hint">Drag a region or click to place a preset. Arrows nudge (Shift: 10). Enter captures.</span>
+    <span id="hint">Drag a region or click to place a preset. Arrows nudge (Shift: 10). Enter captures. Alt+1..9 or Tab switches monitor.</span>
   </div>
   <script src="loupeMath.js"></script>
   <script src="picker.js"></script>

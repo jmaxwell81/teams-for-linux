@@ -524,7 +524,7 @@ describe('SnapTool.grabDisplay and chooseRegion', () => {
 	beforeEach(() => {
 		tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autoshot-tool-'));
 		picked = null;
-		require.cache[pickerPath] = { id: pickerPath, filename: pickerPath, loaded: true, exports: { openPicker: async () => picked, validSelection: () => null, isTooSmall: () => false } };
+		require.cache[pickerPath] = { id: pickerPath, filename: pickerPath, loaded: true, exports: { openPicker: async ({ image, captureDisplay }) => (picked ? { selection: picked, image, display: captureDisplay } : null), validSelection: () => null, isTooSmall: () => false } };
 		delete require.cache[toolPath];
 		SnapTool = require(toolPath);
 	});
