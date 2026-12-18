@@ -38,6 +38,7 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.screenshotSource` | `string` | `"teams"` | What the interval screenshots capture: `teams` (the Teams window) or `region` (a part of a monitor, see [Screenshots of a screen region](#screenshots-of-a-screen-region)) |
 | `recorder.screenshotRegion` | `object` | none | `{ monitor, x, y, width, height }`: the chosen part of a monitor, as fractions 0 to 1. Set with **Choose region**, not by hand |
 | `recorder.screenshotsInline` | `boolean` | `true` | Show every interval screenshot as a thumbnail in the transcript at the time it was taken |
+| `recorder.screenshotsSkipCameras` | `boolean` | `false` | Skip the timed screenshots while the meeting stage shows the people grid instead of shared content (see [Skipping the camera grid](#skipping-the-camera-grid)) |
 | `recorder.ocr.enabled` | `boolean` | `false` | Read the text on screenshots with `tesseract` (see [Text on screenshots](#text-on-screenshots)) |
 | `recorder.ocr.language` | `string` | `"eng"` | Tesseract language code, or several joined with `+` (`eng+deu`) |
 | `recorder.ocr.maxCharsPerShot` | `number` | `4000` | The most text kept from one screenshot (100 to 20000) |
@@ -151,6 +152,14 @@ With `recorder.screenshots` on, the recorder takes a picture every `recorder.scr
 If `region` is on but no valid region is saved, or the monitor is not there any more, that tick captures the Teams window and the panel shows a one-line hint. A failed grab logs one warning a minute at most. Changing the source, region, interval or inline option applies to the recording that is running. The settings page shows the region as text; it is only chosen with the picker.
 
 **In the transcript.** With `recorder.screenshotsInline` on (the default) every saved interval screenshot also gets a transcript row at the time it was taken: `**[12:31]** 📷 **Screenshot:**` followed by `![Screenshot 12:31](screenshot-0007.jpg)` in `transcript.md`, a thumbnail (up to 120 px high) in the live panel and the viewer, and `{ "source": "shot", "auto": true, "timestamp": ..., "images": [{ "file": "screenshot-0007.jpg" }] }` in `meta.json`. It is clickable like a manual screenshot: click or press Enter for the full-size view, **Open in viewer** in the live panel. Its caption can be edited; the summary prompt leaves out interval screenshots that have no caption. `meta.shots` and the screenshot timeline are unchanged, and recordings made before this have no such rows. The live panel loads the pictures of the newest 12 interval rows; older ones show a **View** button so a long meeting does not hold hundreds of decoded images.
+
+### Skipping the camera grid
+
+With `recorder.screenshotsSkipCameras` on (the **Skip shots of the camera grid** box in the live panel), timed screenshots are not taken while the meeting stage shows the people grid (cameras and avatar tiles) instead of shared content, so only moments with a shared screen, window or presentation are captured. Manual screenshots, the **Saved region** button and every other manual capture are never skipped. It is off by default and applies to the recording that is running.
+
+The Teams page decides what the stage shows (`renderer/stageView.js`). It says "gallery" only on positive evidence: no shared-content marker, at least 4 visible tiles and no single video or canvas covering more than 55% of the stage. A visible Stop sharing button, a large shared-content element, or one big media element beside a few small tiles counts as a share. Anything unclear, including one spotlighted camera, is "unknown" and is captured. While the grid is on the stage the live panel reads `Camera grid: not capturing` with the number of skipped shots.
+
+**Unverified:** the Teams elements this looks for (`shareContent`, `shareControl`, `stageTiles` in `renderer/selectors.js`) are guesses and have not been checked in a live call. To check them, start Teams II with `--remote-debugging-port=9333`, join a call and run `node scripts/probe-recorder-selectors.js --stage`, once with the people grid showing and once while someone shares. It prints the view, the evidence counts and the `data-tid` names found inside the stage (names only, no text). If the answer is wrong, fix the selector groups in `selectors.js`; a wrong guess only makes the answer "unknown", so shots are still taken.
 
 ## Text on screenshots
 

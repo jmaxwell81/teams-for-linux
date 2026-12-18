@@ -581,6 +581,9 @@
     $("region-hint").hidden = !live.screenshotHint;
     $("region-hint").textContent = live.screenshotHint || "";
     setChecked("opt-inline", live.screenshotsInline);
+    setChecked("opt-skipcam", live.screenshotsSkipCameras);
+    $("cam-hint").hidden = !live.cameraGridSkipping;
+    $("cam-hint").textContent = live.cameraGridSkipping ? `Camera grid: not capturing${live.skippedCameraShots ? ` (${live.skippedCameraShots} skipped)` : ""}` : "";
     setChecked("opt-ocr", live.ocr);
     $("ocr-hint").hidden = !live.ocrHint;
     $("ocr-hint").textContent = live.ocrHint || "";
@@ -616,7 +619,7 @@
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────
-  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"], ["opt-inline", "screenshotsInline"], ["opt-ocr", "ocr"]]) {
+  for (const [id, key] of [["opt-screenshots", "screenshots"], ["opt-audio", "audio"], ["opt-chat", "captureMeetingChat"], ["opt-auto", "autoStartOnMeeting"], ["opt-inline", "screenshotsInline"], ["opt-skipcam", "screenshotsSkipCameras"], ["opt-ocr", "ocr"]]) {
     $(id).addEventListener("change", async (e) => {
       const ok = await api.setOption(key, e.target.checked);
       if (!ok) e.target.checked = !e.target.checked;

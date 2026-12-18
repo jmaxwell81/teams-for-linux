@@ -8,20 +8,24 @@
  * app/plugins/recorder/renderer/selectors.js matches in the Teams page(s), and prints a table. Structure only:
  * the page-side code returns two numbers per selector (matches, visible matches), never element text or attributes.
  *
- * Usage: node scripts/probe-recorder-selectors.js [--host 127.0.0.1] [--port 9333] [--skip chat,menu]
+ * Usage: node scripts/probe-recorder-selectors.js [--host 127.0.0.1] [--port 9333] [--skip chat,menu] [--stage]
+ *   --stage: during a call, run the stage-view classifier (renderer/stageView.js, the same code the recorder runs) and print the
+ *   view (gallery / share / unknown), the evidence counts and the sorted data-tid names inside the stage (max 60). Names only.
  *   Exit 0: every group (except the skipped `when` kinds, default "menu") has a match. Exit 1: a group has none.
  *   Exit 2: could not reach Teams II.
  */
 
 const { allSelectors } = require("../app/plugins/recorder/renderer/selectors");
+const { PAGE_EXPRESSION } = require("../app/plugins/recorder/renderer/stageView");
 
 const TEAMS_URL = /^https:\/\/(?:[\w-]+\.)*(?:teams\.microsoft\.com|teams\.live\.com|teams\.cloud\.microsoft)\//;
 
 function parseArgs(argv) {
-	const opts = { host: "127.0.0.1", port: 9333, skip: ["menu"] };
+	const opts = { host: "127.0.0.1", port: 9333, skip: ["menu"], stage: false };
 	for (let i = 0; i < argv.length; i++) {
 		if (argv[i] === "--host") opts.host = argv[++i];
 		else if (argv[i] === "--port") opts.port = Number(argv[++i]);
+		else if (argv[i] === "--stage") opts.stage = true;
 		else if (argv[i] === "--skip") opts.skip = String(argv[++i]).split(",").filter(Boolean);
 	}
 	return opts;
@@ -88,8 +92,31 @@ function printTable(rows, verdicts) {
 	for (const v of verdicts) console.log(`${pad(v.group, 22)} ${pad(v.when, 9)} ${v.matched ? "ok" : v.skipped ? "no match (skipped)" : "MISS"}`);
 }
 
+/** Only counts, the view and data-tid names leave the page; anything else in a result is dropped here too. */
+function sanitizeStage(r) {
+	const e = r?.evidence ?? {};
+	const evidence = {};
+	for (const k of ["stage", "tiles", "videos", "shareContent", "shareControl", "largestMediaPct"]) evidence[k] = Number(e[k]) || 0;
+	const tids = (Array.isArray(e.tids) ? e.tids : []).filter((t) => typeof t === "string" && /^[\w.:-]{1,80}$/.test(t)).slice(0, 60);
+	return { view: ["gallery", "share", "unknown"].includes(r?.view) ? r.view : "unknown", evidence, tids };
+}
+
+async function probeStage(pages) {
+	for (const page of pages) {
+		try {
+			const r = sanitizeStage(await evaluate(page.webSocketDebuggerUrl, PAGE_EXPRESSION));
+			console.log(`view: ${r.view}`);
+			console.log(`evidence: ${JSON.stringify(r.evidence)}`);
+			console.log(`data-tid names inside the stage (${r.tids.length}):\n${r.tids.join("\n")}\n`);
+		} catch (error) {
+			console.error(`Skipped one page: ${error.message}`);
+		}
+	}
+	return 0;
+}
+
 async function main() {
-	const { host, port, skip } = parseArgs(process.argv.slice(2));
+	const { host, port, skip, stage } = parseArgs(process.argv.slice(2));
 	const base = `http://${host}:${port}`;
 	let targets;
 	try {
@@ -103,6 +130,7 @@ async function main() {
 		console.error("No Teams page found among the debug targets.");
 		return 2;
 	}
+	if (stage) return probeStage(pages);
 	const selectors = allSelectors();
 	const expression = pageExpression(selectors.map((s) => s.selector));
 	const perPage = [];
@@ -127,6 +155,6 @@ async function main() {
 	return 0;
 }
 
-module.exports = { parseArgs, pageExpression, mergeCounts, groupVerdicts };
+module.exports = { parseArgs, pageExpression, mergeCounts, groupVerdicts, sanitizeStage };
 
 if (require.main === module) main().then((code) => process.exit(code));

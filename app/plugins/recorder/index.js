@@ -60,6 +60,8 @@ class RecorderManager {
   #senders = new Set();
   #activeSender = null;
   #stageRect = null;
+  #stageView = "unknown"; // what the meeting stage shows: "gallery", "share" or "unknown" (renderer/stageView.js)
+  #skippedCameraShots = 0; // timed screenshots skipped for the camera grid in this recording
   #checkpointTimer = null;
   #stopping = false;
   #paused = false; // pause(): nothing is recorded (captions, chat, audio, timed screenshots) until resume()
@@ -182,6 +184,11 @@ class RecorderManager {
       hooks: this.#hooks,
       getActiveSender: () => this.#activeSender,
       getStageRect: () => this.#stageRect,
+      shouldSkip: () => this.#skippingCameraGrid(),
+      onSkipped: () => {
+        this.#skippedCameraShots++;
+        this.#notifyLive();
+      },
       getSession: () => this.#session,
       scheduleCheckpoint: () => this.#scheduleCheckpoint(),
       notifyLive: this.#notifyLive,
@@ -462,6 +469,9 @@ class RecorderManager {
       screenshotIntervalSec: Math.max(1, Number(c.screenshotIntervalSec) || 5),
       screenshotSource: this.#shots.source(),
       screenshotsInline: c.screenshotsInline !== false,
+      screenshotsSkipCameras: c.screenshotsSkipCameras === true,
+      skippedCameraShots: this.#skippedCameraShots,
+      cameraGridSkipping: this.#skippingCameraGrid(),
       ocr: this.#ocr.enabled(),
       ocrHint: this.#ocrHint(),
       screenshotRegionText: describeRegion(c.screenshotRegion),
@@ -631,6 +641,11 @@ class RecorderManager {
     const run = this.#ocrRuns.get(folder);
     run?.controller.abort();
     return Boolean(run);
+  }
+
+  // recorder.screenshotsSkipCameras and the stage shows the people grid: the next timed screenshot is not taken.
+  #skippingCameraGrid() {
+    return ScreenshotAgent.skipsCameraGrid({ option: this.#config.screenshotsSkipCameras, recording: this.isRecording(), stageView: this.#stageView });
   }
 
   /** A manual screenshot starts (true) or ends (false): the timed ones wait, so the panel stepping aside is not recorded. */
@@ -881,6 +896,11 @@ class RecorderManager {
       splitOnNameChange: (name) => this.#splitOnNameChange(name),
       setSelfName: (name) => (this.#selfName = name),
       setStageRect: (rect) => (this.#stageRect = rect),
+      setStageView: (view) => {
+        if (view === this.#stageView) return;
+        this.#stageView = view;
+        this.#notifyLive();
+      },
       scheduleCheckpoint: () => this.#scheduleCheckpoint(),
     });
   }
@@ -1079,6 +1099,8 @@ class RecorderManager {
       },
     });
     this.#stageRect = null;
+    this.#stageView = "unknown";
+    this.#skippedCameraShots = 0;
     this.#finished = null;
     this.#calendarTitle = this.#calendar.titleFor(this.#session.startTime, "") ?? "";
     if (this.#calendarTitle) this.#session.setTitle(this.#calendarTitle);
@@ -1178,6 +1200,7 @@ class RecorderManager {
     this.#stopping = true;
     this.#watchdog.stop();
     this.#shots.stop();
+    this.#stageView = "unknown";
     this.#broadcast({ action: "stop" });
     await new Promise((resolve) => setTimeout(resolve, STOP_GRACE_MS));
     // Let a speech-to-text request that is already running finish, but never wait long.

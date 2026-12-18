@@ -14,6 +14,7 @@ module.exports = {
         "screenshotSource": "teams",
         "screenshotRegion": null,
         "screenshotsInline": true,
+        "screenshotsSkipCameras": false,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -143,6 +144,10 @@ module.exports = {
         "screenshotsInline": {
           "type": "boolean",
           "describe": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
+        },
+        "screenshotsSkipCameras": {
+          "type": "boolean",
+          "describe": "Skip the timed screenshots while the meeting stage shows the people grid (cameras and avatars) instead of shared content, so only moments with a shared screen, window or presentation are captured. Manual screenshots and the on-demand saved-region button are never skipped. If Teams II cannot tell what the stage shows, the screenshot is taken. Default off."
         },
         "autoStartOnMeeting": {
           "type": "boolean",
@@ -479,6 +484,7 @@ module.exports = {
               "recorder.screenshotSource",
               "recorder.screenshotRegion",
               "recorder.screenshotsInline",
+              "recorder.screenshotsSkipCameras",
               "recorder.audio"
             ]
           },
@@ -597,6 +603,9 @@ module.exports = {
       },
       "recorder.screenshotsInline": {
         "label": "Show screenshots in the transcript"
+      },
+      "recorder.screenshotsSkipCameras": {
+        "label": "Skip shots of the camera grid"
       },
       "recorder.ocr.enabled": {
         "label": "Read text on screenshots",
@@ -843,6 +852,7 @@ module.exports = {
       "recorder.screenshotSource",
       "recorder.screenshotRegion",
       "recorder.screenshotsInline",
+      "recorder.screenshotsSkipCameras",
       "recorder.audio",
       "recorder.autoStartOnMeeting",
       "recorder.weekStart",

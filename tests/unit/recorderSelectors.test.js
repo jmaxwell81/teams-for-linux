@@ -26,7 +26,7 @@ function selectorLiterals(source) {
 }
 
 describe('recorder selector list', () => {
-	for (const file of ['captionRecorder.js', 'chatArchiver.js']) {
+	for (const file of ['captionRecorder.js', 'chatArchiver.js', 'stageView.js']) {
 		it(`${file} uses only selectors from selectors.js`, () => {
 			const source = fs.readFileSync(path.join(rendererDir, file), 'utf8')
 				.split('\n').filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line)).join('\n'); // comments may name a data-tid
@@ -41,6 +41,10 @@ describe('recorder selector list', () => {
 		assert.deepStrictEqual(helpers.MEETING_SELECTORS, GROUPS.meeting.selectors);
 		assert.deepStrictEqual(helpers.ROSTER_SELECTORS, GROUPS.roster.selectors);
 		assert.strictEqual(helpers.CHAT_MSG_SEL, GROUPS.chatMessage.selectors[0]);
+	});
+
+	it('has the stage view groups, all for a call', () => {
+		for (const g of ['shareContent', 'shareControl', 'stageTiles', 'stageMedia', 'stageTid']) assert.strictEqual(GROUPS[g]?.when, 'call', g);
 	});
 
 	it('has no empty group, duplicate selector within a group or unknown "when"', () => {

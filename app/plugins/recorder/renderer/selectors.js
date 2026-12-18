@@ -46,6 +46,35 @@ const GROUPS = {
 			'[data-tid="main-stage-content"]',
 		],
 	},
+	// Stage view (renderer/stageView.js): is the stage the people grid or shared content? Every group below is UNVERIFIED
+	// against a live call (guesses at Teams' markup); run `node scripts/probe-recorder-selectors.js --stage` during a call
+	// and fix them HERE. A wrong guess only makes the answer "unknown", which is still captured.
+	// UNVERIFIED: elements that exist only while content is shared. Counted only when they cover a sizeable part of the stage.
+	shareContent: {
+		when: "call",
+		selectors: [
+			'[data-tid*="screen-share"]',
+			'[data-tid*="shared-content"]',
+			'[data-tid*="content-share"]',
+			'[data-tid*="presenting"]',
+			'[aria-label*="screen" i][aria-label*="shar" i]',
+			'[aria-label*="presenting" i]',
+		],
+	},
+	// UNVERIFIED: the toolbar's Stop sharing / Stop presenting button. Visible at any size means content is shared.
+	shareControl: {
+		when: "call",
+		selectors: ['[aria-label*="stop sharing" i]', '[aria-label*="stop presenting" i]', '[data-tid*="stop-sharing"]', '[data-tid*="stop-presenting"]'],
+	},
+	// UNVERIFIED: one participant tile (name tag, tile container). <video> elements are counted as tiles too.
+	stageTiles: {
+		when: "call",
+		selectors: ['[data-tid="participant-info-nametag"]', '[data-tid*="video-tile" i]', '[data-tid*="participant-tile" i]'],
+	},
+	// Media elements whose size shows what the stage is mostly made of.
+	stageMedia: { when: "call", selectors: ["video", "canvas"] },
+	// Only the probe lists these: every data-tid inside the stage (names, never values of other attributes).
+	stageTid: { when: "call", selectors: ["[data-tid]"] },
 	// Call-only UI. NOT a plain text chat, which a fuzzy "Leave" match would hit.
 	meeting: {
 		when: "call",

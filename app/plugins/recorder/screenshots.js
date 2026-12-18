@@ -32,6 +32,8 @@ class ScreenshotCapturer {
   #grabRegion;
   #onShot;
   #onHint;
+  #shouldSkip;
+  #onSkip;
   #getElapsed;
   #now;
   #timer = null;
@@ -51,15 +53,19 @@ class ScreenshotCapturer {
    * @param {() => number} o.getElapsed
    * @param {() => Promise<Electron.NativeImage | null>} [o.grabRegion] - the saved region of its monitor; throws fallbackError when unusable
    * @param {(text: string) => void} [o.onHint] - why the Teams window is captured instead ("" when nothing is wrong)
+   * @param {() => boolean} [o.shouldSkip] - asked before every timed capture; true skips this tick (recorder.screenshotsSkipCameras)
+   * @param {() => void} [o.onSkip] - a tick was skipped because shouldSkip said so
    * @param {() => number} [o.now]
    */
-  constructor({ getTarget, getCropRect = () => null, onShot, getElapsed, grabRegion = null, onHint = () => {}, now = Date.now }) {
+  constructor({ getTarget, getCropRect = () => null, onShot, getElapsed, grabRegion = null, onHint = () => {}, shouldSkip = () => false, onSkip = () => {}, now = Date.now }) {
     this.#getTarget = getTarget;
     this.#getCropRect = getCropRect;
     this.#onShot = onShot;
     this.#getElapsed = getElapsed;
     this.#grabRegion = grabRegion;
     this.#onHint = onHint;
+    this.#shouldSkip = shouldSkip;
+    this.#onSkip = onSkip;
     this.#now = now;
   }
 
@@ -98,6 +104,14 @@ class ScreenshotCapturer {
   async captureOnce() {
     if (this.#holds > 0 || this.#now() < this.#quietUntil) return false; // a manual capture is under way or just ended
     if (this.#busy) return false; // a slow capture must not stack up
+    try {
+      if (this.#shouldSkip()) {
+        this.#onSkip();
+        return false; // the stage shows the people grid and the user asked not to capture it
+      }
+    } catch {
+      // a failing check never stops a screenshot
+    }
     this.#busy = true;
     try {
       const elapsed = this.#getElapsed(); // when the picture was asked for, not when a slow grab finished

@@ -21,6 +21,7 @@
 
 // Every Teams selector lives in ./selectors.js (one list, also read by scripts/probe-recorder-selectors.js).
 const sel = require("./selectors");
+const { classifyStage } = require("./stageView");
 
 const ROOT_SELECTORS = sel.list("captionRoot");
 const TEXT_SEL = sel.one("captionText");
@@ -428,6 +429,7 @@ class CaptionRecorder {
 	#splitOnName = false;
 	#pendingName = ""; // a changed meeting name must be seen twice in a row before it is reported
 	#lastStageKey = "";
+	#lastStageView = "unknown";
 	#calendarTriedAt = 0;
 	#selfNameSent = false;
 	#observer = null;
@@ -533,6 +535,7 @@ class CaptionRecorder {
 		this.#enableAt = 0;
 		this.#enableClicked = false;
 		this.#lastCaptionStatusKey = "";
+		this.#lastStageView = "unknown"; // main clears its copy on every start
 		this.#calendarTriedAt = 0;
 		this.#selfNameSent = false;
 
@@ -555,6 +558,7 @@ class CaptionRecorder {
 
 	#teardown() {
 		this.#active = false;
+		this.#lastStageView = "unknown";
 		clearInterval(this.#watchdogTimer);
 		clearInterval(this.#chatTimer);
 		this.#watchdogTimer = null;
@@ -744,6 +748,17 @@ class CaptionRecorder {
 		if (key !== this.#lastStageKey) {
 			this.#lastStageKey = key;
 			meta.stageRect = stage;
+		}
+		// recorder.screenshotsSkipCameras: what the stage shows. Only while in a call; "unknown" otherwise. Sent on change only.
+		let view = "unknown";
+		try {
+			if (anyVisible(this.#doc, MEETING_SELECTORS)) view = classifyStage(this.#doc).view;
+		} catch {
+			view = "unknown";
+		}
+		if (view !== this.#lastStageView) {
+			this.#lastStageView = view;
+			meta.stageView = view;
 		}
 		if (Object.keys(meta).length > 0) this.#ipc.send("plugin:recorder:meta", meta);
 	}

@@ -18,6 +18,8 @@ class ScreenshotAgent {
    * @param {() => object | null} deps.getStageRect - crop rectangle for a Teams-window capture
    * @param {() => object | null} deps.getSession - the running RecorderSession
    * @param {() => void} deps.scheduleCheckpoint
+   * @param {() => boolean} [deps.shouldSkip] - true while timed shots are skipped (the camera grid is on the stage)
+   * @param {() => void} [deps.onSkipped] - a timed shot was skipped
    * @param {() => void} deps.notifyLive
    * @param {(session: object, file: string) => void} [deps.onShotSaved] - a new screenshot (and its transcript row) was saved; the text on it can be read
    */
@@ -71,6 +73,8 @@ class ScreenshotAgent {
         return target ?? d.hooks.getMainWebContents?.() ?? null;
       },
       getCropRect: () => d.getStageRect(),
+      shouldSkip: () => d.shouldSkip?.() === true,
+      onSkip: () => d.onSkipped?.(),
       getElapsed: () => Date.now() - d.getSession().startTime,
       onShot: (jpeg, elapsed) => {
         try {
@@ -98,5 +102,11 @@ class ScreenshotAgent {
     this.#capturer = null;
   }
 }
+
+/**
+ * recorder.screenshotsSkipCameras: skip a TIMED capture while the stage shows the people grid. Only the interval path asks;
+ * manual shots and the saved-region button never do. "unknown" and "share" are captured.
+ */
+ScreenshotAgent.skipsCameraGrid = ({ option, recording, stageView }) => option === true && recording === true && stageView === "gallery";
 
 module.exports = ScreenshotAgent;

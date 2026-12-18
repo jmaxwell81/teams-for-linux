@@ -2023,6 +2023,7 @@
         "screenshotSource": "teams",
         "screenshotRegion": null,
         "screenshotsInline": true,
+        "screenshotsSkipCameras": false,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -2166,6 +2167,12 @@
           "type": "boolean",
           "default": true,
           "description": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
+        },
+        {
+          "path": "screenshotsSkipCameras",
+          "type": "boolean",
+          "default": false,
+          "description": "Skip the timed screenshots while the meeting stage shows the people grid (cameras and avatars) instead of shared content, so only moments with a shared screen, window or presentation are captured. Manual screenshots and the on-demand saved-region button are never skipped. If Teams II cannot tell what the stage shows, the screenshot is taken. Default off."
         },
         {
           "path": "autoStartOnMeeting",

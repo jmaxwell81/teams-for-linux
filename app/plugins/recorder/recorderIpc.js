@@ -8,6 +8,9 @@ const validRect = (r) => {
   return { x: r.x, y: r.y, width: r.width, height: r.height };
 };
 
+// What the meeting stage shows (renderer/stageView.js); anything else is "unknown", which is captured.
+const validStageView = (v) => (v === "gallery" || v === "share" ? v : "unknown");
+
 /**
  * The channels the Teams page's captionRecorder tool talks to. The Teams window shares its JS world with the page, so any
  * Teams page script can send on these channels. They only ever append to the recording the user
@@ -110,7 +113,7 @@ function registerRecorderIpc(ipc, h) {
     h.refreshCallStatus();
   });
 
-  // Meeting title and the stage rectangle used to crop screenshots.
+  // Meeting title, the stage rectangle used to crop screenshots and the stage view (people grid or shared content).
   ipc.on("plugin:recorder:meta", (event, meta) => {
     const session = h.getSession();
     if (!h.isRecording() || !session || h.isSplitting()) return;
@@ -126,6 +129,7 @@ function registerRecorderIpc(ipc, h) {
     }
     if (typeof meta?.selfName === "string") h.setSelfName(meta.selfName.slice(0, 200));
     if ("stageRect" in (meta ?? {})) h.setStageRect(validRect(meta.stageRect));
+    if ("stageView" in (meta ?? {})) h.setStageView?.(validStageView(meta.stageView));
   });
 
   // A 5-second slice of the mixed meeting audio (recorder.audio), appended to audio.webm.
@@ -154,4 +158,4 @@ function registerRecorderIpc(ipc, h) {
   });
 }
 
-module.exports = { registerRecorderIpc };
+module.exports = { registerRecorderIpc, validStageView };
