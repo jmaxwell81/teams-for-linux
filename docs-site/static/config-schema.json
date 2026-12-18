@@ -2024,6 +2024,7 @@
         "screenshotRegion": null,
         "screenshotsInline": true,
         "screenshotsSkipCameras": false,
+        "screenshotDeleteOneClick": true,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -2170,6 +2171,12 @@
           "type": "boolean",
           "default": true,
           "description": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
+        },
+        {
+          "path": "screenshotDeleteOneClick",
+          "type": "boolean",
+          "default": true,
+          "description": "Delete a screenshot from the live transcript with a single click on its Delete button. Off asks \"Delete?\" first and needs a second click within 4 seconds. Notes and bookmarks always ask. Default on."
         },
         {
           "path": "screenshotsSkipCameras",

@@ -615,3 +615,19 @@ describe('ScreenshotCapturer.hold', () => {
 		assert.strictEqual(taken, 1);
 	});
 });
+
+describe('recorder.screenshotDeleteOneClick', () => {
+	const fs = require('node:fs');
+	const root = path.join(__dirname, '../../app/plugins/recorder');
+	it('is on by default, declared in the settings, and reaches the live panel', () => {
+		const fragment = fs.readFileSync(path.join(root, 'configFragment.js'), 'utf8');
+		assert.match(fragment, /"screenshotDeleteOneClick": true/);
+		assert.match(fragment, /"recorder\.screenshotDeleteOneClick": \{\s*"label"/);
+		assert.match(fs.readFileSync(path.join(root, 'index.js'), 'utf8'), /screenshotDeleteOneClick: c\.screenshotDeleteOneClick !== false/);
+	});
+	it('the panel deletes a screenshot at the first click but still arms notes and bookmarks', () => {
+		const js = fs.readFileSync(path.join(root, 'live/panel.js'), 'utf8');
+		assert.match(js, /const oneClick = r\.source !== "mark" && r\.source !== "note" && state\?\.live\?\.screenshotDeleteOneClick !== false;/);
+		assert.match(js, /if \(!oneClick && armed\?\.uid !== r\.uid\)/);
+	});
+});

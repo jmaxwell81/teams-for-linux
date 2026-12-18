@@ -114,7 +114,7 @@
     return b;
   }
 
-  // Two clicks: the first asks "Delete?", the second (within 4 seconds) removes the screenshot and its file. The armed row is
+  // Two clicks (notes, bookmarks, and screenshots when recorder.screenshotDeleteOneClick is off): the first asks "Delete?", the second (within 4 seconds) removes the screenshot and its file. The armed row is
   // remembered here, not in the button: the rows are redrawn every second while recording, which replaces the button.
   let armed = null; // { uid, timer }
   const ARM_MS = 4000;
@@ -140,13 +140,15 @@
     paintDelete(b, r.uid, r.elapsed);
     b.addEventListener("click", async (event) => {
       event.stopPropagation();
-      if (armed?.uid !== r.uid) {
+      // recorder.screenshotDeleteOneClick (default on): a screenshot goes at the first click; notes and bookmarks still ask.
+      const oneClick = r.source !== "mark" && r.source !== "note" && state?.live?.screenshotDeleteOneClick !== false;
+      if (!oneClick && armed?.uid !== r.uid) {
         disarm();
         armed = { uid: r.uid, timer: setTimeout(disarm, ARM_MS) };
         paintDelete(b, r.uid, r.elapsed);
         return;
       }
-      clearTimeout(armed.timer);
+      if (armed) clearTimeout(armed.timer);
       armed = null;
       b.disabled = true;
       let res;

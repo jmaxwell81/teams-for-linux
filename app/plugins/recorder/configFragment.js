@@ -15,6 +15,7 @@ module.exports = {
         "screenshotRegion": null,
         "screenshotsInline": true,
         "screenshotsSkipCameras": false,
+        "screenshotDeleteOneClick": true,
         "autoStartOnMeeting": false,
         "audio": false,
         "captureMeetingChat": true,
@@ -147,6 +148,10 @@ module.exports = {
         "screenshotsInline": {
           "type": "boolean",
           "describe": "Show every interval screenshot as a thumbnail in the transcript, in the live panel and the viewer, at the time it was taken (and as an image link in transcript.md). Off keeps them only in the screenshot timeline. Only recordings made from now on get the rows. Default on."
+        },
+        "screenshotDeleteOneClick": {
+          "type": "boolean",
+          "describe": "Delete a screenshot from the live transcript with a single click on its Delete button. Off asks \"Delete?\" first and needs a second click within 4 seconds. Notes and bookmarks always ask. Default on."
         },
         "screenshotsSkipCameras": {
           "type": "boolean",
@@ -492,6 +497,7 @@ module.exports = {
               "recorder.screenshotRegion",
               "recorder.screenshotsInline",
               "recorder.screenshotsSkipCameras",
+              "recorder.screenshotDeleteOneClick",
               "recorder.audio"
             ]
           },
@@ -619,6 +625,9 @@ module.exports = {
       },
       "recorder.screenshotsSkipCameras": {
         "label": "Skip shots of the camera grid"
+      },
+      "recorder.screenshotDeleteOneClick": {
+        "label": "Delete screenshots with one click"
       },
       "recorder.ocr.enabled": {
         "label": "Read text on screenshots",
@@ -870,6 +879,7 @@ module.exports = {
       "recorder.screenshotRegion",
       "recorder.screenshotsInline",
       "recorder.screenshotsSkipCameras",
+      "recorder.screenshotDeleteOneClick",
       "recorder.audio",
       "recorder.autoStartOnMeeting",
       "recorder.weekStart",

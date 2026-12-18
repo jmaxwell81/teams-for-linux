@@ -528,6 +528,7 @@ class RecorderManager {
       screenshotIntervalSec: Math.max(1, Number(c.screenshotIntervalSec) || 5),
       screenshotSource: this.#shots.source(),
       screenshotsInline: c.screenshotsInline !== false,
+      screenshotDeleteOneClick: c.screenshotDeleteOneClick !== false,
       screenshotsSkipCameras: c.screenshotsSkipCameras === true,
       skippedCameraShots: this.#skippedCameraShots,
       cameraGridSkipping: this.#skippingCameraGrid(),
