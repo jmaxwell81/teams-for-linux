@@ -2,6 +2,7 @@
 
 const { msToTimestamp } = require("./format");
 const { markLine } = require("./bookmarks");
+const { noteBlock } = require("./notes");
 
 const MAX_OCR_QUOTE = 20000;
 
@@ -14,6 +15,7 @@ function ocrBlock(text) {
 /** One transcript line: **[mm:ss]** **Author:** text, with chat and ASR markers. */
 function formatEntryLine(e) {
   if (e.source === "mark") return markLine(e);
+  if (e.source === "note") return noteBlock(e);
   const sent = Number.isFinite(e.sentAt) ? ` ${new Date(e.sentAt).toTimeString().slice(0, 8)}` : "";
   const tag = e.source === "chat" ? `[chat${sent}${e.pulled ? ", pulled" : ""}] ` : e.source === "asr" ? "🎙 " : e.source === "shot" ? "📷 " : "";
   const state = e.deleted ? " _(deleted)_" : e.edited ? " _(edited)_" : "";
@@ -50,7 +52,7 @@ function formatEntryLine(e) {
 function buildMarkdown({ transcript, title, duration, recordedAt, shotCount = 0, screenshotIntervalSec, summary, notes, brief }) {
   const date = new Date(recordedAt).toLocaleString();
   const participants =
-    [...new Set(transcript.filter((e) => e.source !== "asr" && e.source !== "shot" && e.source !== "mark").map((e) => e.author))].filter(Boolean).join(", ") ||
+    [...new Set(transcript.filter((e) => e.source !== "asr" && e.source !== "shot" && e.source !== "mark" && e.source !== "note").map((e) => e.author))].filter(Boolean).join(", ") ||
     "Unknown";
   const modeLabel = shotCount
     ? `Transcript + Screenshots${screenshotIntervalSec ? ` (every ${screenshotIntervalSec}s)` : ""}`

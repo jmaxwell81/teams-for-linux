@@ -109,7 +109,7 @@ function readCorpusDoc(dir, folderName, fsApi) {
     for (const line of (transcript ?? "").split("\n")) {
       const m = /^\*\*\[([^\]]*)\]\*\*\s*(.*)$/.exec(line);
       if (m) rows.push({ index: rows.length, time: m[1], text: m[2].replaceAll("**", "") });
-      else if (rows.length > 0 && line.trim()) rows.at(-1).text += ` ${line.trim()}`;
+      else if (rows.length > 0 && line.trim()) rows.at(-1).text += ` ${line.trim().replace(/^>\s?/, "")}`;
     }
     // Optional OCR text of screenshot rows (a feature that may not exist yet): searched as on-screen text.
     const ocr = [];

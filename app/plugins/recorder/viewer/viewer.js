@@ -35,6 +35,7 @@
     $("btn-summary").textContent = summarizeLabel();
     buildTranscript();
     $("btn-mark").hidden = meta.kind === "chat";
+    fns.initNotes?.();
     fns.renderPins();
     // Ask about this recording: only a finished one (a recording still running has no complete file), and only when the summary model is set up.
     if (S.data.ask && meta.state !== "recording") {

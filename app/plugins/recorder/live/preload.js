@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld("recorderLive", {
   chooseRegion: (edit) => ipcRenderer.invoke("plugin:recorder:local-live-choose-region", { edit: edit === true }),
   deleteShot: (uid) => ipcRenderer.invoke("plugin:recorder:local-live-delete-shot", String(uid ?? "")),
   addBookmark: (label) => ipcRenderer.invoke("plugin:recorder:local-live-add-bookmark", String(label ?? "")),
+  addNote: (req) => ipcRenderer.invoke("plugin:recorder:local-live-add-note", { text: req?.text, author: req?.author, at: req?.at }),
+  deleteNote: (uid) => ipcRenderer.invoke("plugin:recorder:local-live-delete-note", String(uid ?? "")),
   deleteBookmark: (uid) => ipcRenderer.invoke("plugin:recorder:local-live-delete-bookmark", String(uid ?? "")),
   edit: (uid, text) => ipcRenderer.invoke("plugin:recorder:local-live-edit", { uid: String(uid ?? ""), text }),
   vocabulary: (op, req) => ipcRenderer.invoke("plugin:recorder:local-live-vocabulary", String(op), req),

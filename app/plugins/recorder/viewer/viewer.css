@@ -262,3 +262,6 @@ body.drop-target::after { content: "Drop the image to add it to this recording";
 .related-date { color: var(--muted, #888); min-width: 7em; }
 .related-how { color: var(--muted, #888); font-size: 12px; }
 .related-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.entry.note { border-left: 3px solid #3fb68b; }
+.entry.note .e-author { color: #3fb68b; }
+.entry.note .e-text { overflow-wrap: anywhere; cursor: text; }

@@ -216,6 +216,16 @@ Flag a moment while the meeting runs, so you can find it again and so the summar
 - The summary prompt lists the flagged moments with two lines of what was said before and after each, and asks the model to cover them. The Meeting pack and the search index include bookmark labels.
 - Agents can read them with the `recorder_get_bookmarks` tool (`folder`).
 
+## Adding notes to the transcript
+
+Type your own text into a transcript, for example something you were told outside the call, a decision made in chat or a follow-up. The text is Markdown.
+
+- In the live panel press **Add note** in the tools row (while a recording runs). A compact box opens: a text area (Ctrl+Enter adds, Esc cancels), a label (remembered; it starts as `recorder.notes.author`, default `Note`), a time choice (**Now**, or **At** with `mm:ss` or `h:mm:ss`, elapsed time in this recording; up to 5 seconds past the end of what is recorded so far), a **Preview** toggle that renders the Markdown, and a counter (limit 8000 characters, no line over 2000).
+- In the viewer press **Add note** in the transcript toolbar, for any meeting recording, finished ones included. The time starts at the playhead (the audio position, else the active line, else the screenshot on show, else the end) and can be typed; it cannot be more than 5 seconds past the recording's length.
+- A note is a transcript row with `source: "note"` (`uid`, `timestamp`, `author`, `text` in `meta.json`), placed by its time (after rows with the same time). It renders as Markdown (links, lists, bold, code; never as HTML) in the live panel and the viewer, and you can edit its Markdown source (Ctrl+Enter saves, Enter adds a line) or delete it (two clicks). Text is checked again in the main process: control characters are dropped and the limits above are enforced.
+- `transcript.md` shows a note as `**[mm:ss]** 📝 **Note:** first line` (`**Note by Name:**` with a custom label). Every further line is prefixed with `> `, raw `<` and image syntax are escaped, so nothing you type can start a new transcript row, a heading or an image.
+- The summary input lists a note as `(NOTE ADDED BY THE USER, not spoken in the meeting: ...)`. The Meeting pack renders it as a labelled quote (Markdown) or rendered text (PDF) and its text goes through "Hide sensitive details". Search, meaning search and Ask index it, and `recorder_get_recording` lists it with `source: "note"`. A note does not count as a participant.
+
 ## The viewer
 
 Stopping a recording opens the viewer. You can open it at any time from **Meeting Recordings** in the app menu.

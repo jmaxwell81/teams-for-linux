@@ -43,7 +43,7 @@ const HINT_LINE = 240;
  */
 function bookmarkHintBlock(meta, { around = 2, cap = HINT_CAP } = {}) {
   const rows = Array.isArray(meta?.transcript) ? meta.transcript : [];
-  const spoken = (e) => e && e.source !== "mark" && e.source !== "shot" && String(e.text ?? "").trim();
+  const spoken = (e) => e && e.source !== "mark" && e.source !== "note" && e.source !== "shot" && String(e.text ?? "").trim();
   const tidy = (s) => String(s ?? "").replaceAll(/[<>]{3,}/g, " ").replaceAll(/\p{Cc}/gu, " ").replaceAll(/\s+/g, " ").trim().slice(0, HINT_LINE);
   const line = (e) => `[${String(e.elapsed || "").replaceAll(/[^\d:]/g, "")}] ${tidy(e.author)}: ${tidy(e.text)}`;
   const parts = [];

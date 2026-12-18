@@ -147,3 +147,7 @@ select { font: inherit; font-size: 12px; color: var(--text); background: var(--s
 .ask-src li { cursor: pointer; padding: 2px 0; text-decoration: underline dotted; }
 .ask-src li:focus { outline: 1px solid var(--accent); }
 .row.flash { outline: 2px solid var(--accent); }
+.note-box { padding: 6px 2px 4px; }
+.row.note { border-left: 3px solid var(--ok); background: var(--surface); }
+.row.note .author { color: var(--ok); }
+.row.note .text { overflow-wrap: anywhere; }

@@ -10,6 +10,7 @@ const { shotEntry, nextManualName, SHOT_FILE } = require("./entry");
 const { newUid, cleanEditText, findEntry } = require("../edit");
 const { cleanOcrText } = require("../ocr");
 const { markEntry, bookmarksOf } = require("../bookmarks");
+const { noteEntry, cleanNoteText, latestNoteMs } = require("../notes");
 
 function insideReal(saveDir, folder) {
   try {
@@ -76,7 +77,7 @@ function editInFinishedRecording({ folder, saveDir, uid, index, expected, text }
     const found = findEntry(meta.transcript, { uid, index, expected });
     if (!found.ok) return found;
     const entry = meta.transcript[found.index];
-    const clean = cleanEditText(text, { shot: entry.source === "shot" || entry.source === "mark" });
+    const clean = entry.source === "note" ? cleanNoteText(text) : cleanEditText(text, { shot: entry.source === "shot" || entry.source === "mark" });
     if (!clean.ok) return clean;
     const before = entry.text;
     entry.text = clean.text;
@@ -185,6 +186,45 @@ function removeBookmarkFromFinishedRecording({ folder, saveDir, uid }) {
   }
 }
 
+/**
+ * Add a note (Markdown text) to a FINISHED recording at `timestamp` ms into it. The row goes after every row with the same or an
+ * earlier time (stable order). A time later than the recording's length plus 5 seconds is refused. Same folder rules as the other edits.
+ * @returns {{ok: true, entry: object, transcript: object[]} | {ok: false, error: string}}
+ */
+function addNoteToFinishedRecording({ folder, saveDir, text, author, timestamp = 0 }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const { meta } = got;
+    const at = Number(timestamp);
+    if (!Number.isFinite(at) || at < 0) return { ok: false, error: "The time is not valid." };
+    if (Number.isFinite(meta.duration) && at > latestNoteMs(meta.duration)) return { ok: false, error: "That time is later than the recording." };
+    const made = noteEntry({ text, author, timestamp: at });
+    if (!made.ok) return made;
+    const transcript = [...meta.transcript, made.entry].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    writeTranscript(folder, meta, transcript, Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt));
+    return { ok: true, entry: made.entry, transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
+/** Remove one note (by uid) of a FINISHED recording. @returns {{ok: true, transcript: object[]} | {ok: false, error: string}} */
+function removeNoteFromFinishedRecording({ folder, saveDir, uid }) {
+  try {
+    const got = readFinishedMeta({ folder, saveDir });
+    if (!got.ok) return got;
+    const { meta } = got;
+    const at = typeof uid === "string" && uid ? meta.transcript.findIndex((e) => e?.uid === uid && e.source === "note") : -1;
+    if (at < 0) return { ok: false, error: "That note is no longer in the recording." };
+    const transcript = meta.transcript.filter((_, i) => i !== at);
+    writeTranscript(folder, meta, transcript, Number.isFinite(meta.startTime) ? meta.startTime : Date.parse(meta.recordedAt));
+    return { ok: true, transcript };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 /** meta.json of a FINISHED meeting recording inside the save dir (also through a link), or why not. Used by the OCR functions below. */
 function readFinishedMeta({ folder, saveDir }) {
   if (!isInsideSaveDir(saveDir, folder) || !insideReal(saveDir, folder)) return { ok: false, error: "That recording is not in the recordings folder." };
@@ -245,4 +285,4 @@ function setOcrInFinishedRecording({ folder, saveDir, results, maxChars }) {
   }
 }
 
-module.exports = { readFinishedMeta, writeTranscript, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };
+module.exports = { readFinishedMeta, writeTranscript, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addNoteToFinishedRecording, removeNoteFromFinishedRecording, addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, listUnreadScreenshots, setOcrInFinishedRecording };

@@ -15,7 +15,7 @@
       row.dataset.idx = String(i);
       const head = el("div", "e-header");
       head.append(el("span", "e-time", entry.elapsed));
-      head.append(el("span", "e-author", entry.source === "mark" ? "\u{1F516} Bookmark" : entry.author));
+      head.append(el("span", "e-author", entry.source === "mark" ? "\u{1F516} Bookmark" : entry.source === "note" ? `\u{1F4DD} ${entry.author || "Note"}` : entry.author));
       if (entry.corrected) head.append(correctedMark());
       else if (entry.vocab) head.append(vocabMark());
       if (entry.source === "chat") head.append(el("span", "e-tag", entry.sentAt ? `chat ${new Date(entry.sentAt).toTimeString().slice(0, 8)}${entry.pulled ? " (pulled)" : ""}` : "chat"));
@@ -32,8 +32,13 @@
         head.append(el("span", "e-tag", "bookmark"));
         if (canEdit() && entry.uid) head.append(deleteMarkButton(entry));
       }
+      if (entry.source === "note") {
+        row.classList.add("note");
+        head.append(el("span", "e-tag", "note added by you"));
+        if (canEdit() && entry.uid) head.append(deleteMarkButton(entry));
+      }
       if (canEdit()) head.append(editButton(entry));
-      row.append(head, window.Linkify.fill(el("div", "e-text"), entry.text));
+      row.append(head, textNode(entry, entry.text));
       for (const im of entry.images ?? []) if (im.url) row.append(shotImage(im, entry));
       if (entry.source === "shot" && typeof entry.ocr === "string" && entry.ocr) row.append(ocrDetails(entry.ocr));
       if (entry.attachments?.length) row.append(el("div", "e-files", `📎 ${entry.attachments.join(", ")}`));
@@ -43,6 +48,12 @@
     });
     list.append(frag);
     $("caption-count").textContent = `${S.entryEls.length} lines`;
+  }
+
+  // A note's text is Markdown (MiniMarkdown builds DOM nodes, never HTML); every other row is plain text with its addresses as links.
+  function textNode(entry, text) {
+    if (entry.source === "note") return window.MiniMarkdown.render(el("div", "e-text md"), text);
+    return window.Linkify.fill(el("div", "e-text"), text);
   }
 
   // A tick on a screenshot row picks it for "Crop screenshots... > Selected screenshots" (S.cropSel holds file names).
@@ -91,8 +102,9 @@
   function deleteMarkButton(entry) {
     const b = el("button", "e-del");
     b.type = "button";
-    b.title = "Delete this bookmark";
-    b.setAttribute("aria-label", `Delete the bookmark at ${entry.elapsed}`);
+    const what = entry.source === "note" ? "note" : "bookmark";
+    b.title = `Delete this ${what}`;
+    b.setAttribute("aria-label", `Delete the ${what} at ${entry.elapsed}`);
     return b;
   }
 
@@ -100,7 +112,7 @@
     const b = el("button", "e-edit");
     b.type = "button";
     b.title = "Edit this line (or double-click it)";
-    b.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : "line"} by ${entry.author} at ${entry.elapsed}`);
+    b.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : entry.source === "note" ? "note" : "line"} by ${entry.author} at ${entry.elapsed}`);
     return b;
   }
 
@@ -112,7 +124,7 @@
     const ta = el("textarea", "e-edit-box");
     ta.value = entry.text;
     ta.rows = 1;
-    ta.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : "line"} by ${entry.author} at ${entry.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    ta.setAttribute("aria-label", `Edit the ${entry.source === "shot" ? "caption" : entry.source === "mark" ? "bookmark label" : entry.source === "note" ? "note" : "line"} by ${entry.author} at ${entry.elapsed}. ${entry.source === "note" ? "Ctrl+Enter saves, Enter adds a line" : "Enter saves, Shift+Enter adds a line"}, Escape cancels.`);
     const err = el("div", "e-edit-err");
     err.setAttribute("role", "alert");
     err.hidden = true;
@@ -127,7 +139,7 @@
     ta.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.isComposing) return;
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (entry.source === "note" ? e.key === "Enter" && (e.ctrlKey || e.metaKey) : e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         commitEdit(ed, true);
       } else if (e.key === "Escape") {
@@ -148,7 +160,7 @@
     if (editing !== ed) return;
     editing = null;
     ed.err.remove();
-    ed.ta.replaceWith(el("div", "e-text", text));
+    ed.ta.replaceWith(ed.entry.source === "note" ? textNode(ed.entry, text) : el("div", "e-text", text));
     if (ed.entry.corrected) {
       delete ed.entry.vocab;
       ed.row.querySelector(".e-mark")?.remove();

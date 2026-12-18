@@ -26,6 +26,7 @@ function textHash(text) {
 }
 
 function rowLine(e) {
+  if (e.source === "note") return `Note added by the user${e.author && e.author !== "Note" ? ` (${clean(e.author)})` : ""}: ${clean(e.text)}`;
   const who = e.author ? `${clean(e.author)}: ` : "";
   const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? ` [attached: ${e.attachments.map(clean).join(", ")}]` : "";
   return `${who}${clean(e.text)}${files}`;

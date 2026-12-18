@@ -12,6 +12,7 @@ const { newUid, cleanEditText, findEntry } = require("./edit");
 const { deriveTitle } = require("./naming");
 const { cleanOcrText } = require("./ocr");
 const { markEntry, bookmarksOf } = require("./bookmarks");
+const { noteEntry, cleanNoteText, latestNoteMs } = require("./notes");
 const { isThreadId } = require("./meetingIdentity");
 
 const MAX_THREADS = 10; // meta.threads: a recording rarely has more than one meeting chat
@@ -84,6 +85,7 @@ class RecorderSession {
   #asr = []; // speech-to-text rows, kept apart so renderer indices stay valid
   #manual = []; // images the user added by hand (source "shot"), kept apart for the same reason
   #marks = []; // bookmarks (source "mark"), kept apart like the images so renderer indices stay valid
+  #userNotes = []; // notes the user typed into the transcript (source "note"), kept apart for the same reason
   #shots = [];
   #shotDigests = new Set();
   #endTime = null;
@@ -254,7 +256,7 @@ class RecorderSession {
     const found = findEntry(rows, req);
     if (!found.ok) return found;
     const entry = rows[found.index];
-    const clean = cleanEditText(req?.text, { shot: entry.source === "shot" || entry.source === "mark" });
+    const clean = entry.source === "note" ? cleanNoteText(req?.text) : cleanEditText(req?.text, { shot: entry.source === "shot" || entry.source === "mark" });
     if (!clean.ok) return clean;
     const before = entry.text;
     entry.text = clean.text;
@@ -319,6 +321,30 @@ class RecorderSession {
   }
 
   /**
+   * Add a note (Markdown text the user typed) at `timestamp` ms into the meeting (default: now). A time later than what has been
+   * recorded so far (plus 5 seconds) is refused. Kept out of #transcript like the images; the text can be edited through editEntry.
+   * @returns {{ok: true, entry: object} | {ok: false, error: string}}
+   */
+  addNote({ text, author, timestamp } = {}) {
+    const elapsed = Date.now() - this.#startTime;
+    const at = timestamp === undefined || timestamp === null ? elapsed : Number(timestamp);
+    if (!Number.isFinite(at) || at < 0) return { ok: false, error: "The time is not valid." };
+    if (at > latestNoteMs(elapsed)) return { ok: false, error: "That time is later than the recording so far." };
+    const made = noteEntry({ text, author, timestamp: at });
+    if (!made.ok) return made;
+    this.#userNotes.push(made.entry);
+    return made;
+  }
+
+  /** Delete one note (by uid) of the running recording. @returns {{ok: true} | {ok: false, error: string}} */
+  removeNote(uid) {
+    const at = typeof uid === "string" && uid ? this.#userNotes.findIndex((e) => e.uid === uid) : -1;
+    if (at < 0) return { ok: false, error: "That note is no longer in the recording." };
+    this.#userNotes.splice(at, 1);
+    return { ok: true };
+  }
+
+  /**
    * Attach the text read from a screenshot (ocr.js) to its row, by image file name. The text is tidied and capped again here
    * (never trusted); "" records that the image was read and held nothing, so it is not read twice. A row that was deleted
    * meanwhile is simply not found. A timed screenshot has a row only with recorder.screenshotsInline.
@@ -333,7 +359,7 @@ class RecorderSession {
 
   /** Captions, chat, speech-to-text and manual image rows in time order, as written to disk. */
   merged() {
-    return [...this.#transcript, ...this.#asr, ...this.#manual, ...this.#marks].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    return [...this.#transcript, ...this.#asr, ...this.#manual, ...this.#marks, ...this.#userNotes].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   }
 
   /**
@@ -435,7 +461,7 @@ class RecorderSession {
   }
 
   checkpoint() {
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#shots.length === 0) return;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#userNotes.length === 0 && this.#shots.length === 0) return;
     this.open();
     writeFileAtomic(path.join(this.#dir, "transcript.md"), this.#markdown());
     if (this.#brief) writeFileAtomic(path.join(this.#dir, "brief.md"), `# Pre-meeting brief\n\n${this.#brief}\n`);
@@ -486,7 +512,7 @@ class RecorderSession {
     this.#nameFromParticipants(selfName);
     this.#state = "complete";
     this.#renameForLateTitle();
-    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#shots.length === 0) return null;
+    if (!this.#dir && this.#transcript.length === 0 && this.#asr.length === 0 && this.#manual.length === 0 && this.#marks.length === 0 && this.#userNotes.length === 0 && this.#shots.length === 0) return null;
     this.checkpoint();
     return this.#dir;
   }

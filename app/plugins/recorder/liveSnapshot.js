@@ -6,6 +6,7 @@ const { msToTimestamp } = require("./format");
 
 const MAX_ROWS = 200;
 const MAX_TEXT = 2000;
+const MAX_NOTE_TEXT = 8000; // a note is shown whole: the panel offers to edit it
 const THROTTLE_MS = 1000;
 
 const { SHOT_FILE } = require("./snap/entry");
@@ -24,20 +25,23 @@ function withShotSrc(rows, dir) {
 
 /** The last `max` transcript rows in the shape the live panel shows: text cut to `maxText`, source "caption" | "chat" | "asr". */
 function windowRows(transcript, max = MAX_ROWS, maxText = MAX_TEXT) {
-  return transcript.slice(-max).map((e) => ({
-    ...(e.uid ? { uid: e.uid } : {}),
-    ...(e.corrected === true ? { corrected: true } : {}),
-    ...(String(e.text ?? "").length > maxText ? { cut: true } : {}), // shown shortened, so the panel must not offer to edit it
-    elapsed: e.elapsed || msToTimestamp(e.timestamp),
-    author: String(e.author ?? "").slice(0, 200),
-    text: String(e.text ?? "").slice(0, maxText),
-    source: e.source || "caption",
-    ...(shotFileOf(e) ? { shot: shotFileOf(e) } : {}),
-    ...(e.auto === true && e.source === "shot" ? { auto: true } : {}),
-    ...(Array.isArray(e.attachments) && e.attachments.length > 0 ? { attachments: e.attachments.slice(0, 20) } : {}),
-    ...(Number.isFinite(e.sentAt) ? { sentAt: e.sentAt } : {}),
-    ...(e.replyTo ? { replyTo: String(e.replyTo).slice(0, 300) } : {}),
-  }));
+  return transcript.slice(-max).map((e) => {
+    const cap = e.source === "note" ? Math.max(maxText, MAX_NOTE_TEXT) : maxText;
+    return {
+      ...(e.uid ? { uid: e.uid } : {}),
+      ...(e.corrected === true ? { corrected: true } : {}),
+      ...(String(e.text ?? "").length > cap ? { cut: true } : {}), // shown shortened, so the panel must not offer to edit it
+      elapsed: e.elapsed || msToTimestamp(e.timestamp),
+      author: String(e.author ?? "").slice(0, 200),
+      text: String(e.text ?? "").slice(0, cap),
+      source: e.source || "caption",
+      ...(shotFileOf(e) ? { shot: shotFileOf(e) } : {}),
+      ...(e.auto === true && e.source === "shot" ? { auto: true } : {}),
+      ...(Array.isArray(e.attachments) && e.attachments.length > 0 ? { attachments: e.attachments.slice(0, 20) } : {}),
+      ...(Number.isFinite(e.sentAt) ? { sentAt: e.sentAt } : {}),
+      ...(e.replyTo ? { replyTo: String(e.replyTo).slice(0, 300) } : {}),
+    };
+  });
 }
 
 /**

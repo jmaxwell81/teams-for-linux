@@ -125,7 +125,7 @@ function liveDoc(meeting, entries) {
     const time = e.elapsed || "";
     if (typeof e.ocr === "string" && e.ocr.trim()) ocr.push({ index, uid: e.uid, time, text: e.ocr.slice(0, 2000) });
     if (e.source === "shot" && !e.text) return;
-    const who = e.source === "shot" ? "(screenshot)" : e.source === "mark" ? "(bookmark)" : `${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}:`;
+    const who = e.source === "shot" ? "(screenshot)" : e.source === "mark" ? "(bookmark)" : e.source === "note" ? "(note added by the user)" : `${e.source === "chat" ? "(chat) " : ""}${e.author || "Unknown"}:`;
     rows.push({ index, uid: e.uid, time, text: `${who} ${e.text || ""}`.trim() });
   });
   return { dir: meeting.dir ?? "", folder: meeting.dir ? meeting.dir.split(/[\\/]/).pop() : "live", title: meeting.title || "This meeting", date: meeting.startTime ? new Date(meeting.startTime).toISOString() : "", kind: "meeting", rows, ocr, summary: "", notes: meeting.notes ?? "" };

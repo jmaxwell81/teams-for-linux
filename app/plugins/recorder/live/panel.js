@@ -120,7 +120,7 @@
   const ARM_MS = 4000;
   function paintDelete(b, uid, elapsed) {
     const on = armed?.uid === uid;
-    const what = b.dataset.kind === "mark" ? "bookmark" : "screenshot";
+    const what = b.dataset.kind === "mark" ? "bookmark" : b.dataset.kind === "note" ? "note" : "screenshot";
     b.textContent = on ? "Delete?" : "Delete";
     b.setAttribute("aria-label", on ? `Press again to delete the ${what} at ${elapsed}` : `Delete the ${what} at ${elapsed}`);
     b.classList.toggle("armed", on);
@@ -136,7 +136,7 @@
     const b = el("button", "edit-btn del-btn", "Delete");
     b.type = "button";
     b.dataset.kind = r.source;
-    b.title = r.source === "mark" ? "Delete this bookmark" : "Delete this screenshot";
+    b.title = r.source === "mark" ? "Delete this bookmark" : r.source === "note" ? "Delete this note" : "Delete this screenshot";
     paintDelete(b, r.uid, r.elapsed);
     b.addEventListener("click", async (event) => {
       event.stopPropagation();
@@ -151,7 +151,7 @@
       b.disabled = true;
       let res;
       try {
-        res = await (r.source === "mark" ? api.deleteBookmark(r.uid) : api.deleteShot(r.uid));
+        res = await (r.source === "mark" ? api.deleteBookmark(r.uid) : r.source === "note" ? api.deleteNote(r.uid) : api.deleteShot(r.uid));
       } catch {
         res = { ok: false, error: "Could not delete." };
       }
@@ -164,11 +164,17 @@
     return b;
   }
 
+  // A note's text is Markdown (MiniMarkdown builds DOM nodes, never HTML); every other row is plain text with its addresses as links.
+  function textNode(r, text) {
+    if (r.source === "note") return window.MiniMarkdown.render(el("div", "text md"), text);
+    return window.Linkify.fill(el("div", "text"), text);
+  }
+
   function row(r) {
     const e = el("div", `row ${r.source === "mark" ? "bookmark" : r.source}${r.auto ? " auto" : ""}`);
     if (r.uid) e.dataset.uid = r.uid;
     const head = el("div", "row-head");
-    head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.source === "mark" ? "\u{1F516} Bookmark" : r.author || "Unknown"), el("span", "time", r.elapsed));
+    head.append(el("span", "author", r.source === "shot" ? "\u{1F4F7} Screenshot" : r.source === "mark" ? "\u{1F516} Bookmark" : r.source === "note" ? `\u{1F4DD} ${r.author || "Note"}` : r.author || "Unknown"), el("span", "time", r.elapsed));
     if (r.corrected) {
       const mark = el("span", "mark", "\u270E");
       mark.title = "corrected by you";
@@ -178,16 +184,17 @@
     }
     if (r.source === "chat") head.append(el("span", "tag", r.sentAt ? `chat ${new Date(r.sentAt).toTimeString().slice(0, 5)}` : "chat"));
     else if (r.source === "asr") head.append(el("span", "tag", "speech-to-text"));
-    if (r.uid && (r.source === "shot" || r.source === "mark")) head.append(deleteButton(r));
+    else if (r.source === "note") head.append(el("span", "tag", "note"));
+    if (r.uid && (r.source === "shot" || r.source === "mark" || r.source === "note")) head.append(deleteButton(r));
     if (r.uid && !r.cut) {
       const pencil = el("button", "edit-btn", "Edit");
       pencil.type = "button";
       pencil.title = "Edit this line (or double-click it)";
-      pencil.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}`);
+      pencil.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : r.source === "note" ? "note" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}`);
       head.append(pencil);
     }
     if (r.replyTo) e.append(el("div", "reply", `↪ ${r.replyTo}`));
-    e.append(head, window.Linkify.fill(el("div", "text"), r.text));
+    e.append(head, textNode(r, r.text));
     if (r.src) e.append(r.auto && !recentAuto.has(r.src) ? oldShotButton(r) : shotThumb(r));
     if (r.attachments?.length) e.append(el("div", "files", `📎 ${r.attachments.join(", ")}`));
     return e;
@@ -259,13 +266,14 @@
     const ta = el("textarea", "edit-box");
     ta.value = r.text;
     ta.rows = 1;
-    ta.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}. Enter saves, Shift+Enter adds a line, Escape cancels.`);
+    ta.setAttribute("aria-label", `Edit the ${r.source === "shot" ? "caption" : r.source === "mark" ? "bookmark label" : r.source === "note" ? "note" : "line"} by ${r.author || "Unknown"} at ${r.elapsed}. ${r.source === "note" ? "Ctrl+Enter saves, Enter adds a line" : "Enter saves, Shift+Enter adds a line"}, Escape cancels.`);
     const err = el("div", "edit-err");
     err.setAttribute("role", "alert");
     err.hidden = true;
     text.replaceWith(ta);
     ta.after(err);
     const ed = (editing = { uid: r.uid, node, ta, err, original: r.text, busy: false });
+    const saveKey = r.source === "note" ? (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) : (e) => e.key === "Enter" && !e.shiftKey; // a note is multi-line Markdown: Enter adds a line
     const fit = () => {
       ta.style.height = "auto";
       ta.style.height = `${ta.scrollHeight}px`;
@@ -273,7 +281,7 @@
     ta.addEventListener("input", fit);
     ta.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (saveKey(e)) {
         e.preventDefault();
         commit(ed, true);
       } else if (e.key === "Escape") {
@@ -532,6 +540,9 @@
     if ($("pull-out").textContent !== "Reading the notes...") $("btn-notes").disabled = !live.recording;
     if (!clearBusy) $("btn-clear").disabled = !live.recording;
     $("btn-mark").disabled = !live.recording;
+    $("btn-note").disabled = !live.recording;
+    if (!live.recording && !$("note-box").hidden) closeNote();
+    noteAuthorDefault = live.noteAuthor || "Note";
     $("btn-toggle").dataset.recording = String(live.recording);
     $("btn-new").hidden = !live.recording;
     $("btn-pause").hidden = !live.recording;
@@ -726,6 +737,44 @@
   });
   markBox.addEventListener("blur", () => {
     if (markUid) saveMarkLabel();
+  });
+  // ── Add note ──────────────────────────────────────────────────────────────
+  // A compact composer inside the panel: Markdown text, a label, Now or a time in this recording, a preview. The main process checks
+  // everything again (a time past the end of the recording so far is refused).
+  let noteAuthorDefault = "Note";
+  let composer = null;
+  function closeNote() {
+    $("note-box").hidden = true;
+    $("btn-note").setAttribute("aria-expanded", "false");
+    if (composer) composer.reset();
+  }
+  $("btn-note").addEventListener("click", () => {
+    if (!composer) {
+      composer = window.NoteComposer.create({
+        host: $("note-box"),
+        live: true,
+        add: async (req) => {
+          const res = await api.addNote(req);
+          if (res?.ok) $("pull-out").textContent = `Note added at ${res.elapsed}.`;
+          return res;
+        },
+        getMaxMs: () => (state?.live.recording ? Date.now() - state.live.startTime : Number.NaN),
+        getAuthor: () => noteAuthorDefault,
+        onAdded: () => {
+          closeNote();
+          $("btn-note").focus();
+        },
+        onCancel: () => {
+          closeNote();
+          $("btn-note").focus();
+        },
+      });
+    }
+    const show = $("note-box").hidden;
+    if (!show) return closeNote();
+    $("note-box").hidden = false;
+    $("btn-note").setAttribute("aria-expanded", "true");
+    composer.open();
   });
   $("btn-notes").addEventListener("click", async () => {
     const button = $("btn-notes");

@@ -9,6 +9,7 @@
   <title>Meeting Recording</title>
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="../vocabDialog.css">
+  <link rel="stylesheet" href="../noteComposer.css">
 </head>
 <body>
   <div class="topbar">
@@ -32,6 +33,7 @@
       <button type="button" class="btn" id="btn-rename" hidden>Rename</button>
       <button type="button" class="btn" id="btn-addimg" hidden title="Add an image to this transcript at the current time. You can also paste (Ctrl+V) or drop an image on the page.">Add image</button>
       <select class="btn" id="summary-template" hidden aria-label="Summary template" title="Template used when you press Summarize"></select>
+      <button type="button" class="btn" id="btn-note" hidden title="Add a note (Markdown) to this transcript at the playhead or at a time you type. It is saved with the recording and used by the summary, search and the pack.">Add note</button>
       <button type="button" class="btn" id="btn-mark" hidden title="Flag the current playhead position (or the active line) as a bookmark. Bookmarks show as pins on the timeline and the summary leans on them.">Add bookmark</button>
       <button type="button" class="btn" id="btn-summary" hidden>Summarize</button>
       <button type="button" class="btn" id="btn-ocr" hidden>Read text from screenshots</button>
@@ -176,10 +178,12 @@
   <script src="timeline.js"></script>
   <script src="../summaryProgress.js"></script>
   <script src="../vocabDialog.js"></script>
+  <script src="../noteComposer.js"></script>
   <script src="maintenance.js"></script>
   <script src="transcript.js"></script>
   <script src="player.js"></script>
   <script src="bookmarks.js"></script>
+  <script src="notes.js"></script>
   <script src="summary.js"></script>
   <script src="chapters.js"></script>
   <script src="related.js"></script>

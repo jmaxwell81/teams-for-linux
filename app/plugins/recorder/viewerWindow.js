@@ -18,6 +18,7 @@ const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
 const { registerCropIpc } = require("./viewerCropIpc");
+const { MAX_NOTE_CHARS } = require("./notes");
 const { registerChaptersIpc } = require("./viewerChapters");
 const { registerRelatedIpc } = require("./viewerRelated");
 const { loadChapters } = require("./chapters");
@@ -94,6 +95,8 @@ class ViewerWindow {
   #cancelReadText;
   #editEntry;
   #bookmarks;
+  #notes;
+  #getNoteAuthor;
   #vocabulary;
   #getRecentCount;
   #retention;
@@ -123,6 +126,8 @@ class ViewerWindow {
    * @param {(folder: string, onProgress: (p: object) => void) => Promise<object>} [o.readText] - read the text on the recording's screenshots (RecorderManager.readTextFromScreenshots); null when unavailable
    * @param {(folder: string) => boolean} [o.cancelReadText] - stop that run (RecorderManager.cancelReadText)
    * @param {() => {enabled: boolean, maxChunks?: number, summary?: object}} [o.getAskConfig] - recorder.ask and recorder.summary, read at each question
+   * @param {{add: (folder: string, timestamp: number, text: string, author: string) => object, remove: (folder: string, uid: string) => object}} [o.notes] - add and delete notes of the open recording (RecorderManager.addNote / deleteNote)
+   * @param {() => string} [o.getNoteAuthor] - recorder.notes.author, the label the note composer starts with
    * @param {{add: (folder: string, timestamp: number, label: string) => object, remove: (folder: string, uid: string) => object}} [o.bookmarks] - add and delete bookmarks of the open recording (RecorderManager.addBookmark / deleteBookmark)
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
@@ -131,7 +136,7 @@ class ViewerWindow {
    * @param {(folder: string, opts: {force: boolean}) => Promise<object>} [o.makeChapters] - RecorderManager.generateChapters (null: no summary model)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {}, makeChapters = null, insertCompose = null }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, notes = null, getNoteAuthor = () => "Note", readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {}, makeChapters = null, insertCompose = null }) {
     this.#getPackFormat = getPackFormat;
     this.#getPackRedact = getPackRedact;
     this.#makeChapters = makeChapters;
@@ -146,6 +151,8 @@ class ViewerWindow {
     this.#addImage = addImage;
     this.#editEntry = editEntry;
     this.#bookmarks = bookmarks;
+    this.#notes = notes;
+    this.#getNoteAuthor = getNoteAuthor;
     this.#readText = readText;
     this.#cancelReadText = cancelReadText;
     this.#getSaveDir = getSaveDir;
@@ -164,7 +171,7 @@ class ViewerWindow {
       if (!fromViewer(event)) return null;
       if (!this.#folder) return this.#view ? { view: this.#view } : null;
       try {
-        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), openFollow: this.#takeOpenFollow(), canReadText: this.#readText !== null, canSummarize: this.#summarize !== null, canChapters: this.#makeChapters !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
+        return { ...loadFolderData(this.#folder), focusIndex: this.#focusIndex, focus: this.#focus, focusBlock: this.#focus, view: this.#view, openPack: this.#takeOpenPack(), openFollow: this.#takeOpenFollow(), canReadText: this.#readText !== null, canNote: this.#notes !== null, noteAuthor: this.#getNoteAuthor(), canSummarize: this.#summarize !== null, canChapters: this.#makeChapters !== null, ask: this.#getAskConfig().enabled === true && this.#getAskConfig().summary?.enabled === true, templates: this.#listTemplates(), summaryStatus: this.#getSummaryStatus(this.#folder) };
       } catch (error) {
         console.warn("[Recorder] Viewer could not read the recording", { code: error.code });
         return null;
@@ -319,6 +326,23 @@ class ViewerWindow {
     this.#ipc.handle("plugin:recorder:local-viewer-delete-bookmark", (event, uid) => {
       if (!fromViewer(event) || !this.#folder || !this.#bookmarks || !isInsideSaveDir(this.#getSaveDir(), this.#folder) || typeof uid !== "string" || uid.length === 0 || uid.length > 64) return { ok: false, error: "unavailable" };
       const done = this.#bookmarks.remove(this.#folder, uid);
+      return done.ok ? { ok: true } : { ok: false, error: String(done.error ?? "failed") };
+    });
+
+    // Add a note (Markdown text) to the open recording at `at` ms into it. The folder is the one this window was opened on, never a path
+    // from the page; the manager checks the text, the author and the time again (a time past the end of the recording is refused).
+    this.#ipc.handle("plugin:recorder:local-viewer-add-note", (event, req) => {
+      if (!fromViewer(event) || !this.#folder || !this.#notes || !isInsideSaveDir(this.#getSaveDir(), this.#folder)) return { ok: false, error: "unavailable" };
+      if (typeof req?.text !== "string" || req.text.length > MAX_NOTE_CHARS * 2 || (req.author !== undefined && (typeof req.author !== "string" || req.author.length > 200))) return { ok: false, error: "The note is not valid." };
+      if (!Number.isFinite(req.at) || req.at < 0) return { ok: false, error: "The time is not valid." };
+      const done = this.#notes.add(this.#folder, req.at, req.text, req.author);
+      return done.ok ? { ok: true, entry: done.entry } : { ok: false, error: String(done.error ?? "failed") };
+    });
+
+    // Delete one note (by uid) of the open recording.
+    this.#ipc.handle("plugin:recorder:local-viewer-delete-note", (event, uid) => {
+      if (!fromViewer(event) || !this.#folder || !this.#notes || !isInsideSaveDir(this.#getSaveDir(), this.#folder) || typeof uid !== "string" || uid.length === 0 || uid.length > 64) return { ok: false, error: "unavailable" };
+      const done = this.#notes.remove(this.#folder, uid);
       return done.ok ? { ok: true } : { ok: false, error: String(done.error ?? "failed") };
     });
 

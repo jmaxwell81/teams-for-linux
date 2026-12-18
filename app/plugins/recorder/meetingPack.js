@@ -112,7 +112,7 @@ function buildModel({ io, options, now = Date.now }) {
   const transcript = options.transcript
     ? sliceTranscript(meta.transcript, options.fromMs, options.toMs)
         .filter((r) => r && r.source !== "shot" && (r.source === "mark" || text(r.text).trim()))
-        .map((r) => ({ elapsed: text(r.elapsed) || msToTimestamp(num(r.timestamp) ?? 0), author: text(r.author), text: text(r.text) || (r.source === "mark" ? "(flagged this moment)" : "") }))
+        .map((r) => ({ elapsed: text(r.elapsed) || msToTimestamp(num(r.timestamp) ?? 0), author: text(r.author), text: text(r.text) || (r.source === "mark" ? "(flagged this moment)" : ""), ...(r.source === "note" ? { note: true } : {}) }))
     : [];
   // The chapters are the pack's table of contents; with a time range only those inside it are listed.
   let saved = null;
@@ -163,6 +163,12 @@ function cleanMarkdown(value) {
     .replaceAll(/\]\(\s*([^)\s]*)[^)]*\)/g, (m, dest) => (/^(https?:\/\/|mailto:|#)/i.test(dest) ? m : "](#)"));
 }
 
+/** The label of a note row in the pack: it was typed by the user, not spoken. `md` escapes it for Markdown. */
+const noteLabel = (r, md = true) => {
+  const label = `Note added by ${r.author && r.author !== "Note" ? r.author : "you"}`;
+  return md ? mdText(label) : label;
+};
+
 const durationText = (ms) => `${Math.max(1, Math.round(ms / 60000))} min`;
 const dateText = (iso) => (Number.isNaN(Date.parse(iso)) ? "" : new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC");
 const rangeText = (r) => `${r.fromMs === null ? "start" : msToTimestamp(r.fromMs)} to ${r.toMs === null ? "end" : msToTimestamp(r.toMs)}`;
@@ -179,7 +185,10 @@ function buildPackMarkdown(model) {
   if (model.notes) out.push("## Notes", "", cleanMarkdown(model.notes), "");
   if (model.transcript.length > 0) {
     out.push(model.range ? `## Transcript (${mdText(rangeText(model.range))})` : "## Transcript", "");
-    for (const r of model.transcript) out.push(`**[${mdText(r.elapsed)}]** ${r.author ? `**${mdText(r.author)}:** ` : ""}${mdText(r.text)}`, "");
+    for (const r of model.transcript) {
+      if (r.note) out.push(`**[${mdText(r.elapsed)}]** 📝 _${noteLabel(r)}_`, "", ...cleanMarkdown(r.text).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")), "");
+      else out.push(`**[${mdText(r.elapsed)}]** ${r.author ? `**${mdText(r.author)}:** ` : ""}${mdText(r.text)}`, "");
+    }
   }
   if (model.images.length > 0) {
     out.push("## Screenshots", "");
@@ -219,7 +228,7 @@ function markdownToHtml(value) {
   return out.join("\n");
 }
 
-const CSS = "body{font:11pt/1.45 sans-serif;color:#111;margin:0}h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:18pt 0 6pt;border-bottom:1px solid #ccc}h3{font-size:12pt;margin:10pt 0 4pt}.meta{color:#555;font-size:10pt}.row{margin:0 0 5pt;overflow-wrap:anywhere}.t{color:#555}figure{margin:10pt 0;break-inside:avoid}img{max-width:100%;max-height:230mm}figcaption{font-size:9pt;color:#555}footer{margin-top:18pt;color:#777;font-size:9pt}";
+const CSS = "body{font:11pt/1.45 sans-serif;color:#111;margin:0}h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:18pt 0 6pt;border-bottom:1px solid #ccc}h3{font-size:12pt;margin:10pt 0 4pt}.meta{color:#555;font-size:10pt}.row{margin:0 0 5pt;overflow-wrap:anywhere}.note blockquote{margin:2pt 0 0 6pt;padding-left:8pt;border-left:2px solid #ccc}.note p,.note ul{margin:2pt 0}.t{color:#555}figure{margin:10pt 0;break-inside:avoid}img{max-width:100%;max-height:230mm}figcaption{font-size:9pt;color:#555}footer{margin-top:18pt;color:#777;font-size:9pt}";
 
 /**
  * A complete, self-contained HTML page of the pack. Its CSP allows only inline style and file: images; there is no script.
@@ -236,7 +245,10 @@ function buildPackHtml(model, imageUrl) {
   if (model.notes) body.push("<h2>Notes</h2>", markdownToHtml(model.notes));
   if (model.transcript.length > 0) {
     body.push(`<h2>${model.range ? `Transcript (${escapeHtml(rangeText(model.range))})` : "Transcript"}</h2>`);
-    for (const r of model.transcript) body.push(`<div class="row"><span class="t">[${escapeHtml(r.elapsed)}]</span> ${r.author ? `<strong>${escapeHtml(r.author)}:</strong> ` : ""}${escapeHtml(r.text)}</div>`);
+    for (const r of model.transcript) {
+      if (r.note) body.push(`<div class="row note"><span class="t">[${escapeHtml(r.elapsed)}]</span> 📝 <em>${escapeHtml(noteLabel(r, false))}</em><blockquote>${markdownToHtml(r.text)}</blockquote></div>`);
+      else body.push(`<div class="row"><span class="t">[${escapeHtml(r.elapsed)}]</span> ${r.author ? `<strong>${escapeHtml(r.author)}:</strong> ` : ""}${escapeHtml(r.text)}</div>`);
+    }
   }
   const shots = model.images.filter((i) => isPackImage(i.file));
   if (shots.length > 0) {

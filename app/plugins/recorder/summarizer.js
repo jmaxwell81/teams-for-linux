@@ -20,6 +20,8 @@ const MAX_ANSWER_TOKENS = 4096;
 /** One prompt line; chat rows are tagged and carry their attachment names so the summary can mention them. */
 function promptLine(e) {
   // An image the user added by hand: the model cannot see it, but the caption says what was on screen.
+  // Text the user typed into the transcript: said to the model as such, on one line so it cannot pose as a spoken row.
+  if (e.source === "note") return `[${e.elapsed || ""}] (NOTE ADDED BY THE USER, not spoken in the meeting: ${String(e.text ?? "").replaceAll(/\s+/g, " ").trim().slice(0, 1500)})`;
   if (e.source === "mark") return `[${e.elapsed || ""}] (the user flagged this moment${e.text ? `: ${e.text}` : ""})`;
   if (e.source === "shot") return `[${e.elapsed || ""}] (screenshot${e.text ? `: ${e.text}` : ""})`;
   const files = Array.isArray(e.attachments) && e.attachments.length > 0 ? ` [attached: ${e.attachments.join(", ")}]` : "";
@@ -62,7 +64,7 @@ SCREENSHOT_TEXT>>>
 }
 
 function participantsOf(meta) {
-  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot" && e.source !== "mark").map((e) => e.author).filter(Boolean))];
+  return meta.participants?.length ? meta.participants : [...new Set(meta.transcript.filter((e) => e.source !== "shot" && e.source !== "mark" && e.source !== "note").map((e) => e.author).filter(Boolean))];
 }
 
 /** The opening line(s) of each analyst prompt, the one place the role and the template's instruction are composed. */

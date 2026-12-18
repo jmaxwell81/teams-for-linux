@@ -94,6 +94,9 @@ module.exports = {
         "bookmarks": {
           "shortcut": "Ctrl+Alt+B"
         },
+        "notes": {
+          "author": "Note"
+        },
         "snap": {
           "enabled": true,
           "backend": "auto",
@@ -371,6 +374,10 @@ module.exports = {
           "type": "string",
           "describe": "Global shortcut that flags the current moment of the running recording as a bookmark (no label; add one later by editing the row, or use Mark in the live panel to type one). Bookmarks show in the live panel, transcript.md and the viewer timeline, and the summary leans on them. Default Ctrl+Alt+B; empty turns it off. Skipped when another Teams II feature or application already uses it."
         },
+        "notes.author": {
+          "type": "string",
+          "describe": "The label on a note you add to a transcript with Add note (the live panel or the viewer): shown on the row and in transcript.md, for example your name. Default \"Note\". The Add note box remembers a label you type there and starts with this one."
+        },
         "snap.enabled": {
           "type": "boolean",
           "describe": "Let you add screenshots to a recording by hand (live panel buttons, Plugins > Meeting recorder > Screenshot, the shortcuts below). The image is saved beside the transcript (manual-0001.png) and shown inline in transcript.md and the viewer, at the time you took it. Default on."
@@ -509,6 +516,12 @@ module.exports = {
             "title": "Bookmarks",
             "fields": [
               "recorder.bookmarks.shortcut"
+            ]
+          },
+          {
+            "title": "Notes added by hand",
+            "fields": [
+              "recorder.notes.author"
             ]
           },
           {
@@ -812,6 +825,10 @@ module.exports = {
         "allowEmpty": true,
         "label": "Region shortcut",
         "note": "Default Ctrl+Alt+S, restart to apply. Empty turns it off."
+      },
+      "recorder.notes.author": {
+        "label": "Label on notes you add",
+        "note": "Add note in the live panel and the viewer uses it as the author of a note."
       },
       "recorder.snap.fullShortcut": {
         "widget": "shortcut",

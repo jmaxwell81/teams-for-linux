@@ -21,7 +21,8 @@ const { CallTracker, describeCall, DEFAULT_GRACE_MS } = require("./callState");
 const { windowRows, withShotSrc, throttle } = require("./liveSnapshot");
 const ChatArchiveManager = require("./chatArchiveManager");
 const { execFile } = require("node:child_process");
-const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, setOcrInFinishedRecording, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording } = require("./snap/store");
+const { addToFinishedRecording, editInFinishedRecording, removeShotFromFinishedRecording, setOcrInFinishedRecording, addBookmarkToFinishedRecording, removeBookmarkFromFinishedRecording, addNoteToFinishedRecording, removeNoteFromFinishedRecording } = require("./snap/store");
+const { cleanAuthor } = require("./notes");
 const { createOcr, MISSING_HINT } = require("./ocr");
 const { readRecordingScreenshots } = require("./ocrBatch");
 const { describeRegion } = require("./snap/geometry");
@@ -540,6 +541,7 @@ class RecorderManager {
     };
     const s = this.#session;
     options.catchUpSeconds = this.catchUpSeconds();
+    options.noteAuthor = this.noteAuthor();
     options.inCall = this.isInCall();
     options.captionWarning = this.isRecording() ? this.#watchdog.warning : "";
     options.summary = this.getSummaryStatus(s ? s.dir : this.#lastFolder);
@@ -790,6 +792,66 @@ class RecorderManager {
     } catch (error) {
       return { ok: false, error: error.message };
     }
+  }
+
+  /**
+   * Add a note (Markdown text the user typed) to the running recording, now or at `timestamp` ms into it, or (with `folder`, the
+   * one open in the viewer) to a finished recording at `timestamp`. The text, the author label and the time are checked again
+   * here (notes.js); a time later than what is recorded so far is refused. Nothing is added when no recording is running and no folder is given.
+   * @returns {{ok: true, recording: boolean, entry: object} | {ok: false, error: string}}
+   */
+  addNote({ text, author, folder = null, timestamp } = {}) {
+    const s = this.#session;
+    const by = author ?? this.noteAuthor();
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const done = s.addNote({ text, author: by, ...(Number.isFinite(timestamp) ? { timestamp } : {}) });
+        if (!done.ok) return done;
+        s.checkpoint();
+        this.#notifyLive.flush();
+        return { ok: true, recording: true, entry: done.entry };
+      }
+      if (!folder) return { ok: false, error: "No recording is running." };
+      const done = addNoteToFinishedRecording({ folder, saveDir: this.getSaveDir(), text, author: by, timestamp: Number.isFinite(timestamp) ? timestamp : 0 });
+      if (!done.ok) return done;
+      if (folder === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false, entry: done.entry };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /** Delete one note (by uid) from the running recording, or from a finished one (`folder`, else the one just saved). */
+  deleteNote(uid, { folder = null } = {}) {
+    const s = this.#session;
+    try {
+      if (s && (!folder || folder === s.dir)) {
+        const done = s.removeNote(uid);
+        if (!done.ok) return done;
+        s.checkpoint();
+        this.#notifyLive.flush();
+        return { ok: true, recording: true };
+      }
+      const target = folder ?? this.#lastFolder;
+      if (!target) return { ok: false, error: "No recording to change." };
+      const done = removeNoteFromFinishedRecording({ folder: target, saveDir: this.getSaveDir(), uid });
+      if (!done.ok) return done;
+      if (target === this.#lastFolder && this.#finished) {
+        this.#finished = { ...this.#finished, rows: windowRows(done.transcript) };
+        this.#notifyLive.flush();
+      }
+      return { ok: true, recording: false };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /** recorder.notes.author: the label on notes typed into a transcript (default "Note"). */
+  noteAuthor() {
+    return cleanAuthor(this.#config.notes?.author);
   }
 
   // ── Retention (recorder.retention.*, see retentionSweep.js) ───────────────

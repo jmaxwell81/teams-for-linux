@@ -73,11 +73,12 @@
     clearTimeout(armed.timer);
     armed = null;
     const entry = S.data.meta.transcript[Number(row.dataset.idx)];
-    const res = await window.recorderViewer.deleteBookmark(entry?.uid).catch(() => ({ ok: false, error: "failed" }));
+    const isNote = entry?.source === "note";
+    const res = await (isNote ? window.recorderViewer.deleteNote(entry?.uid) : window.recorderViewer.deleteBookmark(entry?.uid)).catch(() => ({ ok: false, error: "failed" }));
     if (res?.ok) await refresh();
     else {
       b.classList.remove("armed");
-      $("meta-line").textContent = `Could not delete the bookmark: ${res?.error || "failed"}`;
+      $("meta-line").textContent = `Could not delete the ${isNote ? "note" : "bookmark"}: ${res?.error || "failed"}`;
     }
   });
 

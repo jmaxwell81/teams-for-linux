@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   pickImage: (caption) => ipcRenderer.invoke("plugin:recorder:local-viewer-pick-image", String(caption ?? "")),
   editEntry: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-edit-entry", { uid: req?.uid, index: req?.index, expected: req?.expected, text: req?.text }),
   addBookmark: (ms, label) => ipcRenderer.invoke("plugin:recorder:local-viewer-add-bookmark", Number(ms), String(label ?? "")),
+  addNote: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-add-note", { text: req?.text, author: req?.author, at: Number(req?.at) }),
+  deleteNote: (uid) => ipcRenderer.invoke("plugin:recorder:local-viewer-delete-note", String(uid ?? "")),
   deleteBookmark: (uid) => ipcRenderer.invoke("plugin:recorder:local-viewer-delete-bookmark", String(uid ?? "")),
   vocabulary: (op, req) => ipcRenderer.invoke("plugin:recorder:local-viewer-vocabulary", String(op), req),
   onSummary: (callback) => {

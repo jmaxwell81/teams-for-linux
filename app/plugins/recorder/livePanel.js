@@ -6,10 +6,11 @@ const path = require("node:path");
 const { PanelHost } = require("../panelHost");
 const { validMonitorSpec, validPickerPercent } = require("./snap/displays");
 const { validateRegion, describeRegion } = require("./snap/geometry");
+const { MAX_NOTE_CHARS } = require("./notes");
 
 const PAGE_DIR = path.join(__dirname, "live");
 // Every channel #registerIpc handles; a test keeps this list honest.
-const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-clear", "plugin:recorder:local-live-pause", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel", "plugin:recorder:local-live-add-bookmark", "plugin:recorder:local-live-delete-bookmark", "plugin:recorder:local-live-brief-dismiss", "plugin:recorder:local-live-open-followup"];
+const CHANNELS = ["plugin:recorder:local-live-get-state", "plugin:recorder:local-live-toggle", "plugin:recorder:local-live-new", "plugin:recorder:local-live-set-option", "plugin:recorder:local-live-open-folder", "plugin:recorder:local-live-open-transcript", "plugin:recorder:local-live-open-pack", "plugin:recorder:local-live-catch-up", "plugin:recorder:local-live-pull-chat", "plugin:recorder:local-live-pull-notes", "plugin:recorder:local-live-clear", "plugin:recorder:local-live-pause", "plugin:recorder:local-live-archive-chat", "plugin:recorder:local-live-set-pinned", "plugin:recorder:local-live-set-width", "plugin:recorder:local-live-hide", "plugin:recorder:local-live-handle-ready", "plugin:recorder:local-live-handle-open", "plugin:recorder:local-live-snap", "plugin:recorder:local-live-choose-region", "plugin:recorder:local-live-cancel-summary", "plugin:recorder:local-live-edit", "plugin:recorder:local-live-delete-shot", "plugin:recorder:local-live-vocabulary", "plugin:recorder:local-live-ask", "plugin:recorder:local-live-ask-cancel", "plugin:recorder:local-live-add-bookmark", "plugin:recorder:local-live-delete-bookmark", "plugin:recorder:local-live-add-note", "plugin:recorder:local-live-delete-note", "plugin:recorder:local-live-brief-dismiss", "plugin:recorder:local-live-open-followup"];
 const HIDE_SETTLE_MS = 250; // the panel must be off screen before a grab
 const SNAP_MODES = new Set(["region", "full", "teams", "clipboard", "saved"]);
 // The switches the panel may change, with the settings path each one writes and how its value is checked.
@@ -357,6 +358,20 @@ class RecorderLivePanel {
     ipcMain.handle("plugin:recorder:local-live-delete-bookmark", (event, uid) => {
       if (!mine(event) || typeof uid !== "string" || uid.length === 0 || uid.length > 64) return { ok: false, error: "denied" };
       return this.#recorder.deleteBookmark(uid);
+    });
+    // Add a note (Markdown text) to the running recording, now (no `at`) or at `at` ms into it. The manager checks the text, the author and the time again.
+    ipcMain.handle("plugin:recorder:local-live-add-note", (event, req) => {
+      if (!mine(event)) return { ok: false, error: "denied" };
+      if (typeof req?.text !== "string" || req.text.length > MAX_NOTE_CHARS * 2 || (req.author !== undefined && (typeof req.author !== "string" || req.author.length > 200))) return { ok: false, error: "denied" };
+      if (req.at !== undefined && req.at !== null && (!Number.isFinite(req.at) || req.at < 0)) return { ok: false, error: "The time is not valid." };
+      if (!this.#recorder.isRecording()) return { ok: false, error: "No recording is running." };
+      const done = this.#recorder.addNote({ text: req.text, author: req.author, ...(Number.isFinite(req.at) ? { timestamp: req.at } : {}) });
+      return done.ok ? { ok: true, elapsed: done.entry.elapsed, uid: done.entry.uid } : done;
+    });
+    // Delete one note row (named by its uid) from the running or the just-saved recording.
+    ipcMain.handle("plugin:recorder:local-live-delete-note", (event, uid) => {
+      if (!mine(event) || typeof uid !== "string" || uid.length === 0 || uid.length > 64) return { ok: false, error: "denied" };
+      return this.#recorder.deleteNote(uid);
     });
     // The names-and-terms list: op is list, add, update, remove or bulk (see RecorderManager.vocabulary).
     ipcMain.handle("plugin:recorder:local-live-vocabulary", (event, op, req) => {

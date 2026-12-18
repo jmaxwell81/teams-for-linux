@@ -90,6 +90,8 @@ exports.activate = (ctx) => {
     addImage: (folder, bytes, caption) => manager.addManualShot(bytes, { folder, caption, quiet: true }),
     editEntry: (folder, req) => manager.editEntry(req, { folder }),
     bookmarks: { add: (folder, timestamp, label) => manager.addBookmark({ folder, timestamp, label }), remove: (folder, uid) => manager.deleteBookmark(uid, { folder }) },
+    notes: { add: (folder, timestamp, text, author) => manager.addNote({ folder, timestamp, text, author }), remove: (folder, uid) => manager.deleteNote(uid, { folder }) },
+    getNoteAuthor: () => manager.noteAuthor(),
     readText: (folder, onProgress) => manager.readTextFromScreenshots(folder, onProgress),
     cancelReadText: (folder) => manager.cancelReadText(folder),
     vocabulary: (op, req) => manager.vocabulary(op, req),

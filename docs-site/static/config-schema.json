@@ -2103,6 +2103,9 @@
         "bookmarks": {
           "shortcut": "Ctrl+Alt+B"
         },
+        "notes": {
+          "author": "Note"
+        },
         "snap": {
           "enabled": true,
           "backend": "auto",
@@ -2495,6 +2498,12 @@
           "type": "string",
           "default": "Ctrl+Alt+B",
           "description": "Global shortcut that flags the current moment of the running recording as a bookmark (no label; add one later by editing the row, or use Mark in the live panel to type one). Bookmarks show in the live panel, transcript.md and the viewer timeline, and the summary leans on them. Default Ctrl+Alt+B; empty turns it off. Skipped when another Teams II feature or application already uses it."
+        },
+        {
+          "path": "notes.author",
+          "type": "string",
+          "default": "Note",
+          "description": "The label on a note you add to a transcript with Add note (the live panel or the viewer): shown on the row and in transcript.md, for example your name. Default \"Note\". The Add note box remembers a label you type there and starts with this one."
         },
         {
           "path": "snap.enabled",
