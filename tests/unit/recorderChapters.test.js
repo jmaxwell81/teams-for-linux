@@ -184,3 +184,19 @@ describe('chapters elsewhere', () => {
 		assert.deepStrictEqual(T.chapterSpans(chapters, 30 * MIN), [5 * MIN, 25 * MIN]);
 	});
 });
+
+describe('chapterRowIndex', () => it('opens a chapter on its first spoken row, skipping screenshots', () => {
+	const T = require('../../app/plugins/recorder/viewer/timeline');
+	const rows = [
+		{ source: 'asr', timestamp: 1000 },
+		{ source: 'shot', timestamp: 5000 },
+		{ source: 'caption', timestamp: 9000 },
+		{ source: 'caption', timestamp: 12000 },
+	];
+	assert.strictEqual(T.chapterRowIndex(rows, 0), 0);
+	assert.strictEqual(T.chapterRowIndex(rows, 4000), 2, 'the screenshot at 5 s is not a row to land on');
+	assert.strictEqual(T.chapterRowIndex(rows, 9000), 2);
+	assert.strictEqual(T.chapterRowIndex(rows, 99000), 3, 'after the last line: the last line');
+	assert.strictEqual(T.chapterRowIndex([{ source: 'shot', timestamp: 1 }], 0), -1);
+	assert.strictEqual(T.chapterRowIndex([], 0), -1);
+}));

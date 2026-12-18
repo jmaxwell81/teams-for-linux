@@ -70,7 +70,18 @@
     return chapters.map((c, i) => Math.max(1, (i + 1 < chapters.length ? chapters[i + 1].startMs : end) - c.startMs));
   }
 
-  const api = { pinPercent, entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds, chapterIndexAt, chapterSpans };
+  /** The transcript row a chapter starting at ms opens on: the first spoken or typed row (not a screenshot) at or after it, else the last such row; -1 when there is none. */
+  function chapterRowIndex(rows, ms) {
+    let last = -1;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].source === "shot") continue;
+      if ((rows[i].timestamp || 0) >= ms) return i;
+      last = i;
+    }
+    return last;
+  }
+
+  const api = { chapterRowIndex, pinPercent, entryIndexAt, closestShotIndex, shotIndexAt, audioSeconds, chapterIndexAt, chapterSpans };
   root.RecorderTimeline = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window === "undefined" ? globalThis : window);

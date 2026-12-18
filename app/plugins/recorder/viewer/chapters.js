@@ -17,12 +17,25 @@
     $("chapters-note").textContent = text || "";
   };
 
-  /** Jump to a chapter: the first transcript line at or after its start (which also seeks the audio), else the audio alone. */
+  /** Jump to a chapter: the transcript opens on its first line at or after the chapter's start (scrolled to the top of the list, search filter cleared), the audio seeks there, else the audio alone. */
   function jump(ms) {
     const rows = S.data.meta.transcript;
-    const idx = rows.findIndex((e) => e.source !== "shot" && (e.timestamp || 0) >= ms);
-    if (idx >= 0) fns.seekTo(idx);
-    else if (S.data.audioUrl) {
+    const idx = T.chapterRowIndex(rows, ms);
+    if (idx >= 0) {
+      const search = $("search-input");
+      if (search.value) {
+        search.value = "";
+        search.dispatchEvent(new Event("input")); // a filter would hide the row
+      }
+      $("transcript-panel").hidden = false;
+      fns.seekTo(idx);
+      const row = S.entryEls[idx];
+      if (row) {
+        row.scrollIntoView({ block: "start" }); // seekTo only brings it into view; a chapter should open at the top
+        row.classList.add("flash");
+        setTimeout(() => row.classList.remove("flash"), 1800);
+      }
+    } else if (S.data.audioUrl) {
       $("audio").currentTime = T.audioSeconds(ms, S.data.meta.audioOffsetMs);
       $("audio").play().catch(() => {});
     }
