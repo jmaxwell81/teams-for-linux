@@ -18,6 +18,7 @@ const { completeOnce } = require("./summarizer");
 const { registerMaintenanceIpc } = require("./viewerMaintenance");
 const { registerPackIpc } = require("./viewerPack");
 const { registerCropIpc } = require("./viewerCropIpc");
+const { registerDemoIpc } = require("./viewerDemoIpc");
 const { MAX_NOTE_CHARS } = require("./notes");
 const { registerChaptersIpc } = require("./viewerChapters");
 const { registerRelatedIpc } = require("./viewerRelated");
@@ -102,6 +103,7 @@ class ViewerWindow {
   #retention;
   #getPackFormat;
   #getPackRedact;
+  #getDemoConfig;
   #publish;
   #getAskConfig;
   #askAbort = null;
@@ -132,13 +134,15 @@ class ViewerWindow {
    * @param {(op: string, req: object) => object} [o.vocabulary] - the names-and-terms list (RecorderManager.vocabulary)
    * @param {() => string} [o.getPackFormat] - recorder.pack.defaultFormat
    * @param {() => {enabled: boolean, names: string[]}} [o.getPackRedact] - recorder.pack.redact and redactNames
+   * @param {() => object} [o.getDemoConfig] - recorder.demo (maxSteps, tts, video)
    * @param {(msg: object) => void} [o.publish] - AppBus publisher (recorder.pack.ready)
    * @param {(folder: string, opts: {force: boolean}) => Promise<object>} [o.makeChapters] - RecorderManager.generateChapters (null: no summary model)
    * @param {object} [o.search] - the search index service (RecorderManager.searchIndex), for the Meaning search and its status
    */
-  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, notes = null, getNoteAuthor = () => "Note", readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), publish = () => {}, makeChapters = null, insertCompose = null }) {
+  constructor({ getSaveDir, summarize = null, listTemplates = () => [], getSummaryStatus = () => ({ phase: "idle" }), cancelSummary = () => false, getRecentCount = () => 15, addImage = null, editEntry = null, bookmarks = null, notes = null, getNoteAuthor = () => "Note", readText = null, cancelReadText = () => false, vocabulary = null, search = null, getAskConfig = () => ({ enabled: false }), retention = { getRetentionPlan: () => ({ days: 0, count: 0, bytes: 0 }), pruneNow: () => ({ pruned: 0, bytes: 0 }) }, getPackFormat = () => "both", getPackRedact = () => ({ enabled: false, names: [] }), getDemoConfig = () => ({}), publish = () => {}, makeChapters = null, insertCompose = null }) {
     this.#getPackFormat = getPackFormat;
     this.#getPackRedact = getPackRedact;
+    this.#getDemoConfig = getDemoConfig;
     this.#makeChapters = makeChapters;
     this.#insertCompose = insertCompose;
     this.#publish = publish;
@@ -429,6 +433,8 @@ class ViewerWindow {
     registerPackIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getDefaultFormat: this.#getPackFormat, getRedact: this.#getPackRedact, publish: this.#publish });
     // The Crop screenshots dialog's calls (viewerCrop.js).
     registerCropIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir });
+    // The Generate a demo dialog's calls (demo/engine.js).
+    registerDemoIpc({ ipc: this.#ipc, fromViewer, getFolder: () => this.#folder, getSaveDir: this.#getSaveDir, getWindow: () => this.#window, getModel: () => ({ summary: this.#getAskConfig().summary, fetchFn: this.#getAskConfig().fetchFn }), getConfig: this.#getDemoConfig });
     // Meaning search, index status and rebuild (viewerSearchIpc.js).
     registerSearchIpc({ ipc: this.#ipc, fromViewer, getSaveDir: this.#getSaveDir, search: this.#search });
 

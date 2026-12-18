@@ -2082,6 +2082,17 @@
           "redact": false,
           "redactNames": []
         },
+        "demo": {
+          "maxSteps": 20,
+          "tts": {
+            "engine": "auto",
+            "voice": "",
+            "command": ""
+          },
+          "video": {
+            "width": 1280
+          }
+        },
         "ocr": {
           "enabled": false,
           "language": "eng",
@@ -2446,6 +2457,42 @@
           "type": "array",
           "default": [],
           "description": "Names and words Share pack always hides when \"Hide sensitive details\" is on, for example [\"Dana Smith\", \"Project Atlas\"]. Each entry matches as written (whole words, any letter case); add first names as their own entries. Up to 200 entries."
+        },
+        {
+          "path": "demo.maxSteps",
+          "type": "number",
+          "default": 20,
+          "description": "Generate a demo (recording viewer): the most steps the demo starts with, 3 to 40; the dialog can change it per demo. Each step is one key screenshot with a title and a short explanation. Default 20."
+        },
+        {
+          "path": "demo.tts.engine",
+          "type": "string",
+          "default": "auto",
+          "description": "Which offline text-to-speech engine reads the demo video's narration: auto (Piper, then espeak-ng, then recorder.demo.tts.command), piper, espeak-ng or command. Nothing is bundled and nothing is sent anywhere; scripts/setup-demo-tts.sh in the source folder installs Piper and one English voice. Default auto.",
+          "choices": [
+            "auto",
+            "piper",
+            "espeak-ng",
+            "command"
+          ]
+        },
+        {
+          "path": "demo.tts.voice",
+          "type": "string",
+          "default": "",
+          "description": "The voice for the narration: for Piper the path of a voice .onnx file or the name of one in ~/.local/share/teams-ii/tts/voices (default en_US-lessac-medium); for espeak-ng a voice name such as en-us. Empty uses the default."
+        },
+        {
+          "path": "demo.tts.command",
+          "type": "string",
+          "default": "",
+          "description": "Your own text-to-speech command, used when recorder.demo.tts.engine is command (or auto finds no other engine). It must contain {text_file} (a file holding the text) and {out_wav} (the WAV file to write). It is started without a shell: words are split on spaces, quotes group words, nothing is expanded. Example: my-tts --in {text_file} --out {out_wav}. Empty by default."
+        },
+        {
+          "path": "demo.video.width",
+          "type": "number",
+          "default": 1280,
+          "description": "Width in pixels of the demo video (16:9), 640 to 3840. Default 1280."
         },
         {
           "path": "search.mode",

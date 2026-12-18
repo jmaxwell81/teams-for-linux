@@ -40,6 +40,15 @@ contextBridge.exposeInMainWorld("recorderViewer", {
   cropInfo: () => ipcRenderer.invoke("plugin:recorder:local-viewer-crop-info"),
   cropApply: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-crop-apply", { scope: req?.scope, files: Array.isArray(req?.files) ? req.files.map(String) : undefined, fromMs: req?.fromMs ?? null, toMs: req?.toMs ?? null, rect: { x: req?.rect?.x, y: req?.rect?.y, w: req?.rect?.w, h: req?.rect?.h } }),
   cropRestore: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-crop-restore", { scope: req?.scope, files: Array.isArray(req?.files) ? req.files.map(String) : undefined, fromMs: req?.fromMs ?? null, toMs: req?.toMs ?? null }),
+  demoPlan: () => ipcRenderer.invoke("plugin:recorder:local-viewer-demo-plan"),
+  demoGenerate: (req) => ipcRenderer.invoke("plugin:recorder:local-viewer-demo-generate", { range: { startMs: req?.range?.startMs, endMs: req?.range?.endMs }, formats: { markdown: req?.formats?.markdown === true, pdf: req?.formats?.pdf === true, video: req?.formats?.video === true }, narrate: req?.narrate === true, maxSteps: req?.maxSteps, title: req?.title === undefined ? undefined : String(req.title) }),
+  demoCancel: () => ipcRenderer.invoke("plugin:recorder:local-viewer-demo-cancel"),
+  demoOpen: (kind) => ipcRenderer.invoke("plugin:recorder:local-viewer-demo-open", String(kind ?? "")),
+  onDemoProgress: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on("plugin:recorder:viewer-demo-progress", listener);
+    return () => ipcRenderer.removeListener("plugin:recorder:viewer-demo-progress", listener);
+  },
   packOpen: () => ipcRenderer.invoke("plugin:recorder:local-viewer-pack-open"),
   chaptersMake: (force) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-make", force === true),
   chaptersSave: (list) => ipcRenderer.invoke("plugin:recorder:local-viewer-chapters-save", Array.isArray(list) ? list.map((c) => ({ startMs: Number(c?.startMs), title: String(c?.title ?? "") })) : []),
