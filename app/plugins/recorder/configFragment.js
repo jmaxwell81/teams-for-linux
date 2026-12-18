@@ -73,6 +73,17 @@ module.exports = {
           "redact": false,
           "redactNames": []
         },
+        "demo": {
+          "maxSteps": 20,
+          "tts": {
+            "engine": "auto",
+            "voice": "",
+            "command": ""
+          },
+          "video": {
+            "width": 1280
+          }
+        },
         "ocr": {
           "enabled": false,
           "language": "eng",
@@ -338,6 +349,32 @@ module.exports = {
           "type": "array",
           "describe": "Names and words Share pack always hides when \"Hide sensitive details\" is on, for example [\"Dana Smith\", \"Project Atlas\"]. Each entry matches as written (whole words, any letter case); add first names as their own entries. Up to 200 entries."
         },
+        "demo.maxSteps": {
+          "type": "number",
+          "describe": "Generate a demo (recording viewer): the most steps the demo starts with, 3 to 40; the dialog can change it per demo. Each step is one key screenshot with a title and a short explanation. Default 20."
+        },
+        "demo.tts.engine": {
+          "type": "string",
+          "choices": [
+            "auto",
+            "piper",
+            "espeak-ng",
+            "command"
+          ],
+          "describe": "Which offline text-to-speech engine reads the demo video's narration: auto (Piper, then espeak-ng, then recorder.demo.tts.command), piper, espeak-ng or command. Nothing is bundled and nothing is sent anywhere; scripts/setup-demo-tts.sh in the source folder installs Piper and one English voice. Default auto."
+        },
+        "demo.tts.voice": {
+          "type": "string",
+          "describe": "The voice for the narration: for Piper the path of a voice .onnx file or the name of one in ~/.local/share/teams-ii/tts/voices (default en_US-lessac-medium); for espeak-ng a voice name such as en-us. Empty uses the default."
+        },
+        "demo.tts.command": {
+          "type": "string",
+          "describe": "Your own text-to-speech command, used when recorder.demo.tts.engine is command (or auto finds no other engine). It must contain {text_file} (a file holding the text) and {out_wav} (the WAV file to write). It is started without a shell: words are split on spaces, quotes group words, nothing is expanded. Example: my-tts --in {text_file} --out {out_wav}. Empty by default."
+        },
+        "demo.video.width": {
+          "type": "number",
+          "describe": "Width in pixels of the demo video (16:9), 640 to 3840. Default 1280."
+        },
         "search.mode": {
           "type": "string",
           "choices": [
@@ -562,6 +599,16 @@ module.exports = {
               "recorder.pack.defaultFormat",
               "recorder.pack.redact",
               "recorder.pack.redactNames"
+            ]
+          },
+          {
+            "title": "Generate a demo",
+            "fields": [
+              "recorder.demo.maxSteps",
+              "recorder.demo.tts.engine",
+              "recorder.demo.tts.voice",
+              "recorder.demo.tts.command",
+              "recorder.demo.video.width"
             ]
           },
           {
@@ -811,6 +858,42 @@ module.exports = {
       "recorder.pack.redact": {
         "label": "Hide sensitive details in packs"
       },
+      "recorder.demo.maxSteps": {
+        "min": 3,
+        "max": 40,
+        "integer": true,
+        "label": "Most steps in a demo"
+      },
+      "recorder.demo.tts.engine": {
+        "widget": "select",
+        "choices": [
+          "auto",
+          "piper",
+          "espeak-ng",
+          "command"
+        ],
+        "choiceLabels": [
+          "Automatic",
+          "Piper",
+          "espeak-ng",
+          "My own command"
+        ],
+        "label": "Narration engine"
+      },
+      "recorder.demo.tts.voice": {
+        "label": "Narration voice",
+        "allowEmpty": true
+      },
+      "recorder.demo.tts.command": {
+        "label": "Narration command",
+        "allowEmpty": true
+      },
+      "recorder.demo.video.width": {
+        "min": 640,
+        "max": 3840,
+        "integer": true,
+        "label": "Video width"
+      },
       "recorder.livePanel.enabled": {
         "label": "Live transcript panel"
       },
@@ -899,6 +982,11 @@ module.exports = {
       "recorder.pack.defaultFormat",
       "recorder.pack.redact",
       "recorder.pack.redactNames",
+      "recorder.demo.maxSteps",
+      "recorder.demo.tts.engine",
+      "recorder.demo.tts.voice",
+      "recorder.demo.tts.command",
+      "recorder.demo.video.width",
       "recorder.ocr.enabled",
       "recorder.ocr.language",
       "recorder.ocr.maxCharsPerShot",

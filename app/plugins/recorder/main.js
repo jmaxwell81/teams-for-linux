@@ -99,6 +99,7 @@ exports.activate = (ctx) => {
     retention: { getRetentionPlan: () => manager.getRetentionPlan(), pruneNow: () => manager.pruneNow() },
     getPackFormat: () => config.recorder?.pack?.defaultFormat ?? "both",
     getPackRedact: () => ({ enabled: config.recorder?.pack?.redact === true, names: Array.isArray(config.recorder?.pack?.redactNames) ? config.recorder.pack.redactNames : [] }),
+    getDemoConfig: () => config.recorder?.demo ?? {},
     publish: (msg) => manager.publishEvent(msg),
     insertCompose: (text) => manager.insertIntoCompose(text),
     search: manager.searchIndex,

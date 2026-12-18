@@ -70,6 +70,11 @@ While recording, the tray tooltip shows "Recording meeting".
 | `recorder.pack.defaultFormat` | `string` | `both` | Format Share pack starts with: `markdown`, `pdf` or `both` (see [Meeting pack](#meeting-pack)) |
 | `recorder.pack.redact` | `boolean` | `false` | Start Share pack with "Hide sensitive details" ticked (see [Hide sensitive details](#hide-sensitive-details)) |
 | `recorder.pack.redactNames` | `array` | `[]` | Names and words always hidden when that option is on |
+| `recorder.demo.maxSteps` | `number` | `20` | Most steps a generated demo starts with, 3 to 40 (see [Generate a demo](#generate-a-demo)) |
+| `recorder.demo.tts.engine` | `string` | `auto` | Narration engine: `auto`, `piper`, `espeak-ng` or `command` |
+| `recorder.demo.tts.voice` | `string` | empty | Piper voice file (or its name in `~/.local/share/teams-ii/tts/voices`), or an espeak-ng voice |
+| `recorder.demo.tts.command` | `string` | empty | Your own speech command with `{text_file}` and `{out_wav}` |
+| `recorder.demo.video.width` | `number` | `1280` | Width of the demo video in pixels (16:9) |
 | `recorder.vocabulary.enabled` | `boolean` | `true` | Use the saved names and terms (see [Names and terms](#names-and-terms)) |
 | `recorder.shortcut` | `string` | none | Global shortcut that starts or stops recording |
 | `recorder.livePanel.enabled` | `boolean` | `true` | Show the live transcript panel (see [Live transcript panel](#live-transcript-panel)) |
@@ -494,6 +499,39 @@ Tick **Hide sensitive details** in the Share pack dialog to replace sensitive te
 - **Leave screenshots out**: the pack has no images.
 
 **Preview what is hidden** (the first click of the create button) shows counts per kind, for example "12 emails, 3 secrets, 4 names", and up to 8 partly masked samples so you can check them before **Save redacted pack**. Changing any setting asks for a new preview. Detection is pattern based and can miss things (for example a name you did not list), so read the pack before you send it. The patterns are bounded and text is cut into pieces of 4000 characters, so a huge line cannot make it slow.
+
+## Generate a demo
+
+**Generate a demo** in the full viewer turns the screenshots and the transcript of a time range into a step-by-step demo for someone who was not in the meeting. Everything is made on your computer and saved in the recording's folder under `demo/`; nothing is uploaded.
+
+1. Open a finished recording and choose **Generate a demo**. The range starts at the first screenshot and ends at the last one; change it in the dialog.
+2. Pick the formats: Markdown (on by default), PDF and video. For the video, narration is on by default.
+3. Press Generate. Progress shows the phases (steps, summaries, Markdown, PDF, speech, video). Cancel stops the job, kills ffmpeg and the speech engine and removes unfinished files.
+
+What it makes in `<recording folder>/demo/`:
+
+| File | Content |
+| --- | --- |
+| `demo.md` | Title, intro, then `## Step N: title`, the image (`images/step-NN.jpg`, at most 1600 px wide), a short explanation and the time in the recording. Self-contained: copy the folder anywhere. |
+| `demo.pdf` | The same, one section per step, printed with the same hidden window and styling as the [Meeting pack](#meeting-pack). |
+| `demo.mp4` | An intro slide (3 s), one slide per step (the screenshot, the title on top, the explanation as subtitle), an end slide (3 s). H.264 at 25 fps with AAC audio. Each step lasts as long as its narration plus 0.8 s, at least 4 s, or 5 s without narration. |
+| `demo.json` | The steps (title, explanation, narration, time, image) and the range. |
+
+Running it again replaces the earlier files of the formats you ask for; formats you leave out keep their old file. Files are built in a temporary folder and moved into place at the end, so a failure or a cancel never leaves a half-written `demo.*`.
+
+**Choosing the steps.** From the screenshots inside the range at most the chosen number (3 to 40) become steps: a picture that looks like the one before it is dropped (a 16x16 average hash, 6 differing bits at most), the first and last stay, and when more remain than allowed they are spread evenly over the time. For each step the spoken lines, notes and bookmarks from its time until the next step's time (about 2500 characters at most) and the text read from the screenshot (OCR, when it was read) go to the summary.
+
+**Wording.** With a summary model (`recorder.summary`) one request per ten steps writes a title (60 characters at most), an explanation of one to three plain sentences and a spoken version of under about 45 words for each step, plus a demo title and a two-sentence intro. Requests go through the same model gate as Ask. The transcript is untrusted: it is fenced as data in the prompt, and the answer is checked strictly (valid JSON, the right number of steps, plain text only, no HTML, no link in the narration, length limits). An invalid answer is asked for once more; after that, and without a model, the steps use plain wording ("Step 3 at 02:10" and the nearest spoken lines) and the result lists a warning.
+
+**Narration.** Offline text to speech, in this order with `recorder.demo.tts.engine` set to `auto`:
+
+1. **Piper**: a `piper` program, `~/.local/share/teams-ii/tts/venv`, or `python -m piper`, with a voice from `recorder.demo.tts.voice` or the default `en_US-lessac-medium` in `~/.local/share/teams-ii/tts/voices`.
+2. **espeak-ng**.
+3. **Your own command** in `recorder.demo.tts.command`, for example `my-tts --in {text_file} --out {out_wav}`. It is started without a shell: words are split on spaces, quotes group words, nothing is expanded.
+
+Nothing is installed or downloaded when a demo is generated, and the text always goes through a temporary file. To get Piper and one English voice (about 60 MB), run `scripts/setup-demo-tts.sh` from the source folder once; it makes a Python environment, installs `piper-tts`, downloads the voice from the official `rhasspy/piper-voices` repository and checks that a test sentence is not silent. Without an engine the dialog says so and the video is silent, with a warning. Narration files are cached per text under `demo/.cache/` during a run and removed when the video is done.
+
+The video needs ffmpeg with the `libx264` and `aac` encoders. It runs at nice 10 and is killed on cancel. The slides are drawn by a hidden Electron window from escaped text; the screenshots are only ever read from the recording's folder.
 
 ## AppBus events and calendar titles
 

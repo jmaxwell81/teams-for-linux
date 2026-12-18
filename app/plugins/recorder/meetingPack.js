@@ -427,4 +427,4 @@ function previewRedaction({ folder, options, io = folderIo(folder), now = Date.n
   return { ok: true, ...rd.stats() };
 }
 
-module.exports = { previewRedaction,  isPackImage, listPackImages, normalizeOptions, sliceTranscript, buildModel, buildPackMarkdown, buildPackHtml, markdownToHtml, buildMailto, isMailtoUrl, mdText, escapeHtml, folderIo, packDirName, renderPdf, createPack, MAILTO_BODY_MAX };
+module.exports = { PACK_CSS: CSS, previewRedaction, isPackImage, listPackImages, normalizeOptions, sliceTranscript, buildModel, buildPackMarkdown, buildPackHtml, markdownToHtml, buildMailto, isMailtoUrl, mdText, escapeHtml, folderIo, packDirName, renderPdf, createPack, MAILTO_BODY_MAX };
