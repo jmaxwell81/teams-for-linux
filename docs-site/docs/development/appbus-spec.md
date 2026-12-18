@@ -42,7 +42,7 @@ UTF-8 JSON, one object per line (`\n`), max 256 KiB per line. Unknown fields are
 | `data` | object, shape depends on `type`. |
 | `corr` | id of the event this answers, or null. |
 
-On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }` (Teams II sends `["notification.*", "calendar.event.*"]`). `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
+On connect each side sends `peer.hello` with `{ app, version, types: ["notification.*"] }` (Teams II sends `["notification.*", "calendar.event.*", "command.teams.chat"]`). `types` is the subscription: a peer only receives events matching one of its patterns (`*` matches one segment, a trailing `.*` matches the rest).
 
 ## 3. Event types
 

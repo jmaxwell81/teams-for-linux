@@ -54,7 +54,7 @@ class AppBus {
    * @param {string} [o.busDir] - socket directory (tests)
    * @param {number} [o.rescanMs]
    * @param {object} [o.log]
-   * @param {string[]} [o.types] - subscriptions sent to peers (default notification.* and calendar.event.*)
+   * @param {string[]} [o.types] - subscriptions sent to peers (default notification.*, calendar.event.* and command.teams.chat)
    * @param {(event: object) => void} [o.onReceive] - an accepted event that is not a notification (after ingress rules)
    * @param {() => number} [o.now]
    */
@@ -66,7 +66,8 @@ class AppBus {
       version: o.version,
       dir: o.busDir,
       rescanMs: o.rescanMs,
-      types: o.types ?? ["notification.*", "calendar.event.*"],
+      // command.teams.chat must be listed: peers only send an event to an app that subscribed to its type. The handler still refuses it unless appbus.allowChatCommands is on.
+      types: o.types ?? ["notification.*", "calendar.event.*", "command.teams.chat"],
       log: this.#o.log,
       onEvent: (event, from) => this.#incoming(event, from),
     });

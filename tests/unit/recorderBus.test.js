@@ -192,6 +192,19 @@ describe('AppBus integration', () => {
 	};
 	const env = (type, data) => ({ v: 1, id: ulid(), ts: Date.now(), origin: 'outlook-ii', hops: ['outlook-ii'], type, data, corr: null });
 
+	it('subscribes to command.teams.chat by default: a peer only sends an event to an app that subscribed to its type', async () => {
+		dir = path.join(base, 'bus');
+		const bus = new AppBus({ app: 'teams-ii', version: '1', dataDir: path.join(base, 'data'), busDir: dir, rescanMs: 100, defaults: { ingress: 'notify', egress: 'forward:*' }, notify: () => {}, onReceive: () => {}, log: { warn() {} } });
+		nodes.push({ stop: () => bus.stop() });
+		await bus.start();
+		const peer = new AppBusNode({ app: 'outlook-ii', version: '1', dir, rescanMs: 100, types: ['recorder.*'], log: { warn() {} }, onEvent: () => {} });
+		nodes.push(peer);
+		await peer.start();
+		assert.ok(await until(() => peer.peers().some((p) => p.connected)));
+		const types = peer.peers().find((p) => p.connected).types;
+		assert.ok(types.includes('command.teams.chat'), `subscriptions were ${JSON.stringify(types)}`);
+	});
+
 	it('subscribes to calendar.event.* and passes it to onReceive without any desktop notification', async () => {
 		const { bus, peer, shown, received } = await boot();
 		assert.ok(bus.status().peers.length > 0);
@@ -232,3 +245,4 @@ describe('AppBus integration', () => {
 		assert.deepStrictEqual(received, []);
 	});
 });
+
